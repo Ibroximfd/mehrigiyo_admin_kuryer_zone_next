@@ -6,12 +6,14 @@ import { parseAsString, useQueryState } from "nuqs";
 import { useState } from "react";
 import { toast } from "sonner";
 
+import { ConfirmDialog } from "@/components/kit/confirm-dialog";
 import { FilterChips } from "@/components/kit/filter-chips";
 import { ProductThumbs } from "@/components/kit/product-thumb";
 import { EmptyView, ErrorView, TableSkeleton } from "@/components/kit/state-views";
 import { StatusPill } from "@/components/kit/status-pill";
 import { NextPageSentinel } from "@/components/kit/next-page-sentinel";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { assignChiefOrder, fetchChiefOrders } from "@/features/chief/api";
 import { chiefCan } from "@/features/chief/types";
 import type { ChiefMe, ChiefOrderScope } from "@/features/chief/types";
@@ -24,15 +26,19 @@ import { formatDeliveryAddress } from "@/features/orders/address";
 import { isInReview, reviewLabel } from "@/features/orders/review";
 import { orderStatusInfo } from "@/features/orders/types";
 import type { LogistOrder } from "@/features/orders/types";
+import { useRowActivation } from "@/hooks/use-row-activation";
 import { ApiError, errorMessage } from "@/lib/api-client";
 import { formatSom } from "@/lib/format";
 import { queryKeys } from "@/lib/query-keys";
+import { cn } from "@/lib/utils";
 
 import { canAttachAfterDelivery } from "../delivered-reassign";
 import { useOwnCourierIds } from "../use-own-courier-ids";
 import { districtBadge } from "../district-view";
 import { fieldErrors } from "../order-action-rules";
 import { addressChangedBy, isOpenOrder, productsPreview, shortOrderNumber } from "../order-view";
+import { selectionActions } from "../selection-actions";
+import { useReassign } from "../use-reassign";
 import { AttachCourierDialog } from "./attach-courier-dialog";
 import { AutoAssignPreview } from "./auto-assign-preview";
 import { BulkAssignDialog } from "./bulk-assign-dialog";
@@ -40,11 +46,15 @@ import { ChiefAssignDialog } from "./chief-assign-dialog";
 import { OrderDetailSheet } from "./order-detail-sheet";
 import { OrderFilters } from "./order-filters";
 import { OrderProductsLine } from "./order-products-line";
+import { SelectedAssignDialog } from "./selected-assign-dialog";
+import { SelectionBar } from "./selection-bar";
 import { UrgentSection } from "./urgent-section";
 
 /**
  * Bosh kuryer zakazlari (§5a, 2-bosqich): holat chiplari, qidiruv va
- * filtrlar (URLda), kartada mahsulotlar; karta bosilsa — to'liq detal.
+ * filtrlar (URLda), kartada mahsulotlar. Bir bosish zakazni belgilaydi, ikki
+ * bosish (yoki Enter) — to'liq detal (egasi, 2026-11-30); belgilanganlar
+ * pastdagi panel bilan birga beriladi, almashtiriladi yoki kuryerdan olinadi.
  * Avto-taqsimlash avval reja ko'rsatadi, tasdiqlangach yuboradi.
  */
 export function ChiefOrders({ me }: { me: ChiefMe }) {
@@ -85,6 +95,31 @@ export function ChiefOrders({ me }: { me: ChiefMe }) {
     void queryClient.invalidateQueries({ queryKey: queryKeys.chief });
     void queryClient.invalidateQueries({ queryKey: ["orders"] });
   };
+
+  /*
+   * Belgilanganlar — faqat id. Ro'yxat (holat yoki filtr) almashsa tanlov
+   * tozalanadi: ko'rinmaydigan zakazga amal qilinmasin.
+   */
+  const listKey = JSON.stringify(queryKeys.chiefOrders({ scope, ...filters }));
+  const [selection, setSelection] = useState<{ key: string; ids: ReadonlySet<string> }>({ key: listKey, ids: new Set() });
+  const selectedIds = selection.key === listKey ? selection.ids : EMPTY_IDS;
+  const setSelected = (update: (ids: ReadonlySet<string>) => ReadonlySet<string>) =>
+    setSelection((current) => ({ key: listKey, ids: update(current.key === listKey ? current.ids : EMPTY_IDS) }));
+  const toggleSelected = (id: string) =>
+    setSelected((ids) => {
+      const next = new Set(ids);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  const selectedOrders = rows.filter((order) => selectedIds.has(order.id));
+  const actions = selectionActions(selectedOrders);
+  const selectable = rows.filter(isOpenOrder);
+  const [assigningSelected, setAssigningSelected] = useState<typeof rows | null>(null);
+  const [confirmTake, setConfirmTake] = useState(false);
+  const take = useReassign();
+  const dropSelected = (ids: readonly string[]) =>
+    setSelected((current) => new Set([...current].filter((id) => !ids.includes(id))));
 
   const unassign = useMutation({
     mutationFn: (order: LogistOrder) => assignChiefOrder(order.id, null),
@@ -163,11 +198,13 @@ export function ChiefOrders({ me }: { me: ChiefMe }) {
             {" · "}
             <span>{ORDER_SORT_LABELS[controls.selection.sort]}</span>
           </p>
-          <ul className="divide-line divide-y">
+          <ul className={cn("divide-line divide-y", selectedOrders.length > 0 && "pb-24 md:pb-16")}>
             {rows.map((order) => (
               <ChiefOrderRow
                 key={order.id}
                 order={order}
+                selected={selectedIds.has(order.id)}
+                onToggle={() => toggleSelected(order.id)}
                 canDispatch={canDispatch}
                 canAttach={canDispatch && canAttachAfterDelivery(order, ownCourierIds)}
                 busy={unassign.isPending && unassign.variables?.id === order.id}
@@ -200,6 +237,37 @@ export function ChiefOrders({ me }: { me: ChiefMe }) {
       <ChiefAssignDialog order={assigning} onClose={() => setAssigning(null)} />
       <AttachCourierDialog order={attaching} onClose={() => setAttaching(null)} />
       {planning ? <AutoAssignPreview filters={toDispatch} filtered={filtered} onClose={() => setPlanning(false)} /> : null}
+      <SelectionBar
+        count={selectedOrders.length}
+        selectableCount={selectable.length}
+        actions={actions}
+        canDispatch={canDispatch}
+        progress={take.progress}
+        onSelectAll={() => setSelected(() => new Set(selectable.map((order) => order.id)))}
+        onClear={() => setSelected(() => EMPTY_IDS)}
+        onAssign={() => setAssigningSelected(actions.assignable)}
+        onTake={() => setConfirmTake(true)}
+      />
+      <SelectedAssignDialog
+        orders={assigningSelected}
+        isReassign={actions.isReassign}
+        onClose={() => setAssigningSelected(null)}
+        onDone={dropSelected}
+      />
+      <ConfirmDialog
+        open={confirmTake}
+        onOpenChange={setConfirmTake}
+        title={`${actions.takeable.length} ta zakazni kuryerdan olasizmi?`}
+        description="Zakazlar yana «Kelganlar» ga qaytadi, keyin boshqa kuryerga berasiz."
+        consequence="Kuryerlar bu zakazlarni ilovada ko'rmay qoladi."
+        confirmLabel="Kuryerdan olish"
+        isPending={take.running}
+        onConfirm={() => {
+          const orders = actions.takeable;
+          setConfirmTake(false);
+          void take.run(orders, null).then((result) => result && dropSelected(result.succeeded));
+        }}
+      />
       <BulkAssignDialog
         open={bulkOpen}
         count={dispatchCount}
@@ -211,8 +279,12 @@ export function ChiefOrders({ me }: { me: ChiefMe }) {
   );
 }
 
+const EMPTY_IDS: ReadonlySet<string> = new Set();
+
 function ChiefOrderRow({
   order,
+  selected,
+  onToggle,
   canDispatch,
   canAttach,
   busy,
@@ -222,6 +294,9 @@ function ChiefOrderRow({
   onAttach,
 }: {
   order: LogistOrder;
+  /** Belgilangan (bir marta bosilgan) — pastdagi panel uchun. */
+  selected: boolean;
+  onToggle: () => void;
   canDispatch: boolean;
   /** Yetkazilgan, haqiqiy kuryersiz yopilgan zakaz — «Kuryerni biriktirish» (125 C). */
   canAttach: boolean;
@@ -237,6 +312,8 @@ function ChiefOrderRow({
   const changedBy = addressChangedBy(order);
   const landmark = order.deliveryInfo?.landmark ?? null;
   const district = districtBadge(order.zoning);
+  // Bir bosish — belgilash, ikki bosish/Enter — detal; ichidagi tugmalar o'z ishini qiladi.
+  const activation = useRowActivation<HTMLLIElement>({ onSelect: onToggle, onOpen });
 
   const courierLine = (
     <>
@@ -262,13 +339,23 @@ function ChiefOrderRow({
   );
 
   return (
-    <li className="hover:bg-subtle flex flex-wrap items-center gap-x-4 gap-y-2.5 px-4 py-3.5 transition-colors sm:py-3">
-      <button
-        type="button"
-        onClick={onOpen}
-        aria-label={`${order.orderNumber}: batafsil`}
-        className="focus-visible:ring-brand/40 min-w-0 flex-1 basis-64 rounded-lg text-left focus-visible:ring-2 focus-visible:outline-none"
-      >
+    <li
+      {...activation}
+      aria-current={selected || undefined}
+      className={cn(
+        "flex cursor-pointer flex-wrap items-center gap-x-4 gap-y-2.5 px-4 py-3.5 transition-colors sm:py-3",
+        "focus-visible:outline-brand focus-visible:outline-2 focus-visible:-outline-offset-2",
+        selected ? "bg-brand-soft outline-brand/60 outline-2 -outline-offset-2" : "hover:bg-subtle",
+      )}
+    >
+      {/* Telefonda bir tegish detalni ochadi — belgilash shu katakcha bilan. */}
+      <Checkbox
+        checked={selected}
+        onCheckedChange={onToggle}
+        aria-label={`${order.orderNumber}: belgilash`}
+        className="hidden shrink-0 pointer-coarse:flex"
+      />
+      <div className="min-w-0 flex-1 basis-64 text-left">
         <span className="flex items-start gap-2">
           <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1">
             {/* Telefonda qisqa raqam (kuryer ilovasidagidek), to'liq — kompyuterda. */}
@@ -309,7 +396,7 @@ function ChiefOrderRow({
           </span>
         ) : null}
         <span className="text-ink-muted mt-1.5 flex min-w-0 items-center gap-3 text-meta sm:hidden">{courierLine}</span>
-      </button>
+      </div>
       <span className="hidden shrink-0 flex-col items-end gap-0.5 text-meta sm:flex">
         <span className="text-ink tabular text-dense font-semibold">{formatSom(order.payableAmount)}</span>
         <span className="text-ink-muted flex flex-col items-end gap-0.5">{courierLine}</span>

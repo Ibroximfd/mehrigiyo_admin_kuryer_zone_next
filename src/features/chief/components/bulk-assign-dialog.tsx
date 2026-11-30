@@ -1,16 +1,13 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { CircleCheck, LoaderCircle, Send, TriangleAlert, UsersRound } from "lucide-react";
+import { CircleCheck, LoaderCircle, Send, TriangleAlert } from "lucide-react";
 import { useRef, useState } from "react";
 import { toast } from "sonner";
 
 import { ADAPTIVE_DIALOG } from "@/components/kit/adaptive-dialog";
-import { SearchInput } from "@/components/kit/search-input";
-import { EmptyView, ErrorView } from "@/components/kit/state-views";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
-import { Skeleton } from "@/components/ui/skeleton";
 import { bulkAssignToCourier, fetchChiefCouriers } from "@/features/chief/api";
 import { summarizeBulk } from "@/features/chief/bulk-result";
 import type { BulkSummary } from "@/features/chief/bulk-result";
@@ -18,8 +15,9 @@ import type { DispatchFilters } from "@/features/chief/order-params";
 import type { Courier } from "@/features/couriers/types";
 import { ApiError, errorCode, errorMessage } from "@/lib/api-client";
 import { queryKeys } from "@/lib/query-keys";
-import { matchesSearch } from "@/lib/search";
 import { cn } from "@/lib/utils";
+
+import { CourierPicker } from "./courier-picker";
 
 /**
  * Filtrdagi hamma kuryersiz zakazni bitta kuryerga (hujjat 68 §2.1). Server
@@ -75,7 +73,6 @@ function Body({
 }) {
   const queryClient = useQueryClient();
   const couriers = useQuery({ queryKey: queryKeys.chiefCouriers, queryFn: ({ signal }) => fetchChiefCouriers(signal) });
-  const [query, setQuery] = useState("");
   const [picked, setPicked] = useState<Courier | null>(null);
   const [summary, setSummary] = useState<BulkSummary | null>(null);
   // Bir kadrdagi qo'sh bosish ham ikkinchi so'rov yubormasin.
@@ -104,11 +101,6 @@ function Body({
 
   if (summary && picked) return <ResultView summary={summary} courier={picked} onClose={onClose} />;
 
-  const active = (couriers.data ?? []).filter((courier) => courier.isActive);
-  const visible = active
-    .filter((courier) => matchesSearch(courier.fullName, query, courier.phone))
-    .sort((a, b) => Number(b.live.onShift) - Number(a.live.onShift) || (a.load ?? 0) - (b.load ?? 0));
-
   return (
     <>
       <div className="border-line border-b px-5 pt-5 pb-4">
@@ -124,40 +116,8 @@ function Body({
         )}
       </div>
 
-      <div className="flex min-h-0 flex-1 flex-col gap-3 px-5 py-4">
-        {active.length > 6 ? (
-          <SearchInput value={query} onChange={setQuery} placeholder="Kuryer qidirish" autoFocusShortcut={false} />
-        ) : null}
-        <div className="scrollbar-thin -mx-1 min-h-48 flex-1 overflow-y-auto px-1">
-          {couriers.isPending ? (
-            <div className="space-y-2" aria-busy>
-              {[0, 1, 2, 3].map((index) => (
-                <Skeleton key={index} className="h-14 rounded-xl" />
-              ))}
-            </div>
-          ) : couriers.isError ? (
-            <ErrorView
-              message={errorMessage(couriers.error, "Kuryerlarni yuklashda xatolik")}
-              onRetry={() => void couriers.refetch()}
-            />
-          ) : active.length === 0 ? (
-            <EmptyView Icon={UsersRound} title="Faol kuryer yo'q" description="Avval «Kuryerlar» bo'limida kuryer qo'shing." />
-          ) : visible.length === 0 ? (
-            <p className="text-ink-faint py-8 text-center text-meta">Hech kim topilmadi</p>
-          ) : (
-            <ul role="radiogroup" aria-label="Kuryer" className="space-y-1.5">
-              {visible.map((courier) => (
-                <CourierOption
-                  key={courier.id}
-                  courier={courier}
-                  checked={picked?.id === courier.id}
-                  disabled={assign.isPending}
-                  onPick={() => setPicked(courier)}
-                />
-              ))}
-            </ul>
-          )}
-        </div>
+      <div className="flex min-h-0 flex-1 flex-col px-5 py-4">
+        <CourierPicker couriers={couriers} picked={picked} onPick={setPicked} disabled={assign.isPending} />
       </div>
 
       <div className="border-line bg-surface pb-safe-4 flex flex-wrap items-center gap-2 border-t px-5 pt-3.5">
@@ -173,55 +133,6 @@ function Body({
         </Button>
       </div>
     </>
-  );
-}
-
-function CourierOption({
-  courier,
-  checked,
-  disabled,
-  onPick,
-}: {
-  courier: Courier;
-  checked: boolean;
-  disabled: boolean;
-  onPick: () => void;
-}) {
-  const zone = courier.zones[0]?.name ?? null;
-  return (
-    <li>
-      <button
-        type="button"
-        role="radio"
-        aria-checked={checked}
-        disabled={disabled}
-        onClick={onPick}
-        className={cn(
-          "flex w-full items-center gap-3 rounded-xl border px-3 py-2.5 text-left transition-colors",
-          "focus-visible:ring-brand/40 focus-visible:ring-2 focus-visible:outline-none disabled:opacity-60",
-          checked ? "border-brand bg-brand-soft" : "border-line hover:bg-subtle",
-        )}
-      >
-        <span
-          aria-hidden
-          className={cn("size-2 shrink-0 rounded-full", courier.live.onShift ? "bg-ok" : "bg-ink-faint")}
-          title={courier.live.onShift ? "Smenada" : "Smenada emas"}
-        />
-        <span className="min-w-0 flex-1">
-          <span className="text-ink block truncate text-dense font-semibold" data-no-translit>
-            {courier.fullName}
-          </span>
-          <span className="text-ink-faint block truncate text-meta">
-            {zone ? <span data-no-translit>{zone}</span> : "zonasiz"}
-            {courier.live.onShift ? " · smenada" : " · smenada emas"}
-          </span>
-        </span>
-        <span className="text-right">
-          <span className="text-ink tabular block text-dense font-semibold">{courier.load ?? 0}</span>
-          <span className="text-ink-faint block text-fine">qo&apos;lida</span>
-        </span>
-      </button>
-    </li>
   );
 }
 

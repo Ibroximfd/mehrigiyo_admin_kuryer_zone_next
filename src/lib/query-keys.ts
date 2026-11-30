@@ -39,6 +39,8 @@ export const queryKeys = {
   /** O'z login/paroli. */
   myCredentials: ["me", "credentials"] as const,
   chiefZones: ["chief", "zones"] as const,
+  /** Zonaga qo'shilgan tumanlarning boshqa kuryerdagi ochiq zakazlari (2026-11-30). */
+  chiefZonePull: (zoneId: number, districts: readonly string[]) => ["chief", "zone-pull", zoneId, districts] as const,
   /** Zona/tuman zakaz sonlari — sana oralig'i bo'yicha. */
   chiefZoneStats: (from: string, to: string) => ["chief", "zone-stats", from, to] as const,
   /** Sklad: o'z skladi va kuryerlari ombori (`sklad_changed` da butunlay tashlanadi). */

@@ -22,7 +22,9 @@ import { cn } from "@/lib/utils";
 
 import { takenDistrictsOf } from "../zone-stats";
 import type { TakenDistrict } from "../zone-stats";
+import { addedDistricts } from "../zone-pull";
 import { codesByRegion, districtMoves, splitRegions } from "../zones";
+import { ZonePullOrders } from "./zone-pull-orders";
 
 /** Qidiruvda ko'pi bilan shuncha natija — uzun ro'yxat sekinlashmasin. */
 const SEARCH_LIMIT = 80;
@@ -32,7 +34,9 @@ const SEARCH_LIMIT = 80;
  * o'z viloyatlari avval, keyin boshqalari; qidiruv hamma viloyat bo'ylab.
  * Boshqa o'z zonasidagi tuman belgilansa — shu zonaga o'tadi. Boshqa bosh
  * kuryer zonasidagi tumanni server `409 district_taken` bilan qaytaradi —
- * ular formada ko'rsatiladi va bir bosishda olib tashlanadi.
+ * ular formada ko'rsatiladi va bir bosishda olib tashlanadi. Saqlangach yangi
+ * qo'shilgan tumanlarning eski zakazlari boshqa kuryerda qolgan bo'lsa —
+ * o'tkazish taklif qilinadi (`ZonePullOrders`, egasi 2026-11-30).
  */
 export function ZoneForm({
   zone,
@@ -64,6 +68,8 @@ export function ZoneForm({
   /** Qo'lda qo'shilgan joylar — lug'at yangilanguncha nomi shu yerda. */
   const [added, setAdded] = useState<Array<{ code: string; name: string }>>([]);
   const [taken, setTaken] = useState<TakenDistrict[]>([]);
+  /** Saqlangach — eski zakazlarni o'tkazish bosqichi. */
+  const [pull, setPull] = useState<{ zoneId: number; zoneName: string; districts: string[] } | null>(null);
 
   const label = (code: string) => added.find((place) => place.code === code)?.name ?? districtLabel(code);
   const owner = (code: string) => zones.find((item) => item.id !== zone?.id && item.districtCodes.includes(code)) ?? null;
@@ -96,10 +102,13 @@ export function ZoneForm({
         ? updateChiefZone(zone.id, { name: name.trim(), districtCodes: codes, isActive })
         : createChiefZone({ region: codes.length === 0 ? view : undefined, name: name.trim(), districtCodes: codes });
     },
-    onSuccess: () => {
+    onSuccess: (saved) => {
       toast.success(zone ? "Zona saqlandi" : "Zona qo'shildi");
       void queryClient.invalidateQueries({ queryKey: queryKeys.chief });
-      onClose();
+      const zoneId = zone?.id ?? saved?.id ?? null;
+      const added = addedDistricts(zone?.districtCodes ?? [], codes);
+      if (zoneId !== null && added.length > 0) setPull({ zoneId, zoneName: name.trim(), districts: added });
+      else onClose();
     },
     onError: (error) => {
       // O'tkazish yarim qolgan bo'lishi mumkin — ro'yxat serverdan qayta olinadi.
@@ -128,6 +137,8 @@ export function ZoneForm({
     setTaken([]);
   };
   const nameError = touched && name.trim().length < 2 ? "Zona nomi kamida 2 harf bo'lsin" : undefined;
+
+  if (pull) return <ZonePullOrders {...pull} districtLabel={label} onDone={onClose} />;
 
   return (
     <form

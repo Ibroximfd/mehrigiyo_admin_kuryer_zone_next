@@ -86,6 +86,27 @@ export function fetchChiefOrders(
   });
 }
 
+/** Ro'yxatni to'liq yig'ish chegarasi — 20 × 50 = 1000 zakaz. */
+const ALL_PAGES_LIMIT = 20;
+
+/**
+ * Filtrdagi hamma zakaz (hamma sahifa) — masalan ko'chirilgan tumanning
+ * ochiq zakazlari (tuman zonasi o'zgarganda, 2026-11-30). Chegaradan oshsa
+ * `truncated: true` — chaqiruvchi buni aytadi.
+ */
+export async function fetchAllChiefOrders(
+  query: Omit<ChiefOrdersQuery, "page">,
+  signal?: AbortSignal,
+): Promise<{ orders: LogistOrder[]; truncated: boolean }> {
+  const orders: LogistOrder[] = [];
+  for (let page = 1; page <= ALL_PAGES_LIMIT; page += 1) {
+    const result = await fetchChiefOrders({ ...query, page }, signal);
+    orders.push(...result.orders);
+    if (!result.hasMore) return { orders, truncated: false };
+  }
+  return { orders, truncated: true };
+}
+
 /** Filtr uchun mahsulot: id va nomi (nom — server tilida, `Accept-Language`). */
 export type ProductOption = { id: number; title: string };
 

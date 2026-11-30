@@ -9,6 +9,7 @@ import { PANEL } from "./panel";
 import { CHIEF } from "./chief";
 import { DISPATCH } from "./dispatch";
 import { SALES_SHEET } from "./sales-sheet";
+import { SELECTION } from "./selection";
 import { SKLAD_SHEET } from "./sklad-sheet";
 import { SKLAD_125 } from "./sklad-125";
 import { CENTERS_136 } from "./centers-136";
@@ -34,4 +35,5 @@ export const RU_DICTIONARY: Dictionary = {
   ...URGENT,
   ...SKLAD_125,
   ...CENTERS_136,
+  ...SELECTION,
 };
