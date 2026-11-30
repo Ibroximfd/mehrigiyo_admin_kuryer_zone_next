@@ -14,19 +14,24 @@ import { errorMessage } from "@/lib/api-client";
 import { queryKeys } from "@/lib/query-keys";
 
 import { useReassign } from "../use-reassign";
-import { planZonePull } from "../zone-pull";
+import { isEmptyPlan, planFromServer, planZonePull } from "../zone-pull";
+import type { ForeignOpenOrders } from "../zone-pull";
 import { CourierPicker } from "./courier-picker";
 
 /**
  * Zona saqlangach: unga yangi qo'shilgan tumanlarning eski ochiq zakazlari
  * boshqa zona kuryerida qolgan bo'lsa — yangi zona kuryeriga o'tkazish
- * (egasi, 2026-11-30; `zone-pull.ts`). O'tkaziladigan zakaz bo'lmasa oyna
- * o'zi yopiladi. Zonada bitta kuryer bo'lsa u oldindan tanlangan.
+ * (egasi, 2026-11-30; `zone-pull.ts`). Server zakazlarni o'zi aytsa
+ * (`foreign`, 147-javob B5) — qo'shimcha so'rov yo'q; aytmasa (eski server,
+ * yangi zona) — har tuman ro'yxati so'raladi. O'tkazish — `bulk-reassign/`
+ * `reason=zone_pull`. O'tkaziladigan zakaz bo'lmasa oyna o'zi yopiladi.
+ * Zonada bitta kuryer bo'lsa u oldindan tanlangan.
  */
 export function ZonePullOrders({
   zoneId,
   zoneName,
   districts,
+  foreign,
   districtLabel,
   onDone,
 }: {
@@ -34,12 +39,15 @@ export function ZonePullOrders({
   zoneName: string;
   /** Zonaga yangi qo'shilgan tumanlar. */
   districts: string[];
+  /** Zona PATCH javobidagi ro'yxat; `null` — server bermadi. */
+  foreign: ForeignOpenOrders | null;
   districtLabel: (code: string) => string;
   onDone: () => void;
 }) {
   const couriers = useQuery({ queryKey: queryKeys.chiefCouriers, queryFn: ({ signal }) => fetchChiefCouriers(signal) });
   const orders = useQuery({
     queryKey: queryKeys.chiefZonePull(zoneId, districts),
+    enabled: foreign === null,
     queryFn: async ({ signal }) => {
       const parts = await Promise.all(
         districts.map((district) => fetchAllChiefOrders({ scope: "active", district }, signal)),
@@ -55,13 +63,15 @@ export function ZonePullOrders({
     [couriers.data, zoneId],
   );
   const zoneCourierIds = useMemo(() => new Set(zoneCouriers.map((courier) => courier.id)), [zoneCouriers]);
-  const plan = useMemo(
-    () => (orders.data && couriers.data ? planZonePull(orders.data.orders, zoneCourierIds) : null),
-    [orders.data, couriers.data, zoneCourierIds],
-  );
+  // Kuryerlar kelguncha — skelet: «zonada kuryer yo'q» deb adashtirmasin.
+  const plan = useMemo(() => {
+    if (!couriers.data) return null;
+    if (foreign) return planFromServer(foreign);
+    return orders.data ? planZonePull(orders.data.orders, zoneCourierIds) : null;
+  }, [foreign, orders.data, couriers.data, zoneCourierIds]);
   // Zonada bitta kuryer — o'sha oldindan tanlangan.
   const target = picked ?? (zoneCouriers.length === 1 ? zoneCouriers[0]! : null);
-  const nothingToDo = plan !== null && plan.movable.length === 0 && plan.blocked.length === 0;
+  const nothingToDo = plan !== null && isEmptyPlan(plan);
 
   useEffect(() => {
     if (nothingToDo && !reassign.running) onDone();
@@ -69,8 +79,8 @@ export function ZonePullOrders({
 
   const move = async () => {
     if (!plan || !target) return;
-    const result = await reassign.run(plan.movable, target);
-    if (result && result.failed.length === 0 && plan.blocked.length === 0) onDone();
+    const result = await reassign.run(plan.movableIds, target, "zone_pull");
+    if (result && result.failed.length === 0 && plan.blockedCount === 0) onDone();
   };
 
   if (orders.isError || couriers.isError) {
@@ -106,22 +116,24 @@ export function ZonePullOrders({
     );
   }
 
-  const movable = plan.movable.length;
+  const movable = plan.movableIds.length;
   return (
     <Shell zoneName={zoneName}>
       <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-5 py-4">
         {movable > 0 ? (
           <div className="bg-subtle space-y-1.5 rounded-xl p-3">
             <p className="text-ink text-dense font-semibold">{`${movable} ta ochiq zakaz boshqa kuryerda turibdi`}</p>
-            <p className="text-ink-muted text-meta">
-              {"Tumanlar: "}
-              <span data-no-translit>{districts.map(districtLabel).join(", ")}</span>
-            </p>
+            {districts.length > 0 ? (
+              <p className="text-ink-muted text-meta">
+                {"Tumanlar: "}
+                <span data-no-translit>{districts.map(districtLabel).join(", ")}</span>
+              </p>
+            ) : null}
             <ul className="space-y-0.5">
               {plan.fromCouriers.map((row) => (
-                <li key={row.courier.id} className="text-ink-muted flex justify-between gap-3 text-meta">
+                <li key={row.id} className="text-ink-muted flex justify-between gap-3 text-meta">
                   <span className="truncate" data-no-translit>
-                    {row.courier.fullName}
+                    {row.fullName}
                   </span>
                   <span className="tabular">{`${row.count} ta`}</span>
                 </li>
@@ -129,10 +141,10 @@ export function ZonePullOrders({
             </ul>
           </div>
         ) : null}
-        {plan.blocked.length > 0 ? (
+        {plan.blockedCount > 0 ? (
           <p role="status" className="bg-warn-soft text-warn flex items-start gap-2 rounded-xl px-3 py-2 text-meta">
             <TriangleAlert className="mt-0.5 size-3.5 shrink-0" aria-hidden />
-            {`${plan.blocked.length} tasini kuryer yakunlagan («qaytaraman» yoki «yetkazdim») — ular o'tkazilmaydi, kerak bo'lsa tekshiruvdan keyin qo'lda almashtirasiz.`}
+            {`${plan.blockedCount} tasini kuryer yakunlagan («qaytaraman» yoki «yetkazdim») — ular o'tkazilmaydi, kerak bo'lsa tekshiruvdan keyin qo'lda almashtirasiz.`}
           </p>
         ) : null}
         {orders.data?.truncated ? (

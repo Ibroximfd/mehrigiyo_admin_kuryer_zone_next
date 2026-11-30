@@ -20,6 +20,7 @@ import { useCenterParam, useSalesCenters } from "@/features/sales-centers/use-sa
 import { groupThousands, todayIso } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
+import { addressLayoutOf } from "../addresses";
 import { cashWritable, sheetMoney } from "../cash-view";
 import { cellText, filledCells, fullDate, moneyText, shortDate } from "../display";
 import { idleCouriers, todayProducts } from "../issue";
@@ -32,6 +33,7 @@ import { useIssuePlan, useSalesSheet } from "../use-sales-sheet";
 import { useSheetPeriod } from "../use-sheet-period";
 import { useSheetRegions } from "../use-sheet-regions";
 import { CashReceiptDialog } from "./cash-receipt-dialog";
+import { ReassignedAwaySection } from "./reassigned-away-section";
 import { SalesSheetGrid } from "./sales-sheet-grid";
 import type { ReturnMode, SheetActions } from "./sales-sheet-grid";
 import { SheetExcelButton } from "./sheet-excel-button";
@@ -207,7 +209,13 @@ export function SalesSheetBody({
       {/* Daftar (sklad) markazga bo'linmaydi — markaz filtrida solishtirish yolg'on farq ko'rsatardi. */}
       {readOnly ? null : <ChecksNote sheet={sheet} />}
       <SalesSheetGrid sheet={gridSheet} range={range} regions={regions} onOpenDay={onOpenDay} actions={readOnly ? null : actions} />
-      <SheetLegend today={today !== null} addressesOnPress={sheet.addressesOnPress} feeDeducted={(money.feeDeducted ?? 0) > 0} />
+      {sheet.reassignedAway ? <ReassignedAwaySection away={sheet.reassignedAway} multiDay={!isSingleDay(range)} /> : null}
+      <SheetLegend
+        today={today !== null}
+        addressesOnPress={sheet.addressesOnPress}
+        addressSplit={addressLayoutOf(sheet.totals).split}
+        feeDeducted={(money.feeDeducted ?? 0) > 0}
+      />
       {open?.kind === "receipt" ? <ReceiptDialog sheet={sheet} courier={open.courier} date={range.dateFrom} canAccept={canAccept} onClose={close} /> : null}
       {open?.kind === "document" && sklad ? (
         <CourierDocumentDialog
@@ -402,7 +410,18 @@ function ChecksNote({ sheet }: { sheet: SalesSheet }) {
  * `feeDeducted` — oraliqda 28.11 dan oldingi kun bor va o'sha kunlarda xizmat
  * qarzdan ayirilgan (javob 140 §5): formulada «− kuryer xizmati (28.11 gacha)».
  */
-function SheetLegend({ today, addressesOnPress, feeDeducted }: { today: boolean; addressesOnPress: boolean; feeDeducted: boolean }) {
+function SheetLegend({
+  today,
+  addressesOnPress,
+  addressSplit,
+  feeDeducted,
+}: {
+  today: boolean;
+  addressesOnPress: boolean;
+  /** Manzillar logistdagidek to'rtga bo'lingan (149-javob Q2). */
+  addressSplit: boolean;
+  feeDeducted: boolean;
+}) {
   return (
     <ul className="text-ink-muted flex flex-col gap-x-6 gap-y-1 text-meta lg:flex-row lg:flex-wrap">
       <li>
@@ -427,14 +446,24 @@ function SheetLegend({ today, addressesOnPress, feeDeducted }: { today: boolean;
           <span> = zakazlarga kerak − qo&apos;lida; sonni o&apos;zgartirsa bo&apos;ladi, «Berish» bosilsa darhol beriladi</span>
         </li>
       ) : null}
-      <li>
-        <strong className="text-ink font-semibold">Manzil soni / borganda atkaz</strong>
-        <span>
-          {addressesOnPress
-            ? " — manzil kuryer «yetkazdim» bosgan zahoti 1 bo'lib qo'shiladi, logist tasdiqlaganda o'z soniga almashadi; borganda atkaz — logist tasdiqlagandan keyin"
-            : " — logist tasdiqlagandan keyin qo'shiladi; sotuv va pul — kuryer «yetkazdim» bosgan zahoti"}
-        </span>
-      </li>
+      {addressSplit ? (
+        <li>
+          <strong className="text-ink font-semibold">Yetkazildi / qo&apos;shimcha manzil / borganda atkaz</strong>
+          <span>
+            {" — logistdagidek: yetkazildi — zakaz soni (har zakaz 1), qo'shimcha — zakazdagi ortiqcha va logist yozgan manzillar, borganda atkaz — atkaz zakazlar; jami manzil — uchalasi"}
+          </span>
+          {addressesOnPress ? <span>{"; «tasdiqlanmagan» — kuryer bosgan, logist hali tasdiqlamagan"}</span> : null}
+        </li>
+      ) : (
+        <li>
+          <strong className="text-ink font-semibold">Manzil soni / borganda atkaz</strong>
+          <span>
+            {addressesOnPress
+              ? " — manzil kuryer «yetkazdim» bosgan zahoti 1 bo'lib qo'shiladi, logist tasdiqlaganda o'z soniga almashadi; borganda atkaz — logist tasdiqlagandan keyin"
+              : " — logist tasdiqlagandan keyin qo'shiladi; sotuv va pul — kuryer «yetkazdim» bosgan zahoti"}
+          </span>
+        </li>
+      )}
       <li>
         <strong className="text-brand font-semibold">Topshirishi kerak</strong>
         <span>

@@ -1,7 +1,22 @@
 "use client";
 
 import { useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { Inbox, LoaderCircle, MapPin, MapPinned, MapPinOff, SearchX, Send, Siren, Store, Truck, Undo2, UserPlus, Wand2 } from "lucide-react";
+import {
+  ArrowRightLeft,
+  Inbox,
+  LoaderCircle,
+  MapPin,
+  MapPinned,
+  MapPinOff,
+  SearchX,
+  Send,
+  Siren,
+  Store,
+  Truck,
+  Undo2,
+  UserPlus,
+  Wand2,
+} from "lucide-react";
 import { parseAsString, useQueryState } from "nuqs";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -34,7 +49,7 @@ import { cn } from "@/lib/utils";
 
 import { canAttachAfterDelivery } from "../delivered-reassign";
 import { useOwnCourierIds } from "../use-own-courier-ids";
-import { districtBadge } from "../district-view";
+import { districtBadge, zoneMovedBadge } from "../district-view";
 import { fieldErrors } from "../order-action-rules";
 import { addressChangedBy, isOpenOrder, productsPreview, shortOrderNumber } from "../order-view";
 import { selectionActions } from "../selection-actions";
@@ -43,6 +58,7 @@ import { AttachCourierDialog } from "./attach-courier-dialog";
 import { AutoAssignPreview } from "./auto-assign-preview";
 import { BulkAssignDialog } from "./bulk-assign-dialog";
 import { ChiefAssignDialog } from "./chief-assign-dialog";
+import { CourierOrdersExcelButton } from "./courier-orders-excel-button";
 import { OrderDetailSheet } from "./order-detail-sheet";
 import { OrderFilters } from "./order-filters";
 import { OrderProductsLine } from "./order-products-line";
@@ -146,6 +162,10 @@ export function ChiefOrders({ me }: { me: ChiefMe }) {
           onChange={(next) => controls.set({ scope: next === "incoming" ? null : next })}
           className="min-w-0 flex-1"
         />
+        {/* Kuryer tanlanganda — uning yo'ldagi zakazlari Excel'da (hujjat 149). */}
+        {controls.state.courier !== null ? (
+          <CourierOrdersExcelButton courierId={controls.state.courier} className="w-full sm:w-auto" />
+        ) : null}
         {showDispatch ? (
           <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto">
             <Button variant="outline" disabled={dispatchCount === 0} onClick={() => setBulkOpen(true)}>
@@ -263,9 +283,9 @@ export function ChiefOrders({ me }: { me: ChiefMe }) {
         confirmLabel="Kuryerdan olish"
         isPending={take.running}
         onConfirm={() => {
-          const orders = actions.takeable;
+          const ids = actions.takeable.map((order) => order.id);
           setConfirmTake(false);
-          void take.run(orders, null).then((result) => result && dropSelected(result.succeeded));
+          void take.run(ids, null).then((result) => result && dropSelected(result.succeeded));
         }}
       />
       <BulkAssignDialog
@@ -312,6 +332,7 @@ function ChiefOrderRow({
   const changedBy = addressChangedBy(order);
   const landmark = order.deliveryInfo?.landmark ?? null;
   const district = districtBadge(order.zoning);
+  const zoneMoved = zoneMovedBadge(order.zoning);
   // Bir bosish — belgilash, ikki bosish/Enter — detal; ichidagi tugmalar o'z ishini qiladi.
   const activation = useRowActivation<HTMLLIElement>({ onSelect: onToggle, onOpen });
 
@@ -370,6 +391,7 @@ function ChiefOrderRow({
             {isInReview(order) ? <StatusPill label={reviewLabel(order)} color="var(--order-review)" size="sm" /> : null}
             {changedBy ? <StatusPill label="Manzil o'zgardi" color="var(--warn)" size="sm" Icon={MapPinned} /> : null}
             {district ? <StatusPill label={district.label} color={district.color} size="sm" Icon={MapPinOff} /> : null}
+            {zoneMoved ? <StatusPill label={zoneMoved.label} color={zoneMoved.color} size="sm" Icon={ArrowRightLeft} /> : null}
             <span className="text-ink hidden truncate text-dense sm:inline" data-no-translit>
               {order.client.fullName || order.client.phone}
             </span>

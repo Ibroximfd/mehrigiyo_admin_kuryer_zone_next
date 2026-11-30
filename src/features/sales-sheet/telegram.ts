@@ -1,6 +1,7 @@
 import { groupThousands } from "@/lib/format";
 
-import { refusedWithExtra } from "./addresses";
+import { addressLayoutOf, addressSplitOf, countText, refusedWithExtra } from "./addresses";
+import type { AddressLayout } from "./addresses";
 import { cellUnitText, filledCells, fullDate, moneyText } from "./display";
 import { isSingleDay, rangeTitle } from "./period";
 import type { SheetRange } from "./period";
@@ -65,12 +66,15 @@ function moneyLines(figures: SheetFigures, t: Translate, withHandover: boolean):
   return lines;
 }
 
-/** Blok: sotilgan, sovg'a, pul; yig'indi blokida (viloyat, jami) — manzillar ham. */
+/**
+ * Blok: sotilgan, sovg'a, pul; yig'indi blokida (viloyat, jami) — manzillar ham
+ * (`addresses` — jadval tartibi; `null` — manzil qatori yo'q).
+ */
 function figureLines(
   figures: SheetFigures,
   products: readonly SheetProduct[],
   t: Translate,
-  withAddresses: boolean,
+  addresses: AddressLayout | null,
   withHandover = true,
 ): string[] {
   return [
@@ -79,13 +83,30 @@ function figureLines(
     `🎁 ${t("Sovg'a")}`,
     ...itemLines(figures.gift, products, t),
     ...moneyLines(figures, t, withHandover),
-    ...(withAddresses
-      ? [`🚚 ${t("Manzil soni")}: ${groupThousands(figures.addresses)}${pendingAddressText(figures, t)} · ${t("Borganda atkaz")}: ${groupThousands(refusedWithExtra(figures))}${extraAddressText(figures, t)}`]
-      : []),
+    ...(addresses ? [addressLine(figures, addresses, t)] : []),
   ];
 }
 
-/** Qo'shimcha manzil «Borganda atkaz» ichida (2026-11-26, egasi) — faqat bor bo'lsa: « (shundan qo'shimcha: N)». */
+/**
+ * Manzillar: 149-javob Q2 bo'linishi bilan — yetkazildi, qo'shimcha, atkaz, jami
+ * (hammasi serverdan, kelmagani «—»); eski server — «Manzil soni · Borganda atkaz».
+ */
+function addressLine(figures: SheetFigures, layout: AddressLayout, t: Translate): string {
+  if (!layout.split) {
+    return `🚚 ${t("Manzil soni")}: ${groupThousands(figures.addresses)}${pendingAddressText(figures, t)} · ${t("Borganda atkaz")}: ${groupThousands(refusedWithExtra(figures))}${extraAddressText(figures, t)}`;
+  }
+  const split = addressSplitOf(figures);
+  const pending = split.delivered === null ? "" : pendingAddressText(figures, t);
+  const parts = [
+    `${t("Yetkazildi")}: ${countText(split.delivered)}${pending}`,
+    `${t("Qo'shimcha manzil")}: ${countText(split.extra)}`,
+    `${t("Borganda atkaz")}: ${countText(split.refused)}`,
+    ...(layout.withTotal ? [`${t("Jami manzil")}: ${countText(split.total)}`] : []),
+  ];
+  return `🚚 ${parts.join(" · ")}`;
+}
+
+/** Eski ko'rinish: qo'shimcha manzil «Borganda atkaz» ichida (2026-11-26, egasi) — faqat bor bo'lsa: « (shundan qo'shimcha: N)». */
 function extraAddressText(figures: SheetFigures, t: Translate): string {
   return figures.extraAddresses ? ` (${t("shundan qo'shimcha")}: ${groupThousands(figures.extraAddresses)})` : "";
 }
@@ -100,7 +121,7 @@ function courierLines(couriers: readonly CourierSheet[], products: readonly Shee
   return couriers.flatMap((courier, index) => [
     ...(index > 0 ? [""] : []),
     `👤 ${courier.courier.fullName}`,
-    ...figureLines(courier, products, t, false, withHandover),
+    ...figureLines(courier, products, t, null, withHandover),
   ]);
 }
 
@@ -120,14 +141,15 @@ function headerLines(input: SheetTelegramInput, t: Translate): string[] {
 function regionLines(region: RegionGroup, input: SheetTelegramInput, t: Translate): string[] {
   const head = `🗺 ${t(region.name)} · ${t(`${region.couriers.length} ta kuryer`)}`;
   const handover = !input.center;
-  if (!isSingleDay(input.range)) return [head, ...figureLines(region.totals, input.products, t, true, handover)];
+  const addresses = addressLayoutOf(input.totals);
+  if (!isSingleDay(input.range)) return [head, ...figureLines(region.totals, input.products, t, addresses, handover)];
   return [
     head,
     "",
     ...courierLines(region.couriers, input.products, t, handover),
     "",
     `📊 ${t(`${region.name} jami`)}`,
-    ...figureLines(region.totals, input.products, t, true, handover),
+    ...figureLines(region.totals, input.products, t, addresses, handover),
   ];
 }
 
@@ -135,7 +157,7 @@ function regionLines(region: RegionGroup, input: SheetTelegramInput, t: Translat
 function courierlessLines(block: CourierlessSheet, products: readonly SheetProduct[], t: Translate, withHandover: boolean): string[] {
   return [
     `🏬 ${t("Kuryersiz (bosh kuryer)")} · ${t(`${groupThousands(block.ordersCount)} ta zakaz`)}`,
-    ...figureLines(block, products, t, false, withHandover),
+    ...figureLines(block, products, t, null, withHandover),
   ];
 }
 
@@ -159,7 +181,7 @@ export function salesSheetTelegram(input: SheetTelegramInput): string {
     TELEGRAM_LINE,
     ...sections.flatMap((section) => [...section, TELEGRAM_LINE]),
     `🧾 ${t("Jami")} · ${t(`${input.couriers.length} ta kuryer`)}`,
-    ...figureLines(input.totals, input.products, t, true, handover),
+    ...figureLines(input.totals, input.products, t, addressLayoutOf(input.totals), handover),
   ].join("\n");
 }
 

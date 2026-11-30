@@ -67,6 +67,8 @@ export const ENDPOINTS = {
   chiefOrderUrgentAck: (id: string) => `/operator/chief/orders/${id}/urgent/ack/`,
   /** Filtrdagi hamma kuryersiz zakazni bitta kuryerga (hujjat 68 §2.1). */
   chiefBulkAssign: "/operator/chief/orders/bulk-assign/",
+  /** Id ro'yxati bo'yicha berish / almashtirish / olish, 1..200 zakaz (147-javob B1; prodda hali yo'q). */
+  chiefBulkReassign: "/operator/chief/orders/bulk-reassign/",
   /** Filiallar ro'yxati (V14). */
   chiefFilials: "/operator/chief/filials/",
   /** Zakaz beradigan call-markazlar (136-javob §2): birinchisi — logistika filialining o'zi (`is_hub`). */
@@ -120,6 +122,11 @@ export const ENDPOINTS = {
   chiefSkladSheet: "/operator/chief/report/sklad-sheet/",
   /** Sklad jadvali Excel'i (§1.6) — fayl serverda yasaladi. */
   chiefSkladSheetExport: "/operator/chief/report/sklad-sheet/export/",
+  /**
+   * Kuryerning yo'ldagi zakazlari Excel'i (hujjat 149): `courier_id`, tumanlar bo'yicha, fayl serverda.
+   * `orders/export/` emas — `orders/<id>/` (detal) bilan to'qnashadi. Prodda hali yo'q.
+   */
+  chiefCourierOrdersExport: "/operator/chief/report/courier-orders/export/",
   /** O'z kuryerlari baholari: qatorlar, `summary`, `by_courier` (`ILOVA_HOLAT…` §7.1). */
   chiefRatings: "/operator/chief/ratings/",
   /** Qo'lda kiritilgan tuman/shahar/qishloq (V6). */

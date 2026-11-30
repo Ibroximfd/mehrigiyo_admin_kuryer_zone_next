@@ -54,6 +54,47 @@ describe("sotuv jadvali — qo'shimcha manzil «Borganda atkaz» ichida (2026-11
   });
 });
 
+describe("sotuv jadvali — manzillar to'rtga bo'linishi (149-javob Q2)", () => {
+  const render = (extra: Record<string, unknown> | null, dateTo = "2026-11-16") => {
+    const range = { dateFrom: "2026-11-16", dateTo };
+    const raw = demoSalesSheet({ ...range, courierId: null, withDays: dateTo !== range.dateFrom }, TODAY) as Record<string, unknown>;
+    const withKeys = (figures: unknown) => ({ ...(figures as Record<string, unknown>), ...extra });
+    const json = extra ? { ...raw, totals: withKeys(raw.totals), couriers: (raw.couriers as unknown[]).map(withKeys) } : raw;
+    return html(createElement(SalesSheetBody, { sheet: mapSalesSheet(json), range, onOpenDay: () => undefined }));
+  };
+  const SPLIT = { delivered_orders: 6, extra_addresses_total: 3, refused_addresses: 1, addresses_total: 10 };
+
+  it("kalitlar kelsa — to'rt ustun, sonlar serverdan; eski «Manzil soni» yo'q", () => {
+    const out = render(SPLIT);
+    for (const head of ["Yetkazildi</th>", "Qo&#x27;shimcha manzil</th>", "Borganda atkaz</th>", "Jami manzil</th>"]) expect(out).toContain(head);
+    expect(out).not.toContain("Manzil soni</th>");
+    expect(text(out)).toContain("6 3 1 10");
+    expect(out).toContain("Yetkazildi / qo&#x27;shimcha manzil / borganda atkaz");
+  });
+
+  it("«shundan N tasdiqlanmagan» (hujjat 108) — «Yetkazildi» katagida saqlanadi", () => {
+    expect(text(render({ ...SPLIT, pending_in_addresses: true, pending_addresses: 2 }))).toContain("6 shundan 2 tasdiqlanmagan 3 1 10");
+  });
+
+  it("`addresses_total` kelmasa — «Jami manzil» ustuni yo'q (sayt qo'shmaydi)", () => {
+    const out = render({ ...SPLIT, addresses_total: undefined });
+    expect(out).toContain("Yetkazildi</th>");
+    expect(out).not.toContain("Jami manzil</th>");
+  });
+
+  it("kunma-kun qatorida ham o'sha ustunlar", () => {
+    const out = render(SPLIT, "2026-11-18");
+    expect(out).toContain("Yetkazildi</th>");
+    expect(out).not.toContain("Manzil soni</th>");
+  });
+
+  it("kalitsiz (prod) — avvalgi ikki ustun", () => {
+    const out = render(null);
+    expect(out).toContain("Manzil soni</th>");
+    expect(out).not.toContain("Yetkazildi</th>");
+  });
+});
+
 describe("sotuv jadvali — server render", () => {
   it("16.11.2026: jami raqamlar, kuryer bloki va tahrirlanadigan kuryer xizmati", () => {
     const out = sheetHtml("2026-11-16");

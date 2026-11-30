@@ -1,7 +1,7 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { History, MapPinned, PackageX, Phone, Truck, Undo2, UserPlus, X } from "lucide-react";
+import { ArrowRightLeft, History, MapPinned, PackageX, Phone, Truck, Undo2, UserPlus, X } from "lucide-react";
 import { useState } from "react";
 
 import { ProductThumb } from "@/components/kit/product-thumb";
@@ -29,7 +29,7 @@ import { errorCode, errorMessage } from "@/lib/api-client";
 import { formatDateTime, formatPhone, formatSom } from "@/lib/format";
 import { queryKeys } from "@/lib/query-keys";
 
-import { needsDistrictAction } from "../district-view";
+import { needsDistrictAction, zoneMovedBadge } from "../district-view";
 import { addressChangedBy, isOpenOrder, paymentLabel, shortOrderNumber } from "../order-view";
 import { DistrictPrompt } from "./district-prompt";
 import { AddressFixDialog, ReturnDialog } from "./order-actions";
@@ -163,6 +163,7 @@ function DetailBody({
   }
 
   const status = orderStatusInfo(order.status);
+  const zoneMoved = zoneMovedBadge(order.zoning);
   return (
     <div className="flex min-h-full flex-col">
       {/* Yopish — sarlavhaning o'zida: Sheet'ning X tugmasi yopishqoq sarlavha ostida qolardi. */}
@@ -316,6 +317,15 @@ function DetailBody({
               />
             ) : null}
           </dl>
+          {zoneMoved ? (
+            <StatusPill
+              label={zoneMoved.label}
+              color={zoneMoved.color}
+              size="sm"
+              Icon={ArrowRightLeft}
+              className="self-start"
+            />
+          ) : null}
         </Block>
 
         <ExtraAddressList items={order.extraAddresses} />
@@ -434,9 +444,10 @@ function Timeline({ entries }: { entries: OrderHistoryEntry[] }) {
             aria-hidden
             className="bg-brand ring-surface absolute top-1.5 -left-5 size-2 rounded-full ring-2"
           />
+          {/* Server jumlasi kuryer(lar)ni o'zi aytadi (147-javob B4) — yorliq va ` · kuryer` o'rniga. */}
           <p className="text-ink text-dense font-medium">
-            {historyLabel(entry.action)}
-            {entry.courier ? (
+            {entry.text ?? historyLabel(entry.action)}
+            {entry.courier && !entry.text ? (
               <span
                 className="text-ink-muted font-normal"
                 data-no-translit

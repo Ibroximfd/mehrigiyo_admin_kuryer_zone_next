@@ -22,7 +22,8 @@ import { cn } from "@/lib/utils";
 
 import { takenDistrictsOf } from "../zone-stats";
 import type { TakenDistrict } from "../zone-stats";
-import { addedDistricts } from "../zone-pull";
+import { addedDistricts, isEmptyPlan, planFromServer } from "../zone-pull";
+import type { ForeignOpenOrders } from "../zone-pull";
 import { codesByRegion, districtMoves, splitRegions } from "../zones";
 import { ZonePullOrders } from "./zone-pull-orders";
 
@@ -69,7 +70,12 @@ export function ZoneForm({
   const [added, setAdded] = useState<Array<{ code: string; name: string }>>([]);
   const [taken, setTaken] = useState<TakenDistrict[]>([]);
   /** Saqlangach — eski zakazlarni o'tkazish bosqichi. */
-  const [pull, setPull] = useState<{ zoneId: number; zoneName: string; districts: string[] } | null>(null);
+  const [pull, setPull] = useState<{
+    zoneId: number;
+    zoneName: string;
+    districts: string[];
+    foreign: ForeignOpenOrders | null;
+  } | null>(null);
 
   const label = (code: string) => added.find((place) => place.code === code)?.name ?? districtLabel(code);
   const owner = (code: string) => zones.find((item) => item.id !== zone?.id && item.districtCodes.includes(code)) ?? null;
@@ -105,9 +111,12 @@ export function ZoneForm({
     onSuccess: (saved) => {
       toast.success(zone ? "Zona saqlandi" : "Zona qo'shildi");
       void queryClient.invalidateQueries({ queryKey: queryKeys.chief });
-      const zoneId = zone?.id ?? saved?.id ?? null;
+      const zoneId = zone?.id ?? saved.zone?.id ?? null;
       const added = addedDistricts(zone?.districtCodes ?? [], codes);
-      if (zoneId !== null && added.length > 0) setPull({ zoneId, zoneName: name.trim(), districts: added });
+      const foreign = saved.foreignOpenOrders;
+      // Server aytgan bo'lsa (147-javob B5) — o'shanga ishoniladi; bo'sh bo'lsa oyna ochilmaydi.
+      const mayHaveOrders = foreign ? !isEmptyPlan(planFromServer(foreign)) : added.length > 0;
+      if (zoneId !== null && mayHaveOrders) setPull({ zoneId, zoneName: name.trim(), districts: added, foreign });
       else onClose();
     },
     onError: (error) => {

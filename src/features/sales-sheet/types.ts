@@ -1,4 +1,5 @@
 import { countsInDona, piecesPerBoxOf } from "@/lib/dona";
+import { parseDate } from "@/lib/format";
 import { PIECE_UNIT } from "@/lib/item-ref";
 import { asArray, asInt, asNumber, asOptionalInt, asOptionalNumber, asOptionalString, asRecord, asString, isRecord } from "@/lib/parse";
 import { mapNotSplit, type NotSplit } from "@/features/sales-centers/types";
@@ -115,7 +116,11 @@ export type SheetFigures = Record<SheetFlow, CellMap> & {
    * manzil tasdiqni kutgan) — 0, «shundan» deyish noto'g'ri bo'lardi.
    */
   pendingAddresses: number;
-  /** Kuryer borgan, mijoz rad etgan manzillar. */
+  /**
+   * Borganda atkaz. Manzillar bo'linishi bilan (`deliveredOrders !== null`,
+   * 149-javob Q2) — faqat atkaz ZAKAZLAR soni (har atkaz 1); eski serverda —
+   * kuryer borgan, mijoz rad etgan manzillar.
+   */
   refusedAddresses: number;
   /**
    * Qo'shimcha manzil (2026-11-26): kuryer borgan, zakaz topshirilmagan —
@@ -129,6 +134,16 @@ export type SheetFigures = Record<SheetFlow, CellMap> & {
    * Server bermasa `null` — `refusedWithExtra` yig'adi.
    */
   refusedAddressesTotal: number | null;
+  /**
+   * Manzillar logistdagidek to'rtga bo'linadi (149-javob Q2): yetkazilgan
+   * ZAKAZLAR soni (har zakaz 1). Kalit yo'q — `null` (eski server: avvalgi
+   * «Manzil soni / Borganda atkaz» ko'rinishi).
+   */
+  deliveredOrders: number | null;
+  /** Qo'shimcha manzil: yozuvlar + yetkazilgan va atkaz zakazlardagi ortiqcha manzillar (149 Q1). */
+  extraAddressesTotal: number | null;
+  /** Jami manzil = yetkazildi + qo'shimcha + atkaz — server bersagina (sayt qo'shmaydi). */
+  addressesTotal: number | null;
   /** Davr oxirida kuryerda yetkazilmay qolgan zakazlar. */
   openOrders: number;
   /** `null` — yozilmagan. Oraliqda — kunlik yozuvlar yig'indisi. */
@@ -153,6 +168,38 @@ export type CourierSheet = SheetFigures & {
   region: SheetCourierRegion | null;
   /** Kunma-kun qatorlar (`days=1`); bitta kun so'ralsa bo'sh. */
   days: SheetDay[];
+  /** Davrda boshqa kuryerga o'tgan zakazlari (147-javob B3.2); eski server — `null`. */
+  reassignedAway: ReassignedAway | null;
+};
+
+export const REASSIGN_REASONS = ["manual", "bulk", "zone_pull"] as const;
+export type ReassignReason = (typeof REASSIGN_REASONS)[number];
+
+/**
+ * Kuryerdan boshqa kuryerga o'tgan yoki olingan zakaz (147-javob B3.2) — faqat
+ * iz: mol kuryer omboridan faqat «yetkazildi» da ayiriladi, o'tkazish sklad va
+ * pulni o'zgartirmaydi (B3.1). Zakaz id si javobda yo'q — faqat raqami.
+ */
+export type ReassignedOrder = {
+  orderNumber: string;
+  /** Hisobot kuni (Toshkent); kelmasa `null`. */
+  date: string | null;
+  /** `null` — kuryerdan olingan («Kelganlar» ga). */
+  toCourier: string | null;
+  at: Date | null;
+  /** Notanish sabab — `null` (yorliq chizilmaydi). */
+  reason: ReassignReason | null;
+};
+
+export type ReassignedAway = { count: number; orders: ReassignedOrder[] };
+
+/**
+ * Jadval darajasidagi iz: kuryer bo'yicha. Sotuvi bo'lmagani uchun qatori
+ * tushib qolgan kuryerning izi ham shu yerda (`couriers[]` da yo'q).
+ */
+export type SheetReassignedAway = {
+  count: number;
+  byCourier: Array<ReassignedAway & { courier: CourierRef }>;
 };
 
 /**
@@ -229,6 +276,8 @@ export type SalesSheet = {
    * xizmat haqi, pul topshirig'i, qarz); filtrsiz — `null`.
    */
   notSplit: NotSplit;
+  /** Davrda boshqa kuryerga o'tgan zakazlar, kuryer bo'yicha (147-javob B3.2); eski server — `null`. */
+  reassignedAway: SheetReassignedAway | null;
 };
 
 /**
@@ -281,6 +330,9 @@ function mapFigures(raw: unknown): SheetFigures {
     refusedAddresses: asInt(json.refused_addresses),
     extraAddresses: asOptionalInt(json.extra_addresses),
     refusedAddressesTotal: asOptionalInt(json.refused_addresses_total),
+    deliveredOrders: asOptionalInt(json.delivered_orders),
+    extraAddressesTotal: asOptionalInt(json.extra_addresses_total),
+    addressesTotal: asOptionalInt(json.addresses_total),
     openOrders: asInt(json.open_orders),
     fee: mapFee(json.fee),
     handoverDue: asOptionalNumber(json.handover_due),
@@ -312,7 +364,40 @@ function mapCourierSheet(raw: unknown): CourierSheet {
     courier: mapCourierRef(json.courier),
     region: mapCourierRegion(json.courier),
     days: asArray(json.days).map((day) => ({ ...mapFigures(day), date: asString(asRecord(day).date) })),
+    reassignedAway: mapReassignedAway(json.reassigned_away),
   };
+}
+
+/** Kimga — satr yoki `{full_name}`; `null` — kuryerdan olingan. */
+function personName(raw: unknown): string | null {
+  return isRecord(raw) ? asOptionalString(raw.full_name ?? raw.name) : asOptionalString(raw);
+}
+
+function mapReassignedOrder(raw: unknown): ReassignedOrder {
+  const json = asRecord(raw);
+  return {
+    orderNumber: asString(json.order_number),
+    date: asOptionalString(json.date),
+    toCourier: personName(json.to_courier),
+    at: parseDate(json.at),
+    reason: REASSIGN_REASONS.find((reason) => reason === json.reason) ?? null,
+  };
+}
+
+/** Sonlar — faqat serverdan (`count`), sayt sanamaydi. Kalit yo'q — `null` (eski server). */
+function mapReassignedAway(raw: unknown): ReassignedAway | null {
+  if (!isRecord(raw)) return null;
+  return { count: asInt(raw.count), orders: asArray(raw.orders).map(mapReassignedOrder).filter((order) => order.orderNumber) };
+}
+
+function mapSheetReassignedAway(raw: unknown): SheetReassignedAway | null {
+  if (!isRecord(raw)) return null;
+  const byCourier = asArray(raw.by_courier).flatMap((item) => {
+    const json = asRecord(item);
+    const away = mapReassignedAway(json);
+    return away ? [{ ...away, courier: mapCourierRef(json.courier) }] : [];
+  });
+  return { count: asInt(raw.count), byCourier };
 }
 
 function mapCourierlessOrder(raw: unknown): CourierlessOrder {
@@ -400,6 +485,7 @@ export function mapSalesSheet(raw: unknown): SalesSheet {
     addressesOnPress: asRecord(json.totals).pending_in_addresses === true,
     checks: asArray(json.checks).map(mapCheck),
     notSplit: mapNotSplit(json.not_by_sales_filial),
+    reassignedAway: mapSheetReassignedAway(json.reassigned_away),
   };
 }
 

@@ -118,6 +118,10 @@ export function sumFigures(list: readonly SheetFigures[], products: readonly She
     refusedAddresses: sumOf(list.map((figures) => figures.refusedAddresses)),
     extraAddresses: sumKnown(list.map((figures) => figures.extraAddresses)),
     refusedAddressesTotal: sumKnown(list.map((figures) => figures.refusedAddressesTotal)),
+    // Manzillar bo'linishi (149 Q2) — faqat server viloyat blokidan; sayt qo'shmaydi («—»).
+    deliveredOrders: null,
+    extraAddressesTotal: null,
+    addressesTotal: null,
     openOrders: sumOf(list.map((figures) => figures.openOrders)),
     fee: fees.length > 0 ? { amount: sumOf(fees), note: "" } : null,
     handoverDue: sumNullable(list.map((figures) => figures.handoverDue)),

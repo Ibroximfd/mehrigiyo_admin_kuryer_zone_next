@@ -60,12 +60,15 @@ export function idleCourierSheet(courier: CourierRef): CourierSheet {
     refusedAddresses: 0,
     extraAddresses: null,
     refusedAddressesTotal: null,
+    deliveredOrders: null,
+    extraAddressesTotal: null,
+    addressesTotal: null,
     openOrders: 0,
     fee: null,
     handoverDue: null,
     cash: null,
   };
-  return { ...empty, courier, region: null, days: [] };
+  return { ...empty, courier, region: null, days: [], reassignedAway: null };
 }
 
 /**

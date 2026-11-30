@@ -66,8 +66,8 @@ export type DemoOrderRow = {
   history: DemoHistoryEntry[];
 };
 
-/** Zakaz tarixi — `action` kodi, yorlig'ini frontend beradi. */
-export type DemoHistoryEntry = { at: Date; action: string; actor: string | null; courier: string | null };
+/** Zakaz tarixi — `action` kodi, yorlig'ini frontend beradi; `text` — server jumlasi (147-javob B4). */
+export type DemoHistoryEntry = { at: Date; action: string; actor: string | null; courier: string | null; text?: string };
 
 export type DemoFilialHandover = {
   id: number;
@@ -225,8 +225,8 @@ export function districtName(code: string): string {
   return demoDb.placeEdits.get(code)?.nameUz ?? allDistricts().find((district) => district.code === code)?.name ?? code;
 }
 
-export function pushHistory(order: DemoOrderRow, action: string, courier: string | null): void {
-  order.history.push({ at: new Date(), action, actor: DEMO_CHIEF.fullName, courier });
+export function pushHistory(order: DemoOrderRow, action: string, courier: string | null, text?: string): void {
+  order.history.push({ at: new Date(), action, actor: DEMO_CHIEF.fullName, courier, text });
 }
 
 /** Kuryerdagi ochiq zakazlar soni — yuklama. */

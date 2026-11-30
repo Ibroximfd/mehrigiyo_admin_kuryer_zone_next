@@ -342,3 +342,56 @@ describe("qo'shimcha manzil (2026-11-26)", () => {
     expect(mapSalesSheet({ products: [], couriers: [], totals: {} }).totals.extraAddresses).toBeNull();
   });
 });
+
+describe("«Boshqa kuryerga o'tgan» — `reassigned_away` (147-javob B3.2)", () => {
+  const order = (extra: Record<string, unknown> = {}) => ({
+    order_number: "8C3643BA",
+    date: "2026-11-30",
+    to_courier: "Shahmardon",
+    at: "2026-11-30T09:05:00Z",
+    reason: "zone_pull",
+    ...extra,
+  });
+
+  it("jadval darajasi kuryer bo'yicha, kuryer qatorida ham; sonlar serverdan", () => {
+    const sheet = mapSalesSheet({
+      ...SHEET,
+      couriers: [{ ...SHEET.couriers[0], reassigned_away: { count: 2, orders: [order(), order({ order_number: "77AA", to_courier: null, reason: "manual" })] } }],
+      reassigned_away: {
+        count: 3,
+        by_courier: [
+          { courier: { id: 31, full_name: "Bahtiyor" }, count: 2, orders: [order(), order({ order_number: "77AA", to_courier: null })] },
+          // Sotuvi yo'q — jadvalda qatori yo'q kuryer.
+          { courier: { id: 40, full_name: "Qatorsiz" }, count: 1, orders: [order({ to_courier: { id: 9, full_name: "B" }, reason: "bulk" })] },
+        ],
+      },
+    });
+    expect(sheet.couriers[0]?.reassignedAway?.count).toBe(2);
+    expect(sheet.couriers[0]?.reassignedAway?.orders.map((row) => [row.orderNumber, row.toCourier, row.reason])).toEqual([
+      ["8C3643BA", "Shahmardon", "zone_pull"],
+      ["77AA", null, "manual"],
+    ]);
+    expect(sheet.reassignedAway?.count).toBe(3);
+    expect(sheet.reassignedAway?.byCourier.map((row) => [row.courier.fullName, row.count])).toEqual([
+      ["Bahtiyor", 2],
+      ["Qatorsiz", 1],
+    ]);
+    const [moved] = sheet.reassignedAway?.byCourier[1]?.orders ?? [];
+    expect(moved?.toCourier).toBe("B");
+    expect(moved?.reason).toBe("bulk");
+    expect(moved?.date).toBe("2026-11-30");
+    expect(moved?.at?.toISOString()).toBe("2026-11-30T09:05:00.000Z");
+  });
+
+  it("eski server — `null`; notanish sabab — `null`, raqamsiz qator tashlanadi", () => {
+    const legacy = mapSalesSheet(SHEET);
+    expect(legacy.reassignedAway).toBeNull();
+    expect(legacy.couriers[0]?.reassignedAway).toBeNull();
+    const sheet = mapSalesSheet({
+      ...SHEET,
+      reassigned_away: { count: 1, by_courier: [{ courier: { id: 31, full_name: "Bahtiyor" }, count: 1, orders: [order({ reason: "weird" }), order({ order_number: "" })] }] },
+    });
+    expect(sheet.reassignedAway?.byCourier[0]?.orders).toHaveLength(1);
+    expect(sheet.reassignedAway?.byCourier[0]?.orders[0]?.reason).toBeNull();
+  });
+});

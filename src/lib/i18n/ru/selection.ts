@@ -30,7 +30,15 @@ export const SELECTION: Dictionary = {
   "{x} ta zakaz kuryerdan olindi": "Забрано у курьеров: {x}",
   "Yana «Kelganlar» da": "Снова в «Поступивших»",
   "{x} ta zakaz o'tmadi": "Не передано: {x}",
-  "Zakaz endi sizda emas yoki yopilgan": "Заказ уже не у вас или закрыт",
+  // ── Sabablar (`bulk-reassign/`, 147-javob B1) ──
+  "Kuryerga berib bo'lmadi": "Не удалось передать курьеру",
+  "Zakaz yopilgan — endi yo'lda emas": "Заказ закрыт — уже не в пути",
+  "Kuryer yakunlagan («qaytaraman» yoki «yetkazdim»)": "Курьер завершил («верну» или «доставил»)",
+  "Shu amal hali bajarilmoqda — birozdan keyin ro'yxatni yangilang":
+    "Это действие ещё выполняется — обновите список чуть позже",
+  // ── Lenta va belgi (147-javob B4, B6) ──
+  "Kuryer almashtirildi": "Курьер сменён",
+  "Tuman boshqa zonaga o'tgan": "Район перешёл в другую зону",
   // ── Tuman zonasi o'zgarganda ──
   "Eski zakazlar ham yangi kuryerga o'tsinmi?": "Передать новому курьеру и старые заказы?",
   "Zona saqlandi. Qo'shilgan tumanlarning yetkazilmagan zakazlari eski kuryerda qolgan bo'lishi mumkin.":

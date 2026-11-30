@@ -101,6 +101,31 @@ describe("zakaz javobi: TZ 25 maydonlari", () => {
     });
     expect(detail.history.map((row) => row.actor)).toEqual([null, "V2 Bosh kuryer", "V2 Bosh kuryer"]);
     for (const row of detail.history) expect(HISTORY_LABELS[row.action]).toBeTruthy();
+    expect(detail.history.map((row) => row.text)).toEqual([null, null, null]);
+  });
+
+  it("tarix: `courier_reassigned` (147-javob B4) — server jumlasi `text` da", () => {
+    const detail = mapChiefOrderDetail({
+      id: "x",
+      history: [
+        {
+          at: "2026-11-30T09:00:00Z",
+          action: "courier_reassigned",
+          actor: { id: 76, full_name: "Vodiy bosh kuryer" },
+          courier: { id: 2, full_name: "B" },
+          from_courier: { id: 1, full_name: "A" },
+          to_courier: { id: 2, full_name: "B" },
+          reason: "zone_pull",
+          text: "Uchko'prik zonasi o'zgargani uchun A dan B ga o'tkazildi",
+        },
+        { at: "2026-11-30T10:00:00Z", action: "courier_reassigned", actor: "Vodiy bosh kuryer", text: "" },
+      ],
+    });
+    const [pulled, bare] = detail.history;
+    expect(pulled?.text).toBe("Uchko'prik zonasi o'zgargani uchun A dan B ga o'tkazildi");
+    expect(pulled?.actor).toBe("Vodiy bosh kuryer");
+    expect(bare?.text).toBeNull();
+    expect(HISTORY_LABELS.courier_reassigned).toBe("Kuryer almashtirildi");
   });
 });
 

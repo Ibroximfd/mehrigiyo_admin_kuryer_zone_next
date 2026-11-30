@@ -11,7 +11,8 @@ Reja aytmagan funksiya qo'shilmaydi. Kuryer haqini tizim **hisoblamaydi** — eg
 topshiriladigan naqd»dan serverda ayiriladi (`handover_due`); frontend pulni ham, molni ham qayta hisoblamaydi.
 
 ## Bo'limlar (ildizda, navigatsiya ≤ 6)
-- `/` Zakazlar — kuryerga zona bo'yicha qo'lda / avto (`/chief/orders/*`)
+- `/` Zakazlar — kuryerga zona bo'yicha qo'lda / avto (`/chief/orders/*`); kuryer filtri tanlansa «Excel — yo'ldagi zakazlar»
+  (`chief/report/courier-orders/export/?courier_id=`, hujjat 149, tumanlar bo'yicha, fayl serverda)
 - `/couriers` Kuryerlar — yaratish, bitta zonaga biriktirish, o'tkazish, bloklash (`/chief/couriers/*`)
 - `/zones` Zonalar — tuman/shaharlarni biriktirish va zonalar orasida o'tkazish (`/chief/zones/*`)
 - `/sklad` Sklad — faqat o'z skladi va kuryerlari ombori (`sklad/me|sklads|stock|couriers`); `?view=` Kunlik (sukut) ·
@@ -30,7 +31,7 @@ Butun sayt `ChiefSiteGate` bilan: `GET /chief/me/` 200 bo'lmasa — «Bu sayt bo
 ## Backend va demo
 Sukut — haqiqiy backend v2 (`DEFAULT_DEMO = false`). Demo: `APP_DEMO=1` → `api-client` `request()` har so'rovni
 `src/lib/demo/mock/router.ts` ga beradi (haqiqiy backend shakllari, xotiradagi `db.ts`). Yangi endpoint ulansa —
-router'ga ham shu shaklda qo'shiladi. Istisno: `chief/report/sales-sheet/` (+ `fee/`, `export/`), `issue-plan/` va `chief/report/sklad-sheet/` (+ `export/`) uchun demo ma'lumot ATAYLAB yo'q —
+router'ga ham shu shaklda qo'shiladi. Istisno: `chief/report/sales-sheet/` (+ `fee/`, `export/`), `issue-plan/`, `chief/report/sklad-sheet/` (+ `export/`) va `chief/report/courier-orders/export/` uchun demo ma'lumot ATAYLAB yo'q —
 haqiqiy hisob raqamlari (egasi, 2026-11-18); demoda ham 404 → «server hali chiqarmagan». `mock/` i18n qamrovidan tashqarida.
 «Pul olish» (`sales-sheet` `cash` bloki, `…/discount/`, `…/receipts/`) va Kassa jadvali (`chief/report/cash-sheet/`) uchun ham demo
 ma'lumot ATAYLAB yo'q — haqiqiy pul (egasi, 2026-11-18); demoda «server hali chiqarmagan». Backenddan kutilayotganlar:

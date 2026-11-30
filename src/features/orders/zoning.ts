@@ -19,6 +19,8 @@ import {
  *   • `delivery.zone_id` / `zone_name` — tumandan server hisoblagan zona;
  *   • `zone_match` — biriktirilgan kuryer shu zonadanmi (`null` — kuryer
  *     yo'q yoki hisoblanmagan);
+ *   • `zone_moved` (147-javob B6) — kuryeri bor va `zone_match === false`:
+ *     masalan tuman boshqa zonaga ko'chgan, zakaz eski zona kuryerida qolgan;
  *   • `assignment_suggestion` — taklif (faqat tasdiqlangan + kuryersiz);
  *   • `district_guess` — manzil/GPS dan taxmin qilingan tuman;
  *   • `district_state` (60-javob) — tuman qanday qo'yilgan: `set` (qo'lda /
@@ -61,6 +63,8 @@ export type OrderZoning = {
   zoneId: number | null;
   zoneName: string | null;
   zoneMatch: boolean | null;
+  /** Eski server bermaydi — `null`: belgi chizilmaydi (frontend `zoneMatch` dan o'zi chiqarmaydi). */
+  zoneMoved: boolean | null;
   suggestion: AssignmentSuggestion | null;
   districtGuess: DistrictGuess | null;
   /** Eski javobda `null` — belgi chizilmaydi. */
@@ -121,6 +125,7 @@ export function mapOrderZoning(raw: unknown): OrderZoning {
     zoneId: asOptionalInt(delivery.zone_id ?? json.zone_id),
     zoneName: asOptionalString(delivery.zone_name ?? json.zone_name),
     zoneMatch: asOptionalBool(json.zone_match),
+    zoneMoved: asOptionalBool(json.zone_moved),
     suggestion: mapSuggestion(json.assignment_suggestion),
     districtGuess: mapDistrictGuess(json.district_guess ?? delivery.district_guess),
     districtState: asDistrictState(json.district_state ?? delivery.district_state),

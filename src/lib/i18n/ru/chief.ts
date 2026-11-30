@@ -783,4 +783,9 @@ export const CHIEF: Dictionary = {
   "Kuryer natijasi rad etildi — yana yo'lda": "Результат курьера отклонён — снова в пути",
   // Zakaz detali — qo'shimcha manzillar (2026-11-26).
   "Qo'shimcha manzil · {x} ta": "Дополнительные адреса · {x} шт.",
+  // Kuryerning yo'ldagi zakazlari Excel'da (hujjat 149).
+  "Excel — yo'ldagi zakazlar": "Excel — заказы в пути",
+  "Kuryer qo'lidagi, hali yetkazilmagan zakazlar — tumanlar bo'yicha":
+    "Заказы на руках у курьера, ещё не доставленные — по районам",
+  "Kuryerda yo'ldagi zakaz yo'q": "У курьера нет заказов в пути",
 };

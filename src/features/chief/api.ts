@@ -11,8 +11,10 @@ import { api, ApiError } from "@/lib/api-client";
 import type { QueryValue } from "@/lib/api-client";
 import { isEndpointMissing } from "@/lib/api-availability";
 import { ENDPOINTS } from "@/lib/api-constants";
+import { todayIso } from "@/lib/format";
 import { asPage } from "@/lib/paginate";
 import { asInt, asOptionalInt, asOptionalString, asRecord, asString, isRecord } from "@/lib/parse";
+import { saveBlob } from "@/lib/save-file";
 
 import {
   mapChiefCouriers,
@@ -33,11 +35,15 @@ import type {
   ChiefZones,
   ReturnReason,
 } from "./types";
+import type { BulkReassignRequest, BulkReassignResponse } from "./bulk-reassign";
+import { courierOrdersFileName } from "./courier-orders-export";
 import { mapCourierCredentials, mapSetPasswordResult } from "./credentials";
 import type { CourierCredentials } from "./credentials";
 import { orderFilterParams } from "./order-params";
 import { isUrgentUnsupported, mapUrgentBoard } from "./urgent";
 import type { UrgentBoard } from "./urgent";
+import { mapForeignOpenOrders } from "./zone-pull";
+import type { ForeignOpenOrders } from "./zone-pull";
 import { mapZoneStats } from "./zone-stats";
 import type { ZoneStats } from "./zone-stats";
 import type { ChiefOrdersQuery, DispatchFilters } from "./order-params";
@@ -105,6 +111,21 @@ export async function fetchAllChiefOrders(
     if (!result.hasMore) return { orders, truncated: false };
   }
   return { orders, truncated: true };
+}
+
+/**
+ * Kuryerning yo'ldagi zakazlari Excel'i (hujjat 149): tumanlar bo'yicha, jamilari bilan — fayl serverda
+ * yasaladi, sayt o'zi yig'maydi va hisoblamaydi. Ekrandagi boshqa filtrlar yuborilmaydi (egasi: faqat
+ * qo'lidagilar). `call()` siz — kodsiz 404 «hali yoqilmagan» bo'lib qolsin. Qaytaradi: fayl nomi.
+ */
+export async function downloadCourierOrdersExcel(courierId: number): Promise<string> {
+  const file = await api.download(ENDPOINTS.chiefCourierOrdersExport, {
+    searchParams: { courier_id: courierId },
+    fallbackError: "Excel faylini yuklab bo'lmadi",
+  });
+  const name = file.fileName ?? courierOrdersFileName(courierId, todayIso());
+  saveBlob(file.blob, name);
+  return name;
 }
 
 /** Filtr uchun mahsulot: id va nomi (nom — server tilida, `Accept-Language`). */
@@ -325,6 +346,25 @@ export function bulkAssignToCourier(courierId: number, filters: DispatchFilters)
   });
 }
 
+/**
+ * Id ro'yxati bo'yicha berish / almashtirish / olish (147-javob B1), 1..200 zakaz.
+ * `call` siz: endpoint yo'qligini (`isBulkReassignMissing`) chaqiruvchi ajratadi —
+ * eski serverda har zakazga `assign/` yo'li qoladi.
+ */
+export async function bulkReassignChiefOrders(request: BulkReassignRequest): Promise<BulkReassignResponse> {
+  const raw = await api.post<unknown>(ENDPOINTS.chiefBulkReassign, {
+    json: {
+      order_ids: request.orderIds,
+      courier_id: request.courierId,
+      reason: request.reason,
+      client_action_id: request.clientActionId,
+    },
+    timeout: BULK_TIMEOUT_MS,
+    fallbackError: "Kuryerga berishda xatolik",
+  });
+  return { ...mapAutoAssignResult(raw), warnings: patchWarningCodes(asRecord(raw)) };
+}
+
 /** Tasdiqlangan rejani yuborish (V5): `assigned` va `failed[{id, code}]`. */
 export function applyAutoAssign(
   assignments: ReadonlyArray<{ orderId: string; courierId: number }>,
@@ -482,9 +522,19 @@ function zoneJson(input: ChiefZoneInput): Record<string, unknown> {
   return json;
 }
 
-export function createChiefZone(input: ChiefZoneInput): Promise<Zone | null> {
+/**
+ * Saqlangan zona. `foreignOpenOrders` — PATCH da qo'shilgan tumanlarning boshqa
+ * kuryerdagi ochiq zakazlari (147-javob B5); eski server va POST da `null`.
+ */
+export type SavedZone = { zone: Zone | null; foreignOpenOrders: ForeignOpenOrders | null };
+
+function mapSavedZone(raw: unknown): SavedZone {
+  return { zone: mapZone(raw), foreignOpenOrders: mapForeignOpenOrders(asRecord(raw).foreign_open_orders) };
+}
+
+export function createChiefZone(input: ChiefZoneInput): Promise<SavedZone> {
   return call(async () =>
-    mapZone(await api.post<unknown>(ENDPOINTS.chiefZones, { json: zoneJson(input), fallbackError: "Zona yaratishda xatolik" })),
+    mapSavedZone(await api.post<unknown>(ENDPOINTS.chiefZones, { json: zoneJson(input), fallbackError: "Zona yaratishda xatolik" })),
   );
 }
 
@@ -511,9 +561,9 @@ export function fetchChiefZoneStats(from: string, to: string, signal?: AbortSign
   );
 }
 
-export function updateChiefZone(id: number, input: ChiefZoneInput): Promise<Zone | null> {
+export function updateChiefZone(id: number, input: ChiefZoneInput): Promise<SavedZone> {
   return call(async () =>
-    mapZone(await api.patch<unknown>(ENDPOINTS.chiefZone(id), { json: zoneJson(input), fallbackError: "Zonani saqlashda xatolik" })),
+    mapSavedZone(await api.patch<unknown>(ENDPOINTS.chiefZone(id), { json: zoneJson(input), fallbackError: "Zonani saqlashda xatolik" })),
   );
 }
 

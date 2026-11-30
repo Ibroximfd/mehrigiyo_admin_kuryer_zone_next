@@ -244,4 +244,16 @@ export const SALES_SHEET: Dictionary = {
   "Qo'shimcha": "Доп. адреса",
   "Qo'shimcha manzil": "Дополнительный адрес",
   "Kuryer borgan, zakaz topshirilmagan — logist izoh bilan qo'shgan": "Курьер приезжал, заказ не вручён — логист добавил с комментарием",
+  // Boshqa kuryerga o'tgan zakazlar (147-javob B3.2).
+  "Boshqa kuryerga o'tgan zakazlar": "Заказы, переданные другому курьеру",
+  "Boshqa kuryerga o'tgan: {x} ta zakaz": "Передано другому курьеру: {x} заказов",
+  "Boshqa kuryerga o'tgan: {x} ta": "Передано другому курьеру: {x}",
+  "Faqat iz: mol va pul o'zgarmaydi — tovar kuryer omboridan zakaz yetkazilganda ayiriladi.":
+    "Только след: товар и деньги не меняются — товар списывается со склада курьера при доставке заказа.",
+  "tuman zonasi o'zgardi": "район сменил зону",
+  "belgilanganlar bilan birga": "вместе с отмеченными",
+  // Manzillar to'rtga bo'linishi (149-javob Q2) — izoh.
+  "— logistdagidek: yetkazildi — zakaz soni (har zakaz 1), qo'shimcha — zakazdagi ortiqcha va logist yozgan manzillar, borganda atkaz — atkaz zakazlar; jami manzil — uchalasi":
+    "— как у логиста: доставлено — число заказов (каждый заказ 1), дополнительные — лишние адреса в заказе и записанные логистом, отказ на месте — заказы с отказом; итого адресов — все три",
+  "; «tasdiqlanmagan» — kuryer bosgan, logist hali tasdiqlamagan": "; «не подтверждено» — курьер нажал, логист ещё не подтвердил",
 };

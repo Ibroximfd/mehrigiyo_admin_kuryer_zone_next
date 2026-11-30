@@ -4,20 +4,21 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 import { toast } from "sonner";
 
-import type { LogistOrder } from "@/features/orders/types";
 import { queryKeys } from "@/lib/query-keys";
 
-import { assignChiefOrder } from "./api";
+import { assignChiefOrder, bulkReassignChiefOrders } from "./api";
 import { assignWarningToasts } from "./assign-toasts";
-import { groupFailures, reassignOrders } from "./bulk-reassign";
-import type { ReassignResult } from "./bulk-reassign";
+import { bulkReassignOrders, groupFailures, reassignOrders } from "./bulk-reassign";
+import type { BulkReassignReason, ReassignResult } from "./bulk-reassign";
 
 export type ReassignProgress = { done: number; total: number };
 
 /**
  * Bir nechta zakazni kuryerga berish / almashtirish / kuryerdan olish
- * (`courier: null`) — natija bitta xabarda, sabab bo'yicha. Ikkinchi bosish
- * ketayotgan amalni takrorlamaydi. Tugagach ro'yxatlar bir marta yangilanadi.
+ * (`courier: null`) — natija bitta xabarda, sabab bo'yicha. Avval
+ * `bulk-reassign/` (147-javob B1), server bilmasa — har zakazga `assign/`.
+ * Ikkinchi bosish ketayotgan amalni takrorlamaydi. Tugagach ro'yxatlar bir
+ * marta yangilanadi.
  */
 export function useReassign() {
   const queryClient = useQueryClient();
@@ -25,20 +26,25 @@ export function useReassign() {
   const runningRef = useRef(false);
 
   const run = async (
-    orders: readonly LogistOrder[],
+    orderIds: readonly string[],
     courier: { id: number; fullName: string } | null,
+    reason: BulkReassignReason = "bulk",
   ): Promise<ReassignResult | null> => {
-    if (runningRef.current || orders.length === 0) return null;
+    if (runningRef.current || orderIds.length === 0) return null;
     runningRef.current = true;
-    const total = orders.length;
+    const total = orderIds.length;
+    const onProgress = (done: number) => setProgress({ done, total });
+    const courierId = courier?.id ?? null;
     setProgress({ done: 0, total });
     try {
-      const result = await reassignOrders(
-        orders.map((order) => order.id),
-        courier?.id ?? null,
-        assignChiefOrder,
-        (done) => setProgress({ done, total }),
-      );
+      const result =
+        (await bulkReassignOrders(
+          orderIds,
+          courierId,
+          reason,
+          { send: bulkReassignChiefOrders, newActionId: () => crypto.randomUUID() },
+          onProgress,
+        )) ?? (await reassignOrders(orderIds, courierId, assignChiefOrder, onProgress));
       report(result, courier);
       return result;
     } finally {

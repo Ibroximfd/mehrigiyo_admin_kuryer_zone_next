@@ -2,7 +2,7 @@
 
 import { ArrowDownToLine, ChevronDown, HandCoins, SlidersHorizontal, TriangleAlert } from "lucide-react";
 import Link from "next/link";
-import { Fragment, useState } from "react";
+import { createContext, Fragment, useContext, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import type { CourierDocumentMode } from "@/features/sklad/courier-document";
@@ -11,7 +11,8 @@ import { groupThousands } from "@/lib/format";
 import { ROUTES } from "@/lib/routes";
 import { cn } from "@/lib/utils";
 
-import { extraShareHint, refusedWithExtra } from "../addresses";
+import { addressColumnCount, addressLayoutOf, addressSplitOf, countText, extraShareHint, LEGACY_ADDRESS_LAYOUT, refusedWithExtra } from "../addresses";
+import type { AddressLayout } from "../addresses";
 import { cashAction, cashWritable, sheetMoney } from "../cash-view";
 import type { SheetMoney } from "../cash-view";
 import { cellText, fullDate, moneyText, shortDate, signedCellText } from "../display";
@@ -128,8 +129,14 @@ function storeIssueRow(plan: IssuePlan | null): ExtraRow | null {
   };
 }
 
-/** O'ngdagi pul va son ustunlari soni (`MoneyCells`) — guruh sarlavhasi butun qatorga cho'zilishi uchun. */
-const MONEY_COLUMNS = 8;
+/** O'ngdagi pul ustunlari soni (`MoneyCells`, manzillarsiz) — guruh sarlavhasi butun qatorga cho'zilishi uchun. */
+const MONEY_COLUMNS = 6;
+
+/**
+ * Manzil ustunlari butun jadvalda bir xil (149-javob Q2: to'rtga bo'linish
+ * yoki eski ikki ustun) — har qator shu tartibni oladi.
+ */
+const AddressLayoutContext = createContext<AddressLayout>(LEGACY_ADDRESS_LAYOUT);
 
 /**
  * Jadvaldagi amallar (egasi, 2026-11-20: «Pul olish» va «Berish rejasi»
@@ -176,7 +183,8 @@ export function SalesSheetGrid({
   actions?: SheetActions | null;
 }) {
   const single = isSingleDay(range);
-  const columns = 2 + sheet.products.length + MONEY_COLUMNS;
+  const addressLayout = addressLayoutOf(sheet.totals);
+  const columns = 2 + sheet.products.length + MONEY_COLUMNS + addressColumnCount(addressLayout);
   const plan = actions?.today?.plan ?? null;
   const idle = actions?.today ? idleCouriers(plan, sheet, actions.today.couriers) : [];
   // Davr almashsa blok yangidan quriladi — tahrirdagi summa boshqa kunga o'tib ketmaydi.
@@ -193,6 +201,7 @@ export function SalesSheetGrid({
     />
   );
   return (
+    <AddressLayoutContext value={addressLayout}>
       <SheetScroll label="Sotuv jadvali">
         <thead>
           <tr>
@@ -217,8 +226,7 @@ export function SalesSheetGrid({
             <HeadCell align="right" className="min-w-32">
               Topshirdi
             </HeadCell>
-            <HeadCell className="min-w-16">Manzil soni</HeadCell>
-            <HeadCell className="min-w-16">Borganda atkaz</HeadCell>
+            <AddressHeads layout={addressLayout} />
           </tr>
         </thead>
         {regions === null
@@ -280,6 +288,7 @@ export function SalesSheetGrid({
           />
         </tfoot>
       </SheetScroll>
+    </AddressLayoutContext>
   );
 }
 
@@ -353,6 +362,10 @@ function CourierBlock({
               {fullName}
             </span>
             <OrdersNote courier={courier} issue={issue} />
+            {/* 147-javob B3.2: ro'yxati jadval ostidagi «Boshqa kuryerga o'tgan» bo'limida. */}
+            {courier.reassignedAway && courier.reassignedAway.count > 0 ? (
+              <span className="text-ink-muted block text-fine">{`Boshqa kuryerga o'tgan: ${groupThousands(courier.reassignedAway.count)} ta`}</span>
+            ) : null}
             <Link href={ordersHref} className="text-brand mt-0.5 block text-fine font-semibold hover:underline focus-visible:underline focus-visible:outline-none">
               Zakazlarini ochish
             </Link>
@@ -572,8 +585,6 @@ function MoneyCells({
   const money = sheetMoney(figures);
   const cash = figures.cash;
   const editing = edit !== null && cash !== null;
-  // Qo'shimcha manzil «Borganda atkaz» ichida (2026-11-26, egasi) — alohida ustun emas.
-  const refused = refusedWithExtra(figures);
   return (
     <>
       <td rowSpan={rowSpan} className={cn(MONEY, surface, "text-right")}>
@@ -604,16 +615,70 @@ function MoneyCells({
           <ReceiptAction action={cashAction(cash, { single: true, canAccept: edit.actions.canAccept })} courier={edit.courier} onOpen={edit.actions.onReceipt} />
         ) : null}
       </td>
-      <td rowSpan={rowSpan} className={cn(MONEY, surface, "text-ink tabular text-center text-lg2 font-semibold")} title={addressHint(figures)}>
-        <AddressCount figures={figures} />
+      <AddressCells figures={figures} cell={cn(MONEY, surface, "tabular text-center text-lg2 font-semibold")} rowSpan={rowSpan} strong />
+    </>
+  );
+}
+
+function AddressHeads({ layout }: { layout: AddressLayout }) {
+  if (!layout.split) {
+    return (
+      <>
+        <HeadCell className="min-w-16">Manzil soni</HeadCell>
+        <HeadCell className="min-w-16">Borganda atkaz</HeadCell>
+      </>
+    );
+  }
+  return (
+    <>
+      <HeadCell className="min-w-16">Yetkazildi</HeadCell>
+      <HeadCell className="min-w-16">Qo&apos;shimcha manzil</HeadCell>
+      <HeadCell className="min-w-16">Borganda atkaz</HeadCell>
+      {layout.withTotal ? <HeadCell className="min-w-16">Jami manzil</HeadCell> : null}
+    </>
+  );
+}
+
+/**
+ * Manzil kataklari. Eski server — «Manzil soni» va «Borganda atkaz» (qo'shimcha
+ * manzil uning ichida, 2026-11-26). Bo'linish bilan (149-javob Q2) — yetkazildi,
+ * qo'shimcha, atkaz, jami: hammasi serverdan, kalit kelmagan qatorda «—».
+ * `strong` — blok katagi (rangli, katta), aks holda kunma-kun qatori.
+ */
+function AddressCells({ figures, cell, rowSpan, strong = false }: { figures: SheetFigures; cell: string; rowSpan?: number; strong?: boolean }) {
+  const layout = useContext(AddressLayoutContext);
+  const tone = (value: number | null, alert = false) =>
+    strong ? (alert && value !== null && value > 0 ? "text-danger" : alert || value === null ? "text-ink-faint" : "text-ink") : undefined;
+  if (!layout.split) {
+    const refused = refusedWithExtra(figures);
+    return (
+      <>
+        <td rowSpan={rowSpan} className={cn(cell, strong && "text-ink")} title={addressHint(figures)}>
+          <AddressCount count={figures.addresses} pending={figures.pendingAddresses} />
+        </td>
+        <td rowSpan={rowSpan} className={cn(cell, tone(refused, true))} title={extraShareHint(figures)}>
+          {groupThousands(refused)}
+        </td>
+      </>
+    );
+  }
+  const split = addressSplitOf(figures);
+  return (
+    <>
+      <td rowSpan={rowSpan} className={cn(cell, tone(split.delivered))} title={addressHint(figures)}>
+        <AddressCount count={split.delivered} pending={split.delivered === null ? 0 : figures.pendingAddresses} />
       </td>
-      <td
-        rowSpan={rowSpan}
-        className={cn(MONEY, surface, "tabular text-center text-lg2 font-semibold", refused > 0 ? "text-danger" : "text-ink-faint")}
-        title={extraShareHint(figures)}
-      >
-        {groupThousands(refused)}
+      <td rowSpan={rowSpan} className={cn(cell, tone(split.extra))}>
+        {countText(split.extra)}
       </td>
+      <td rowSpan={rowSpan} className={cn(cell, tone(split.refused, true))}>
+        {countText(split.refused)}
+      </td>
+      {layout.withTotal ? (
+        <td rowSpan={rowSpan} className={cn(cell, tone(split.total))}>
+          {countText(split.total)}
+        </td>
+      ) : null}
     </>
   );
 }
@@ -622,12 +687,12 @@ function MoneyCells({
  * Manzil soni (hujjat 108): kuryer «yetkazdim» bosgan zahoti sukut 1 bilan
  * hisoblanadi, logist tasdiqlaganda o'z soni bilan almashadi — tasdiqlanmagani ostida.
  */
-function AddressCount({ figures }: { figures: Pick<SheetFigures, "addresses" | "pendingAddresses"> }) {
+function AddressCount({ count, pending }: { count: number | null; pending: number }) {
   return (
     <>
-      {groupThousands(figures.addresses)}
-      {figures.pendingAddresses > 0 ? (
-        <span className="text-ink-muted block text-fine leading-tight font-normal">{`shundan ${groupThousands(figures.pendingAddresses)} tasdiqlanmagan`}</span>
+      {countText(count)}
+      {pending > 0 ? (
+        <span className="text-ink-muted block text-fine leading-tight font-normal">{`shundan ${groupThousands(pending)} tasdiqlanmagan`}</span>
       ) : null}
     </>
   );
@@ -721,12 +786,7 @@ function DayRow({ day, products, onOpen }: { day: SheetDay; products: readonly S
       <td className={cn(DAY_CELL, "text-right")}>{moneyText(money.fee)}</td>
       <td className={cn(DAY_CELL, "text-brand text-right font-semibold")}>{moneyText(money.due)}</td>
       <td className={cn(DAY_CELL, "text-right")}>{moneyText(money.received)}</td>
-      <td className={cn(DAY_CELL, "text-center")} title={addressHint(day)}>
-        <AddressCount figures={day} />
-      </td>
-      <td className={cn(DAY_CELL, "text-center")} title={extraShareHint(day)}>
-        {groupThousands(refusedWithExtra(day))}
-      </td>
+      <AddressCells figures={day} cell={cn(DAY_CELL, "text-center")} />
     </tr>
   );
 }

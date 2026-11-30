@@ -108,6 +108,8 @@ function orderJson(order: DemoOrderRow) {
     created_at: order.createdAt.toISOString(),
     delivered_at: order.deliveredAt?.toISOString() ?? null,
     zone_match: order.courierId === null || !zone ? null : courierZone(order.courierId) === zone.id,
+    // 147-javob B6: kuryeri bor va `zone_match === false`.
+    zone_moved: order.courierId !== null && zone !== null && courierZone(order.courierId) !== zone.id,
   };
 }
 
@@ -263,7 +265,13 @@ function detailJson(order: DemoOrderRow) {
     ...orderJson(order),
     history: [...order.history]
       .sort((a, b) => b.at.getTime() - a.at.getTime())
-      .map((entry) => ({ at: entry.at.toISOString(), action: entry.action, actor: entry.actor, courier: entry.courier })),
+      .map((entry) => ({
+        at: entry.at.toISOString(),
+        action: entry.action,
+        actor: entry.actor,
+        courier: entry.courier,
+        ...(entry.text ? { text: entry.text } : {}),
+      })),
   };
 }
 
@@ -421,19 +429,81 @@ function assign(orderId: string, request: DemoRequest): DemoResponse {
   if (!order || order.status !== "shipping") return fail(404, "not_found");
   const courierId = body(request).courier_id;
   if (courierId === null || courierId === undefined) {
-    pushHistory(order, "courier_unassigned", courierRef(order.courierId)?.full_name ?? null);
-    order.courierId = null;
+    moveOrder(order, null, "manual");
     return ok({ order: orderJson(order), warnings: [] });
   }
   const courier = demoDb.couriers.find((item) => item.id === Number(courierId) && item.isActive);
   if (!courier) return fail(400, "courier_inactive");
-  order.courierId = courier.id;
-  pushHistory(order, "courier_assigned", courier.fullName);
+  moveOrder(order, courier, "manual");
+  return ok({ order: orderJson(order), warnings: assignWarnings(order, courier) });
+}
+
+function assignWarnings(order: DemoOrderRow, courier: DemoCourierRow): string[] {
   const warnings: string[] = [];
   const zone = zoneOfDistrict(order.district);
   if (zone && courier.zoneId !== zone.id) warnings.push("zone_mismatch");
   if (!courier.onShift) warnings.push("courier_off_shift");
-  return ok({ order: orderJson(order), warnings });
+  return warnings;
+}
+
+const REASSIGN_REASONS = ["manual", "bulk", "zone_pull"] as const;
+type ReassignReason = (typeof REASSIGN_REASONS)[number];
+
+/**
+ * Kuryerni almashtirish (147-javob B4): kuryeri bor edi va o'zgardi — lentada
+ * `courier_reassigned` server jumlasi bilan; kuryersizga birinchi berish — `courier_assigned`.
+ */
+function moveOrder(order: DemoOrderRow, courier: DemoCourierRow | null, reason: ReassignReason): void {
+  const to = courier?.fullName ?? null;
+  const from = courierRef(order.courierId)?.full_name ?? null;
+  if (order.courierId === (courier?.id ?? null)) return;
+  order.courierId = courier?.id ?? null;
+  if (!from) {
+    pushHistory(order, "courier_assigned", to);
+    return;
+  }
+  const text =
+    reason === "zone_pull"
+      ? `${districtName(order.district)} zonasi o'zgargani uchun ${from} dan ${to ?? "«Kelganlar»"} ga o'tkazildi`
+      : to
+        ? `${from} dan ${to} ga o'tkazildi (bosh kuryer)`
+        : `${from} dan olindi («Kelganlar») (bosh kuryer)`;
+  pushHistory(order, "courier_reassigned", to, text);
+}
+
+/**
+ * 147-javob B1: id ro'yxati bo'yicha berish / almashtirish / olish (1..200).
+ * Kuryer butun so'rov uchun bir marta tekshiriladi; zakazlar — har biri alohida.
+ */
+function bulkReassign(request: DemoRequest): DemoResponse {
+  const json = body(request);
+  const orderIds = Array.isArray(json.order_ids) ? json.order_ids.map(String) : [];
+  const reason = REASSIGN_REASONS.find((item) => item === (json.reason ?? "bulk"));
+  if (orderIds.length === 0 || orderIds.length > 200 || !("courier_id" in json) || !reason) return fail(400, "validation_error");
+  let courier: DemoCourierRow | null = null;
+  if (json.courier_id !== null) {
+    courier = demoDb.couriers.find((item) => item.id === Number(json.courier_id)) ?? null;
+    if (!courier) return fail(404, "courier_not_found");
+    if (!courier.isActive) return fail(400, "courier_inactive");
+  }
+  const assigned: string[] = [];
+  const failed: Array<{ id: string; code: string }> = [];
+  const warnings = new Set<string>();
+  for (const id of orderIds) {
+    const order = findOrder(id);
+    if (!order || order.returned) {
+      failed.push({ id, code: "order_not_found" });
+      continue;
+    }
+    if (order.status !== "shipping") {
+      failed.push({ id, code: "order_closed" });
+      continue;
+    }
+    moveOrder(order, courier, reason);
+    if (courier) for (const warning of assignWarnings(order, courier)) warnings.add(warning);
+    assigned.push(id);
+  }
+  return ok({ assigned, failed, warnings: [...warnings] });
 }
 
 // ── Kuryerlar va zonalar ────────────────────────────────────────────────────
@@ -512,10 +582,36 @@ function updateZone(id: number, request: DemoRequest): DemoResponse {
   const zone = demoDb.zones.find((item) => item.id === id);
   if (!zone) return fail(404, "not_found");
   const json = body(request);
+  const before = new Set(zone.districtCodes);
   if (typeof json.name === "string") zone.name = json.name;
   if (typeof json.is_active === "boolean") zone.isActive = json.is_active;
   if (json.district_codes !== undefined) zone.districtCodes = codesOf(json.district_codes);
-  return ok(zoneJson(zone));
+  const added = zone.districtCodes.filter((code) => !before.has(code));
+  return ok({ ...zoneJson(zone), foreign_open_orders: foreignOpenOrders(zone, added) });
+}
+
+/**
+ * 147-javob B5: shu PATCH da qo'shilgan tumanlarning ochiq zakazlari, kuryeri
+ * zonaning faol kuryerlaridan emas. Demoda kuryer yakunlagan zakaz yo'q — `blocked_count` 0.
+ */
+function foreignOpenOrders(zone: DemoZoneRow, added: string[]) {
+  const orders = demoDb.orders.filter(
+    (order) =>
+      order.status === "shipping" &&
+      !order.returned &&
+      added.includes(order.district) &&
+      order.courierId !== null &&
+      !demoDb.couriers.some((courier) => courier.id === order.courierId && courier.isActive && courier.zoneId === zone.id),
+  );
+  const byCourier = new Map<number, { id: number; full_name: string; count: number }>();
+  for (const order of orders) {
+    const ref = courierRef(order.courierId);
+    if (!ref) continue;
+    const row = byCourier.get(ref.id) ?? { id: ref.id, full_name: ref.full_name, count: 0 };
+    row.count += 1;
+    byCourier.set(ref.id, row);
+  }
+  return { count: orders.length, blocked_count: 0, order_ids: orders.map((order) => order.id), from_couriers: [...byCourier.values()] };
 }
 
 /** Hujjat 69 §2: faol zakaz bo'lsa o'chirilmaydi; kuryerlar zonasiz qoladi. */
@@ -1136,6 +1232,7 @@ const ROUTES: Route[] = [
   ["delete", /^\/operator\/chief\/zones\/(\d+)\/$/, (_, match) => deleteZone(Number(match[1]))],
   ["get", /^\/operator\/chief\/zones\/stats\/$/, zoneStats],
   ["post", /^\/operator\/chief\/orders\/bulk-assign\/$/, bulkAssign],
+  ["post", /^\/operator\/chief\/orders\/bulk-reassign\/$/, bulkReassign],
   ["get", /^\/operator\/chief\/filials\/$/, () => ok(DEMO_FILIALS.map((filial) => ({ id: filial.id, name: filial.name, is_main: filial.isMain })))],
   // Markazlar (136-javob): demoda bitta — logistika filialining o'zi, «Markaz» filtri chiqmaydi (demo zakazlarda markaz yo'q).
   ["get", /^\/operator\/chief\/sales-centers\/$/, () => ok([{ id: DEMO_FILIALS[0]?.id ?? 1, name: DEMO_FILIALS[0]?.name ?? "Filial", code: "", is_hub: true }])],
@@ -1151,6 +1248,7 @@ const ROUTES: Route[] = [
   ["get", /^\/sklad\/stock\/$/, skladStock],
   ["get", /^\/sklad\/couriers\/$/, skladCouriers],
   // Sotuv jadvali, Berish rejasi, Pul olish, Kassa va Sklad jadvali — demo ma'lumot ATAYLAB yo'q (haqiqiy hisob, egasi 2026-11-18).
+  // Kuryer zakazlari Excel'i (`report/courier-orders/export/`, hujjat 149) ham — boshqa eksportlar kabi.
 ];
 
 /** Demo javob — haqiqiy so'rovdek biroz kechikadi (skelet ko'rinsin). */

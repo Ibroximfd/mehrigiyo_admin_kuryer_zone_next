@@ -4,7 +4,18 @@ import { ApiError } from "@/lib/api-client";
 import { translateText } from "@/lib/i18n/translate";
 
 import { salesSheetFileName, salesSheetParams } from "./api";
-import { cellDona, cellText, cellUnitText, columnUnit, filledCells, fullDate, moneyText, shortDate, signedCellText } from "./display";
+import {
+  cellDona,
+  cellText,
+  cellUnitText,
+  columnUnit,
+  filledCells,
+  fullDate,
+  moneyText,
+  reassignReasonLabel,
+  shortDate,
+  signedCellText,
+} from "./display";
 import { feeAmountOf, feeErrorText } from "./fee";
 
 describe("katak matni — sklad bilan bir xil shakl", () => {
@@ -121,5 +132,16 @@ describe("so'rov parametrlari va fayl nomi (§2, §5)", () => {
   it("server nom bermasa — kontraktdagi nom", () => {
     expect(salesSheetFileName({ dateFrom: "2026-11-16", dateTo: "2026-11-16" })).toBe("sotuv_2026-11-16.xlsx");
     expect(salesSheetFileName({ dateFrom: "2026-11-10", dateTo: "2026-11-16" })).toBe("sotuv_2026-11-10_2026-11-16.xlsx");
+  });
+});
+
+describe("o'tkazish sababi (147-javob B4 `reason`)", () => {
+  it("uchala sababning yorlig'i bor, notanish — `null`; rus tilida tarjima qilinadi", () => {
+    expect(reassignReasonLabel("zone_pull")).toBe("tuman zonasi o'zgardi");
+    expect(reassignReasonLabel(null)).toBeNull();
+    for (const reason of ["manual", "bulk", "zone_pull"] as const) {
+      const label = reassignReasonLabel(reason)!;
+      expect(translateText(label, "ru")).not.toBe(label);
+    }
   });
 });

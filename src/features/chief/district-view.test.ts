@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { mapOrderZoning } from "@/features/orders/zoning";
 
-import { districtBadge, districtChoices, needsDistrictAction } from "./district-view";
+import { districtBadge, districtChoices, needsDistrictAction, zoneMovedBadge } from "./district-view";
 
 describe("district_state (60-javob)", () => {
   it("guess: taxmin va muqobillar o'qiladi, takror olib tashlanadi", () => {
@@ -41,5 +41,20 @@ describe("district_state (60-javob)", () => {
 
   it("notanish qiymat — null", () => {
     expect(mapOrderZoning({ district_state: "weird" }).districtState).toBeNull();
+  });
+});
+
+describe("zone_moved (147-javob B6)", () => {
+  it("server `true` desa — «Tuman boshqa zonaga o'tgan»", () => {
+    const zoning = mapOrderZoning({ zone_match: false, zone_moved: true });
+    expect(zoning.zoneMoved).toBe(true);
+    expect(zoneMovedBadge(zoning)?.label).toBe("Tuman boshqa zonaga o'tgan");
+  });
+
+  it("`false` va eski server — belgi yo'q; `zone_match` dan o'zi chiqarilmaydi", () => {
+    expect(zoneMovedBadge(mapOrderZoning({ zone_moved: false }))).toBeNull();
+    const legacy = mapOrderZoning({ zone_match: false });
+    expect(legacy.zoneMoved).toBeNull();
+    expect(zoneMovedBadge(legacy)).toBeNull();
   });
 });

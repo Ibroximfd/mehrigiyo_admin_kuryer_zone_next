@@ -13,6 +13,15 @@ export function districtBadge(zoning: OrderZoning): DistrictBadge | null {
   return null;
 }
 
+/**
+ * «Tuman boshqa zonaga o'tgan» (147-javob B6, `zone_moved`): zakaz zonasi
+ * kuryeriniki emas. Bosh kuryer o'tkazishni rad etgan bo'lsa ham keyin
+ * ro'yxatdan topadi. Eski server — belgi yo'q.
+ */
+export function zoneMovedBadge(zoning: OrderZoning): DistrictBadge | null {
+  return zoning.zoneMoved === true ? { label: "Tuman boshqa zonaga o'tgan", color: "var(--warn)" } : null;
+}
+
 /** Bir bosishda tanlanadigan variantlar: asosiy taxmin, keyin ikki ma'noli muqobillar (takrorsiz). */
 export function districtChoices(zoning: OrderZoning): DistrictOption[] {
   if (zoning.districtState !== "guess" || !zoning.districtGuess) return [];

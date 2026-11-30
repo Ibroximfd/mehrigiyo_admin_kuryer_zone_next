@@ -72,7 +72,7 @@ function Body({
 
   const send = async () => {
     if (!picked || toSend.length === 0) return;
-    const result = await reassign.run(toSend, picked);
+    const result = await reassign.run(toSend.map((order) => order.id), picked);
     if (!result) return;
     onDone(result.succeeded);
     if (result.failed.length === 0) onClose();

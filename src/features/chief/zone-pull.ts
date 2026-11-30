@@ -1,5 +1,6 @@
 import { isInReview } from "@/features/orders/review";
-import type { CourierRef, LogistOrder } from "@/features/orders/types";
+import type { LogistOrder } from "@/features/orders/types";
+import { asArray, asInt, asOptionalInt, asRecord, asString, isRecord } from "@/lib/parse";
 
 import { isOpenOrder } from "./order-view";
 
@@ -10,8 +11,10 @@ import { isOpenOrder } from "./order-view";
  * ochiq Uchko'prik zakazlari «Farg'ona 3» kuryeriga o'tkaziladi.
  *
  * Server zakaz zonasini tumandan o'zi hisoblaydi, kuryerini esa
- * o'zgartirmaydi (`zone_mismatch`) — shuning uchun o'tkazish shu yerda,
- * bosh kuryer tasdig'i bilan.
+ * o'zgartirmaydi (`zone_mismatch`) — shuning uchun o'tkazish bosh kuryer
+ * tasdig'i bilan. Yangi server qaysi zakazlarni o'zi aytadi (zona PATCH
+ * javobida `foreign_open_orders`, 147-javob B5); eski server va yangi zona
+ * (POST) da — ro'yxat frontendda yig'iladi (`planZonePull`).
  */
 
 /** Zonaga YANGI qo'shilgan tumanlar (oldin bu zonada yo'q edi). */
@@ -22,41 +25,78 @@ export function addedDistricts(before: readonly string[], after: readonly string
 
 export type ZonePullPlan = {
   /** O'tkaziladi: yo'lda, kuryer yakunlamagan, kuryeri bu zonadan emas. */
-  movable: LogistOrder[];
-  /** O'tkazilmaydi: kuryer «qaytaraman/yetkazdim» degan (tekshiruvda). */
-  blocked: LogistOrder[];
-  /** Qaysi kuryerlardan nechta — oynada ko'rsatiladi. */
-  fromCouriers: Array<{ courier: CourierRef; count: number }>;
+  movableIds: string[];
+  /** O'tkazilmaydi: kuryer «qaytaraman/yetkazdim» degan (tekshiruvda) — faqat soni aytiladi. */
+  blockedCount: number;
+  /** Qaysi kuryerlardan nechta — oynada ko'rsatiladi, ko'pi oldin. */
+  fromCouriers: Array<{ id: number; fullName: string; count: number }>;
 };
 
+/** Zona PATCH javobidagi `foreign_open_orders` (147-javob B5) — faqat shu PATCH da qo'shilgan tumanlar. */
+export type ForeignOpenOrders = {
+  /** Kuryer yakunlagan, o'tkazilmaydigan zakazlar soni (ular `orderIds` da yo'q). */
+  blockedCount: number;
+  orderIds: string[];
+  fromCouriers: Array<{ id: number; fullName: string; count: number }>;
+};
+
+/** Eski server kalitni yubormaydi — `null`: o'tkaziladigan zakazlar frontendda yig'iladi. */
+export function mapForeignOpenOrders(raw: unknown): ForeignOpenOrders | null {
+  if (!isRecord(raw)) return null;
+  return {
+    blockedCount: asInt(raw.blocked_count),
+    orderIds: asArray(raw.order_ids).map((id) => asString(id)).filter(Boolean),
+    fromCouriers: asArray(raw.from_couriers)
+      .map((item) => {
+        const row = asRecord(item);
+        return { id: asOptionalInt(row.id), fullName: asString(row.full_name), count: asInt(row.count) };
+      })
+      .filter((row): row is { id: number; fullName: string; count: number } => row.id !== null),
+  };
+}
+
+/** Server aytgani — reja shu, qo'shimcha so'rov yo'q. */
+export function planFromServer(foreign: ForeignOpenOrders): ZonePullPlan {
+  return {
+    movableIds: [...new Set(foreign.orderIds)],
+    blockedCount: foreign.blockedCount,
+    fromCouriers: [...foreign.fromCouriers].sort((a, b) => b.count - a.count),
+  };
+}
+
+/** O'tkaziladigan ham, aytiladigan ham yo'q — oyna kerak emas. */
+export function isEmptyPlan(plan: ZonePullPlan): boolean {
+  return plan.movableIds.length === 0 && plan.blockedCount === 0;
+}
+
 /**
- * `zoneCourierIds` — yangi zonaning faol kuryerlari: ulardagi zakaz joyida
- * qoladi. Kuryersiz zakaz odatdagi taqsimlashda («Kelganlar»), bosh
- * kuryerning yashirin o'rnidagisi (`isVirtual`) — haqiqiy kuryerda emas.
+ * Eski yo'l: qo'shilgan tumanlarning faol zakazlaridan. `zoneCourierIds` —
+ * yangi zonaning faol kuryerlari: ulardagi zakaz joyida qoladi. Kuryersiz
+ * zakaz odatdagi taqsimlashda («Kelganlar»), bosh kuryerning yashirin
+ * o'rnidagisi (`isVirtual`) — haqiqiy kuryerda emas.
  */
 export function planZonePull(orders: readonly LogistOrder[], zoneCourierIds: ReadonlySet<number>): ZonePullPlan {
   const seen = new Set<string>();
-  const movable: LogistOrder[] = [];
-  const blocked: LogistOrder[] = [];
+  const movableIds: string[] = [];
+  let blockedCount = 0;
+  const counts = new Map<number, { id: number; fullName: string; count: number }>();
   for (const order of orders) {
     if (seen.has(order.id)) continue;
     seen.add(order.id);
     const courier = order.courier;
     if (!courier || courier.isVirtual || zoneCourierIds.has(courier.id)) continue;
-    if (isOpenOrder(order)) movable.push(order);
-    else if (order.status === "shipping" && isInReview(order)) blocked.push(order);
-  }
-
-  const counts = new Map<number, { courier: CourierRef; count: number }>();
-  for (const order of movable) {
-    const courier = order.courier!;
-    const entry = counts.get(courier.id) ?? { courier, count: 0 };
-    entry.count += 1;
-    counts.set(courier.id, entry);
+    if (isOpenOrder(order)) {
+      movableIds.push(order.id);
+      const entry = counts.get(courier.id) ?? { id: courier.id, fullName: courier.fullName, count: 0 };
+      entry.count += 1;
+      counts.set(courier.id, entry);
+    } else if (order.status === "shipping" && isInReview(order)) {
+      blockedCount += 1;
+    }
   }
   return {
-    movable,
-    blocked,
+    movableIds,
+    blockedCount,
     fromCouriers: [...counts.values()].sort((a, b) => b.count - a.count),
   };
 }

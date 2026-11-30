@@ -3,7 +3,7 @@ import { groupThousands } from "@/lib/format";
 import { PIECE_UNIT } from "@/lib/item-ref";
 
 import { cellOf, isZeroCell } from "./types";
-import type { CellMap, QtyCell, SheetProduct } from "./types";
+import type { CellMap, QtyCell, ReassignReason, SheetProduct } from "./types";
 
 /**
  * Donada yuritiladigan mahsulot katagi — jami dona (hujjat 84 §2.2): serverning
@@ -85,4 +85,15 @@ export function fullDate(iso: string): string {
 export function shortDate(iso: string): string {
   const [, month, day] = iso.split("-");
   return `${day}.${month}`;
+}
+
+const REASSIGN_REASON_LABELS: Record<ReassignReason, string> = {
+  manual: "qo'lda",
+  bulk: "belgilanganlar bilan birga",
+  zone_pull: "tuman zonasi o'zgardi",
+};
+
+/** Nega o'tgan (147-javob B4 `reason`); notanish — `null`. */
+export function reassignReasonLabel(reason: ReassignReason | null): string | null {
+  return reason ? REASSIGN_REASON_LABELS[reason] : null;
 }

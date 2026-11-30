@@ -108,8 +108,18 @@ export function chiefCan(me: ChiefMe | null, permission: ChiefPermission): boole
 
 export type ChiefOrderScope = "incoming" | "active" | "delivered" | "all";
 
-/** Zakaz tarixi: `action` — kod, yorlig'i frontendda (`HISTORY_LABELS`). */
-export type OrderHistoryEntry = { at: Date | null; action: string; actor: string | null; courier: string | null };
+/**
+ * Zakaz tarixi: `action` — kod, yorlig'i frontendda (`HISTORY_LABELS`). `text` —
+ * serverning tayyor jumlasi (`courier_reassigned`, 147-javob B4: «A dan B ga
+ * o'tkazildi (bosh kuryer)»); bo'lsa yorliq o'rniga shu ko'rsatiladi.
+ */
+export type OrderHistoryEntry = {
+  at: Date | null;
+  action: string;
+  actor: string | null;
+  courier: string | null;
+  text: string | null;
+};
 
 export type ChiefOrderDetail = { order: LogistOrder; history: OrderHistoryEntry[] };
 
@@ -129,6 +139,7 @@ export function mapChiefOrderDetail(raw: unknown): ChiefOrderDetail {
         action: asString(row.action),
         actor: personName(row.actor),
         courier: personName(row.courier),
+        text: asOptionalString(row.text),
       };
     }),
   };
@@ -237,6 +248,8 @@ export const HISTORY_LABELS: Record<string, string> = {
   urgent_acked: "Shoshilinch — qabul qilindi",
   urgent_reminder: "Shoshilinch — takror ogohlantirish",
   urgent_cleared: "Shoshilinch belgisi olib tashlandi",
+  // Kuryeri bor zakaz boshqa kuryerga o'tdi yoki olindi (147-javob B4); odatda server `text` i ko'rinadi.
+  courier_reassigned: "Kuryer almashtirildi",
   // Yetkazilgan zakazga kuryer keyin biriktirildi — sklad va pul uning qatoriga o'tgan (hujjat 125 C §3).
   courier_reassigned_after_delivery: "Kuryer yetkazilgandan keyin biriktirildi",
 };
