@@ -18,6 +18,8 @@ export const PANEL: Dictionary = {
   "Bosh kuryer paneli": "Панель старшего курьера",
   "Panelni yig'ish": "Свернуть панель",
   "Panelni ochish": "Развернуть панель",
+  "Menyuni yig'ish": "Свернуть меню",
+  "Menyuni ochish": "Развернуть меню",
   "Asosiy menyu": "Главное меню",
   "Bo'limlar": "Разделы",
   "Muhokamada yangi xabar": "Новое сообщение в обсуждении",

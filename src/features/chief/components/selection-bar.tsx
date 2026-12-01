@@ -43,7 +43,7 @@ export function SelectionBar({
     <div
       role="region"
       aria-label="Belgilangan zakazlar"
-      className="bg-rail text-rail-ink elev-4 animate-in fade-in slide-in-from-bottom-3 fixed inset-x-3 bottom-20 z-40 mx-auto flex w-fit flex-wrap items-center gap-2.5 rounded-xl px-3.5 py-2.5 text-dense duration-(--dur-standard) md:bottom-5 md:left-64"
+      className="bg-rail text-rail-ink elev-4 animate-in fade-in slide-in-from-bottom-3 fixed inset-x-3 bottom-20 z-40 mx-auto flex w-fit flex-wrap items-center gap-2.5 rounded-xl px-3.5 py-2.5 text-dense duration-(--dur-standard) md:bottom-5 md:left-66 md:group-data-[sidebar=collapsed]/shell:left-17"
     >
       <b className="font-semibold">{`${count} ta tanlandi`}</b>
       {count < selectableCount ? (

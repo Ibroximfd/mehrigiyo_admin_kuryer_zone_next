@@ -16,20 +16,29 @@ import { UrgentBanner } from "@/features/chief/components/urgent-banner";
 import { UrgentNavBadge } from "@/features/chief/components/urgent-nav-badge";
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { useOnlineStatus } from "@/hooks/use-online-status";
+import { useSidebarShortcut } from "@/hooks/use-sidebar-shortcut";
 import { ROUTES } from "@/lib/routes";
 import { cn } from "@/lib/utils";
+import { useUiStore } from "@/stores/ui-store";
 
 /**
- * Panel karkasi: desktopda yon panel, telefonda tepada sarlavha va pastda
- * olti bo'lim. Internet uzilsa — neytral ogohlantirish, kesh ko'rinib turadi.
+ * Panel karkasi: desktopda yon panel (Ctrl+B yoki chetidagi tugma bilan
+ * ikonkagacha yig'iladi), telefonda tepada sarlavha va pastda olti bo'lim.
+ * Internet uzilsa — neytral ogohlantirish, kesh ko'rinib turadi.
  * Tasdiqlanmagan shoshilinch zakaz banneri (hujjat 123) har sahifada turadi.
  */
 export function PanelShell({ children }: { children: React.ReactNode }) {
   const online = useOnlineStatus();
   const pathname = usePathname();
+  useSidebarShortcut();
+  // Suzuvchi panellar (tanlov paneli) kontent markazida tursin — menyu eni shundan olinadi.
+  const sidebarCollapsed = useUiStore((state) => state.sidebarCollapsed);
 
   return (
-    <div className="flex h-dvh overflow-hidden">
+    <div
+      data-sidebar={sidebarCollapsed ? "collapsed" : "expanded"}
+      className="group/shell flex h-dvh overflow-hidden"
+    >
       <div className="hidden shrink-0 md:flex">
         <AppSidebar />
       </div>
@@ -69,7 +78,7 @@ function MobileTopBar() {
         </SheetTrigger>
         <SheetContent side="left" showCloseButton={false} aria-describedby={undefined} className="bg-rail w-64 border-none p-0">
           <SheetTitle className="sr-only">Asosiy menyu</SheetTitle>
-          <AppSidebar onNavigate={() => setOpen(false)} />
+          <AppSidebar forceExpanded onNavigate={() => setOpen(false)} />
         </SheetContent>
       </Sheet>
       <Link href={ROUTES.home} className="flex min-w-0 flex-1 items-center gap-2 px-1">

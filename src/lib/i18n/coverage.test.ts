@@ -111,6 +111,7 @@ const ALLOWED_LATIN = new Set([
   // Klaviatura tugmalari — ruschada ham lotincha yoziladi.
   "Enter",
   "Esc",
+  "Ctrl",
 ]);
 
 const root = fileURLToPath(new URL("../../..", import.meta.url));
