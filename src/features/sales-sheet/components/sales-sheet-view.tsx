@@ -21,7 +21,8 @@ import { groupThousands, todayIso } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 import { addressLayoutOf } from "../addresses";
-import { cashWritable, sheetMoney } from "../cash-view";
+import { cashWritable, feeDeduction, feeHint, sheetMoney } from "../cash-view";
+import type { FeeDeduction } from "../cash-view";
 import { cellText, filledCells, fullDate, moneyText, shortDate } from "../display";
 import { idleCouriers, todayProducts } from "../issue";
 import { isSingleDay } from "../period";
@@ -176,6 +177,7 @@ export function SalesSheetBody({
   // Bugun — «Berish kerak» har doim ochiq: harakatsiz kunda ham hamma mahsulot ustuni bor.
   const gridSheet = today ? { ...sheet, products: todayProducts(sheet.products, today.plan, sklad?.stock.map((row) => row.item) ?? []) } : sheet;
   const money = sheetMoney(sheet.totals);
+  const fee = feeDeduction(money);
   return (
     <>
       <KeyFigures
@@ -185,8 +187,8 @@ export function SalesSheetBody({
           { label: "Click / onlayn", value: moneyText(money.online), hint: "qo'lda + ilovada oldindan" },
           { label: "Skidka", value: moneyText(money.discount), hint: "qo'lda + ball" },
           // Markaz filtrida xizmat haqi, topshiriq va qarz umumiy (136-javob §4) — izohda aytiladi.
-          // Javob 140 §5: xizmat 28.11 dan qarzdan ayirilmaydi — kuryerga alohida beriladi.
-          { label: "Kuryer xizmati", value: moneyText(money.fee), hint: readOnly ? "umumiy" : "alohida beriladi, qarzdan ayirilmaydi" },
+          // Hujjat 155: xizmat topshiradigan puldan ayiriladi — qanchasi ayirilganini server aytadi.
+          { label: "Kuryer xizmati", value: moneyText(money.fee), hint: readOnly ? "umumiy" : feeHint(fee) },
           { label: "Topshirishi kerak", value: moneyText(money.due), hint: readOnly ? "umumiy" : "kuryerlar topshiradigan pul" },
           {
             label: "Topshirdi",
@@ -214,7 +216,7 @@ export function SalesSheetBody({
         today={today !== null}
         addressesOnPress={sheet.addressesOnPress}
         addressSplit={addressLayoutOf(sheet.totals).split}
-        feeDeducted={(money.feeDeducted ?? 0) > 0}
+        fee={fee.kind}
       />
       {open?.kind === "receipt" ? <ReceiptDialog sheet={sheet} courier={open.courier} date={range.dateFrom} canAccept={canAccept} onClose={close} /> : null}
       {open?.kind === "document" && sklad ? (
@@ -405,22 +407,25 @@ function ChecksNote({ sheet }: { sheet: SalesSheet }) {
   );
 }
 
+/** «Topshirishi kerak» formulasi — xizmat haqi qanchasi ayirilganiga qarab (hujjat 155, `feeDeduction`). */
+const DUE_FORMULA: Record<FeeDeduction["kind"], string> = {
+  full: " = umumiy summa − Click − skidka − kuryer xizmati + o'tgan qarz",
+  partial: " = umumiy summa − Click − skidka − kuryer xizmati + o'tgan qarz; davrdagi ayrim kunlar xizmati ayirilmagan",
+  none: " = umumiy summa − Click − skidka + o'tgan qarz",
+};
+
 /** Qatorlar va ustunlar ma'nosi — rang yagona signal bo'lmasin. */
-/**
- * `feeDeducted` — oraliqda 28.11 dan oldingi kun bor va o'sha kunlarda xizmat
- * qarzdan ayirilgan (javob 140 §5): formulada «− kuryer xizmati (28.11 gacha)».
- */
 function SheetLegend({
   today,
   addressesOnPress,
   addressSplit,
-  feeDeducted,
+  fee,
 }: {
   today: boolean;
   addressesOnPress: boolean;
   /** Manzillar logistdagidek to'rtga bo'lingan (149-javob Q2). */
   addressSplit: boolean;
-  feeDeducted: boolean;
+  fee: FeeDeduction["kind"];
 }) {
   return (
     <ul className="text-ink-muted flex flex-col gap-x-6 gap-y-1 text-meta lg:flex-row lg:flex-wrap">
@@ -466,15 +471,7 @@ function SheetLegend({
       )}
       <li>
         <strong className="text-brand font-semibold">Topshirishi kerak</strong>
-        <span>
-          {feeDeducted
-            ? " = umumiy summa − Click − skidka − kuryer xizmati (28.11 gacha) + o'tgan qarz"
-            : " = umumiy summa − Click − skidka + o'tgan qarz"}
-        </span>
-      </li>
-      <li>
-        <strong className="text-ink font-semibold">Kuryer xizmati</strong>
-        <span> — kuryerga alohida beriladi, qarzdan ayirilmaydi (28.11 dan)</span>
+        <span>{DUE_FORMULA[fee]}</span>
       </li>
       <li>
         <strong className="text-ink font-semibold">Topshirdi</strong>

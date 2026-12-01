@@ -69,7 +69,7 @@ export type SheetMoney = {
   online: number;
   discount: number;
   fee: number | null;
-  /** Xizmatning qarzdan ayirilgan qismi (28.11 gacha kunlar); 0/`null` — ayirilmaydi. */
+  /** Xizmatning «Topshirishi kerak»dan ayirilgan qismi — serverdan; kalit kelmasa `null` (`feeDeduction`). */
   feeDeducted: number | null;
   /** Kuryer topshirishi kerak (o'tgan qarz bilan). */
   due: number | null;
@@ -92,6 +92,28 @@ export function sheetMoney(figures: SheetFigures): SheetMoney {
     debt: cash?.closingDebt ?? null,
     openingDebt: cash?.openingDebt ?? null,
   };
+}
+
+/**
+ * Xizmat haqining qanchasi «Topshirishi kerak»dan ayirilgan (hujjat 155: 01.12
+ * dan yana ayiriladi; 28–30.11 kunlarida ayirilmagan). Sana taxmin qilinmaydi —
+ * server bergan `fee_deducted` ning yozilgan xizmatga nisbati:
+ *   • `none` — xizmat yozilgan, hech qismi ayirilmagan;
+ *   • `partial` — bir qismi (davrda ayirilmagan kunlar bor);
+ *   • `full` — hammasi; kalit kelmasa yoki xizmat hali yozilmagan bo'lsa ham
+ *     shu — amaldagi qoida «ayiriladi».
+ */
+export type FeeDeduction = { kind: "full" | "none" } | { kind: "partial"; deducted: number };
+
+export function feeDeduction({ fee, feeDeducted }: Pick<SheetMoney, "fee" | "feeDeducted">): FeeDeduction {
+  if (fee === null || fee <= 0 || feeDeducted === null || feeDeducted >= fee) return { kind: "full" };
+  return feeDeducted > 0 ? { kind: "partial", deducted: feeDeducted } : { kind: "none" };
+}
+
+/** «Kuryer xizmati» plitasi ostidagi izoh — plitadagi summa bilan «Topshirishi kerak» nega shunday bog'langani. */
+export function feeHint(deduction: FeeDeduction): string {
+  if (deduction.kind === "partial") return `shundan ${groupThousands(deduction.deducted)} ayirilgan`;
+  return deduction.kind === "none" ? "bu davrda ayirilmagan" : "topshiradigan puldan ayiriladi";
 }
 
 /**

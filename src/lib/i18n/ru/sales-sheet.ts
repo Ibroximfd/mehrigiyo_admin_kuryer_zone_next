@@ -202,12 +202,14 @@ export const SALES_SHEET: Dictionary = {
   "— sovg'a qilib berilgan; pulga qo'shilmaydi": "— отдано в подарок; в деньги не входит",
   "= zakazlarga kerak − qo'lida; «Berish» bosilsa shu sonlar bilan ochiladi, o'zgartirsa bo'ladi":
     "= нужно для заказов − на руках; «Выдать» открывается с этими числами, их можно изменить",
-  // Javob 140 §5: xizmat 28.11 dan qarzdan ayirilmaydi.
+  // Hujjat 155: xizmat topshiradigan puldan ayiriladi; qanchasi ayirilgani — serverdan.
+  "= umumiy summa − Click − skidka − kuryer xizmati + o'tgan qarz": "= общая сумма − Click − скидка − курьерская услуга + прошлый долг",
+  "= umumiy summa − Click − skidka − kuryer xizmati + o'tgan qarz; davrdagi ayrim kunlar xizmati ayirilmagan":
+    "= общая сумма − Click − скидка − курьерская услуга + прошлый долг; за некоторые дни периода услуга не вычтена",
   "= umumiy summa − Click − skidka + o'tgan qarz": "= общая сумма − Click − скидка + прошлый долг",
-  "= umumiy summa − Click − skidka − kuryer xizmati (28.11 gacha) + o'tgan qarz":
-    "= общая сумма − Click − скидка − курьерская услуга (до 28.11) + прошлый долг",
-  "— kuryerga alohida beriladi, qarzdan ayirilmaydi (28.11 dan)": "— выдаётся курьеру отдельно, из долга не вычитается (с 28.11)",
-  "alohida beriladi, qarzdan ayirilmaydi": "выдаётся отдельно, из долга не вычитается",
+  "topshiradigan puldan ayiriladi": "вычитается из сдаваемых денег",
+  "shundan {x} ayirilgan": "из неё вычтено {x}",
+  "bu davrda ayirilmagan": "за этот период не вычтена",
   "— «Oldim» bilan kuryerdan olingan; qolgani ertangi kunga qarz bo'lib o'tadi":
     "— получено от курьера через «Получил»; остаток переходит долгом на следующий день",
   "Boshida {x} + berildi {x2}, qaytarish va tuzatish {x3}": "На начало {x} + выдано {x2}, возврат и корректировка {x3}",

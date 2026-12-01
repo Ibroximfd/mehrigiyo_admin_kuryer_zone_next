@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { mapCourierCash } from "./cash";
 import type { CashReceipt } from "./cash";
-import { canCancelReceipt, cashAction, cashWritable, discountHint, onlineHint, receiptHint, remainingDebt, sheetMoney } from "./cash-view";
+import { canCancelReceipt, cashAction, cashWritable, discountHint, feeDeduction, feeHint, onlineHint, receiptHint, remainingDebt, sheetMoney } from "./cash-view";
 import { mapSalesSheet } from "./types";
 
 const withDebt = (closing: number | null) => mapCourierCash({ due_total: 12_985_000, received: 0, closing_debt: closing });
@@ -79,7 +79,7 @@ describe("sotuv jadvalidagi pul — ko'rinish qoidalari", () => {
       online: 2_000_000,
       discount: 300_000,
       fee: 150_000,
-      // Javob 140 §5: server `fee_deducted` bermagan — taxmin qilinmaydi.
+      // Server `fee_deducted` bermagan — son o'ylab topilmaydi (`null`).
       feeDeducted: null,
       due: 6_685_000,
       received: 5_000_000,
@@ -88,6 +88,25 @@ describe("sotuv jadvalidagi pul — ko'rinish qoidalari", () => {
     });
     const old = mapSalesSheet({ totals: { sales_amount: 1_000, online_amount: 100, discount_amount: 50, fee: { amount: 20 } } });
     expect(sheetMoney(old.totals)).toEqual({ sales: 1_000, online: 100, discount: 50, fee: 20, feeDeducted: null, due: null, received: null, debt: null, openingDebt: null });
+  });
+
+  it("hujjat 155: xizmat topshiradigan puldan ayiriladi — qanchasi ayirilgani serverdan", () => {
+    // 01.12 dan: yozilgan xizmat to'liq ayirilgan.
+    expect(feeDeduction({ fee: 40_000, feeDeducted: 40_000 })).toEqual({ kind: "full" });
+    // 28–30.11 kunlari: xizmat bor, ayirilmagan.
+    expect(feeDeduction({ fee: 40_000, feeDeducted: 0 })).toEqual({ kind: "none" });
+    // Oraliqda ikkala xil kun bor — ayirilgan qismi serverdagi son.
+    expect(feeDeduction({ fee: 120_000, feeDeducted: 40_000 })).toEqual({ kind: "partial", deducted: 40_000 });
+    // Xizmat hali yozilmagan yoki kalit kelmagan — amaldagi qoida: ayiriladi.
+    expect(feeDeduction({ fee: null, feeDeducted: null })).toEqual({ kind: "full" });
+    expect(feeDeduction({ fee: 0, feeDeducted: 0 })).toEqual({ kind: "full" });
+    expect(feeDeduction({ fee: 40_000, feeDeducted: null })).toEqual({ kind: "full" });
+  });
+
+  it("«Kuryer xizmati» plitasi izohi: to'liq — «ayiriladi», qisman — ayirilgan summa, umuman — «ayirilmagan»", () => {
+    expect(feeHint({ kind: "full" })).toBe("topshiradigan puldan ayiriladi");
+    expect(feeHint({ kind: "partial", deducted: 40_000 })).toBe("shundan 40 000 ayirilgan");
+    expect(feeHint({ kind: "none" })).toBe("bu davrda ayirilmagan");
   });
 
   it("javob 104: pul zanjiri boshidan oldingi kunga yozilmaydi; boshi noma'lum — ochiq", () => {

@@ -12,9 +12,11 @@ import { asArray, asInt, asOptionalBool, asOptionalNumber, asOptionalString, asR
  * `closing_debt = due_total − received`; kam olingan pul ertaga `opening_debt`
  * bo'lib o'tadi. Frontend qo'shmaydi va ayirmaydi — kelmagan maydon ekranda «—».
  *
- * Javob 140 §5 (egasi, 2026-11-28): kuryer xizmati 28.11 dan qarzdan
- * AYIRILMAYDI — kuryerga alohida beriladi. `fee_deducted` — xizmatning qarzdan
- * ayirilgan qismi: 28.11 dan 0, eski kunlarda `fee_amount` ga teng.
+ * Hujjat 155 (egasi, 2026-12-01): kuryer xizmati topshiradigan puldan yana
+ * AYIRILADI — «topshirish kerak = umumiy sotuv − Click − skidka − xizmat».
+ * `fee_deducted` — xizmatning ayirilgan qismi: odatda `fee_amount` ga teng;
+ * 28–30.11 kunlarida 0 (javob 140 §5 qoidasi faqat o'sha kunlarda qolgan).
+ * Bosh kuryer ↔ kuryer qarz zanjiri 01.12 dan noldan (`since`).
  */
 
 /** «Oldim» yozuvi — bir kunda bir nechta bo'lishi mumkin, serverda yig'iladi. */
@@ -57,9 +59,9 @@ export type CourierCash = {
    */
   discountManual: number | null;
   giftAmount: number | null;
-  /** Kuryer xizmati (hujjat 83 §3) — bosh kuryer yozgani; ma'lumot, alohida beriladi. */
+  /** Kuryer xizmati (hujjat 83 §3) — bosh kuryer yozgani. */
   feeAmount: number | null;
-  /** Xizmatning qarzdan ayirilgan qismi (javob 140 §5): 28.11 dan 0; kalit yo'q — `null`. */
+  /** Xizmatning topshiradigan puldan ayirilgan qismi (hujjat 155); kalit yo'q — `null`. */
   feeDeducted: number | null;
   /** O'tgan kunlardan qolgan qarz; oraliqda — davr boshidagi. */
   openingDebt: number | null;
@@ -70,7 +72,7 @@ export type CourierCash = {
   closingDebt: number | null;
   receipts: CashReceipt[];
   /**
-   * Pul zanjiri shu kundan (javob 104 §5: toza boshlash 21.11). Undan oldingi
+   * Pul zanjiri shu kundan (javob 104 §5; hujjat 155 — 01.12 dan noldan). Undan oldingi
    * kunga Click, skidka va «Oldim» yozilmaydi (server `400`). Server odatda
    * faqat `totals.cash` da beradi; yo'q — `null`.
    */
