@@ -1,6 +1,6 @@
 "use client";
 
-import { LoaderCircle, Truck, Undo2 } from "lucide-react";
+import { LoaderCircle, RotateCcw, Truck, Undo2 } from "lucide-react";
 
 import type { SelectionActions } from "../selection-actions";
 import type { ReassignProgress } from "../use-reassign";
@@ -11,7 +11,8 @@ const GHOST =
 /**
  * Belgilangan zakazlar paneli (egasi, 2026-11-30) — logistdagi suzuvchi
  * plashka andozasi. Bir bosish belgilaydi, ikki bosish detalni ochadi;
- * amallar faqat qayta taqsimlanadigan zakazlarga (`selection-actions.ts`).
+ * amallar faqat mos zakazlarga (`selection-actions.ts`): berish/olish — yo'ldagilarga,
+ * «Yo'lga qaytarish» — server ruxsat bergan yopilganlarga (javob 166).
  */
 export function SelectionBar({
   count,
@@ -23,9 +24,10 @@ export function SelectionBar({
   onClear,
   onAssign,
   onTake,
+  onReopen,
 }: {
   count: number;
-  /** Ko'rinib turgan qayta taqsimlanadigan zakazlar — «hammasini tanlash». */
+  /** Ko'rinib turgan, biror amal tegadigan zakazlar — «hammasini tanlash». */
   selectableCount: number;
   actions: SelectionActions;
   canDispatch: boolean;
@@ -35,6 +37,7 @@ export function SelectionBar({
   onClear: () => void;
   onAssign: () => void;
   onTake: () => void;
+  onReopen: () => void;
 }) {
   if (count === 0) return null;
   const busy = progress !== null;
@@ -75,8 +78,14 @@ export function SelectionBar({
           {busy ? `Olinmoqda… ${progress.done}/${progress.total}` : `Olish (${actions.takeable.length})`}
         </button>
       ) : null}
+      {actions.reopenable.length > 0 ? (
+        <button type="button" onClick={onReopen} disabled={busy} className={GHOST}>
+          <RotateCcw className="size-3.5" aria-hidden />
+          {`Yo'lga qaytarish (${actions.reopenable.length})`}
+        </button>
+      ) : null}
       {actions.skipped > 0 ? (
-        <span className="text-rail-ink-muted text-meta" title="Yetkazilgan, yopilgan yoki kuryer yakunlagan zakazga amal tegmaydi">
+        <span className="text-rail-ink-muted text-meta" title="Yopilgan va qaytarib bo'lmaydigan zakazga amal tegmaydi">
           {`${actions.skipped} tasiga amal yo'q`}
         </span>
       ) : null}

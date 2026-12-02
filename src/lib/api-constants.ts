@@ -56,6 +56,12 @@ export const ENDPOINTS = {
   /** Manzilni tuzatish (o'z viloyatlari ichida) va logistga qaytarish — `25_MANZIL_OZGARISHI` §5. */
   chiefOrderAddress: (id: string) => `/operator/chief/orders/${id}/address/`,
   chiefOrderReturn: (id: string) => `/operator/chief/orders/${id}/return/`,
+  /**
+   * Yopilgan zakazni «Yo'lda»ga qaytarish — bitta va ko'p (≤ 200 id), javob 166 §1.
+   * Hisobot kunini o'zgartirish — `chiefOrder(id)` ga `PATCH` (§2).
+   */
+  chiefOrderReopen: (id: string) => `/operator/chief/orders/${id}/reopen/`,
+  chiefOrdersReopen: "/operator/chief/orders/reopen/",
   /** Avto-taqsimlash: reja va tasdiqlangan rejani yuborish (V5). */
   chiefAutoAssignPreview: "/operator/chief/orders/auto-assign/preview/",
   chiefAutoAssignApply: "/operator/chief/orders/auto-assign/apply/",

@@ -13,6 +13,7 @@ import { SELECTION } from "./selection";
 import { SKLAD_SHEET } from "./sklad-sheet";
 import { SKLAD_125 } from "./sklad-125";
 import { CENTERS_136 } from "./centers-136";
+import { REOPEN_166 } from "./reopen-166";
 import { URGENT } from "./urgent";
 import { ZONES } from "./zones";
 
@@ -36,4 +37,5 @@ export const RU_DICTIONARY: Dictionary = {
   ...SKLAD_125,
   ...CENTERS_136,
   ...SELECTION,
+  ...REOPEN_166,
 };

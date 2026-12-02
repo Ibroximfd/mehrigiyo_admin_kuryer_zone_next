@@ -1,7 +1,7 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { ArrowRightLeft, History, MapPinned, PackageX, Phone, Truck, Undo2, UserPlus, X } from "lucide-react";
+import { ArrowRightLeft, History, MapPinned, PackageX, Phone, RotateCcw, Truck, Undo2, UserPlus, X } from "lucide-react";
 import { useState } from "react";
 
 import { ProductThumb } from "@/components/kit/product-thumb";
@@ -16,6 +16,7 @@ import {
 } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
 import { fetchChiefOrderDetail } from "@/features/chief/api";
+import { shownLockedReason } from "@/features/chief/closed-fix";
 import { canAttachAfterDelivery, isClosedWithoutRealCourier } from "@/features/chief/delivered-reassign";
 import { useOwnCourierIds } from "@/features/chief/use-own-courier-ids";
 import { historyLabel } from "@/features/chief/types";
@@ -34,6 +35,8 @@ import { addressChangedBy, isOpenOrder, paymentLabel, shortOrderNumber } from ".
 import { DistrictPrompt } from "./district-prompt";
 import { AddressFixDialog, ReturnDialog } from "./order-actions";
 import { ExtraAddressList } from "./extra-address-list";
+import { ReopenOrderDialog } from "./reopen-dialog";
+import { ReportDateRow } from "./report-date-row";
 import { UrgentDetail } from "./urgent-detail";
 
 /**
@@ -101,7 +104,7 @@ function DetailBody({
   onAttach: (order: LogistOrder) => void;
   onClose: () => void;
 }) {
-  const [action, setAction] = useState<"address" | "return" | null>(null);
+  const [action, setAction] = useState<"address" | "return" | "reopen" | null>(null);
   const ownCourierIds = useOwnCourierIds();
   const detail = useQuery({
     queryKey: queryKeys.chiefOrderDetail(orderId),
@@ -164,6 +167,11 @@ function DetailBody({
 
   const status = orderStatusInfo(order.status);
   const zoneMoved = zoneMovedBadge(order.zoning);
+  const realCourier = order.courier && !isClosedWithoutRealCourier(order.courier, ownCourierIds) ? order.courier : null;
+  const attachable = canDispatch && canAttachAfterDelivery(order, ownCourierIds);
+  // Yo'lga qaytarish — faqat server ruxsati (`can_reopen`); yopiq bo'lsa tugma sababi bilan (javob 166 §3).
+  const reopenLock = order.canReopen ? null : shownLockedReason(order.reopenLockedReason);
+  const showReopen = order.canReopen || reopenLock !== null;
   return (
     <div className="flex min-h-full flex-col">
       {/* Yopish — sarlavhaning o'zida: Sheet'ning X tugmasi yopishqoq sarlavha ostida qolardi. */}
@@ -303,12 +311,8 @@ function DetailBody({
             {/* Yashirin o'rin — haqiqiy kuryer emas: zakaz bosh kuryerning o'zida (javob 104 §3). */}
             <Row
               label="Kuryer"
-              value={
-                order.courier && isClosedWithoutRealCourier(order.courier, ownCourierIds)
-                  ? "Kuryersiz — bosh kuryerning o'zida"
-                  : (order.courier?.fullName ?? "Kuryersiz")
-              }
-              data={Boolean(order.courier) && !isClosedWithoutRealCourier(order.courier, ownCourierIds)}
+              value={order.courier && !realCourier ? "Kuryersiz — bosh kuryerning o'zida" : (realCourier?.fullName ?? "Kuryersiz")}
+              data={realCourier !== null}
             />
             {order.deliveredAt ? (
               <Row
@@ -316,6 +320,7 @@ function DetailBody({
                 value={formatDateTime(order.deliveredAt)}
               />
             ) : null}
+            <ReportDateRow order={order} />
           </dl>
           {zoneMoved ? (
             <StatusPill
@@ -380,17 +385,41 @@ function DetailBody({
           ) : null}
         </footer>
       ) : null}
-      {canDispatch && canAttachAfterDelivery(order, ownCourierIds) ? (
+      {attachable || showReopen ? (
         <footer className="border-line bg-surface pb-safe-4 sticky bottom-0 flex flex-col gap-2 border-t p-4">
-          <p className="text-ink-muted text-meta">
-            Zakaz sizning o&apos;rningizda yopilgan — sotuv omboringizdan ayirilgan. Kuryer yetkazgan bo&apos;lsa, o&apos;sha kuryerni
-            biriktiring; o&apos;zingiz yetkazgan bo&apos;lsangiz, o&apos;zgartirish kerak emas.
-          </p>
-          <Button className="w-full" onClick={() => onAttach(order)}>
-            <UserPlus />
-            Kuryerni biriktirish
-          </Button>
+          {attachable ? (
+            <>
+              <p className="text-ink-muted text-meta">
+                Zakaz sizning o&apos;rningizda yopilgan — sotuv omboringizdan ayirilgan. Kuryer yetkazgan bo&apos;lsa, o&apos;sha kuryerni
+                biriktiring; o&apos;zingiz yetkazgan bo&apos;lsangiz, o&apos;zgartirish kerak emas.
+              </p>
+              <Button className="w-full" onClick={() => onAttach(order)}>
+                <UserPlus />
+                Kuryerni biriktirish
+              </Button>
+            </>
+          ) : null}
+          {showReopen ? (
+            <>
+              <Button
+                variant="outline"
+                className="w-full"
+                disabled={!order.canReopen}
+                aria-describedby="reopen-hint"
+                onClick={() => setAction("reopen")}
+              >
+                <RotateCcw />
+                Yo&apos;lga qaytarish
+              </Button>
+              <p id="reopen-hint" className="text-ink-faint text-meta">
+                {reopenLock ?? "Xato bosilgan bo'lsa — zakaz o'sha kuryerda «Yo'lda»ga qaytadi va hisobotdan chiqadi"}
+              </p>
+            </>
+          ) : null}
         </footer>
+      ) : null}
+      {action === "reopen" ? (
+        <ReopenOrderDialog order={order} courierName={realCourier?.fullName ?? null} onClose={() => setAction(null)} />
       ) : null}
     </div>
   );

@@ -15,6 +15,8 @@ import {
 } from "@/lib/parse";
 
 import { mapOrderCashback } from "./cashback";
+import { mapClosedFixFacts } from "./closed-fix";
+import type { ClosedFixFacts } from "./closed-fix";
 import { mapChangeRequest } from "./change-request";
 import type { ChangeRequest } from "./change-request";
 import type { OrderCashback } from "./cashback";
@@ -241,7 +243,7 @@ export type LogistOrder = {
    * kuryeriga taqsimlaydi. Kuryer biriktirilsa ham ko'rsatiladi.
    */
   chiefCourier: CourierRef | null;
-};
+} & ClosedFixFacts;
 
 export type OrderAck = {
   /**
@@ -1171,6 +1173,8 @@ export function mapLogistOrder(raw: unknown): LogistOrder {
     stopId: asOptionalInt(json.stop_id),
     review: mapOrderReview(json),
     chiefCourier: mapCourierRef(json.chief_courier),
+    // Yo'lga qaytarish va hisobot kuni ruxsatlari — faqat server kalitlari (javob 166 §3).
+    ...mapClosedFixFacts(json),
   };
 }
 

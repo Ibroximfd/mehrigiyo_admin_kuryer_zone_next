@@ -36,6 +36,9 @@ import type {
   ReturnReason,
 } from "./types";
 import type { BulkReassignRequest, BulkReassignResponse } from "./bulk-reassign";
+import { mapBulkReopenResult, reopenInChunks } from "./bulk-reopen";
+import type { BulkReopenResult } from "./bulk-reopen";
+import type { ReopenReason } from "./closed-fix";
 import { courierOrdersFileName } from "./courier-orders-export";
 import { mapCourierCredentials, mapSetPasswordResult } from "./credentials";
 import type { CourierCredentials } from "./credentials";
@@ -418,6 +421,59 @@ export async function returnChiefOrder(orderId: string, input: { reason: ReturnR
   const json: Record<string, unknown> = { reason: input.reason };
   if (input.note.trim()) json.note = input.note.trim();
   await api.post<unknown>(ENDPOINTS.chiefOrderReturn(orderId), { json, fallbackError: "Logistga qaytarishda xatolik" });
+}
+
+// ── Yopilgan zakazni tuzatish (hujjat 164, javob 166) ─────────────────────
+
+export type ReopenInput = { reason: ReopenReason; note: string };
+
+function reopenJson(input: ReopenInput): Record<string, unknown> {
+  const json: Record<string, unknown> = { reason: input.reason };
+  if (input.note.trim()) json.note = input.note.trim();
+  return json;
+}
+
+/**
+ * Bitta zakazni «Yo'lda»ga qaytarish (§1.1): o'sha kuryerda qoladi, hisobotdan
+ * chiqadi. Javob — chief zakaz detali (+ `changes`). `call` siz: kodli xatolar
+ * (`cash_confirmed`, `too_old`, …) chaqiruvchida `closedFixFailure` bilan o'qiladi.
+ */
+export async function reopenChiefOrder(orderId: string, input: ReopenInput): Promise<ChiefOrderDetail> {
+  return mapChiefOrderDetail(
+    await api.post<unknown>(ENDPOINTS.chiefOrderReopen(orderId), {
+      json: reopenJson(input),
+      fallbackError: "Yo'lga qaytarishda xatolik",
+    }),
+  );
+}
+
+/** Ko'p zakaz (§1.2) — 200 tadan bo'laklab; natija: qaytarilganlar va sababi bilan o'tmaganlar. */
+export function reopenChiefOrders(
+  orderIds: readonly string[],
+  input: ReopenInput,
+  onProgress?: (done: number) => void,
+): Promise<BulkReopenResult> {
+  const send = async (chunk: string[]) =>
+    mapBulkReopenResult(
+      await api.post<unknown>(ENDPOINTS.chiefOrdersReopen, {
+        json: { order_ids: chunk, ...reopenJson(input) },
+        timeout: BULK_TIMEOUT_MS,
+        fallbackError: "Yo'lga qaytarishda xatolik",
+      }),
+    );
+  return reopenInChunks(orderIds, send, onProgress);
+}
+
+/** Hisobot kunini o'zgartirish (§2): kun `report_date_min…max` ichida; javob — detal (+ `changes`). */
+export async function updateChiefReportDate(
+  orderId: string,
+  input: { reportDate: string; note: string },
+): Promise<ChiefOrderDetail> {
+  const json: Record<string, unknown> = { report_date: input.reportDate };
+  if (input.note.trim()) json.note = input.note.trim();
+  return mapChiefOrderDetail(
+    await api.patch<unknown>(ENDPOINTS.chiefOrder(orderId), { json, fallbackError: "Hisobot kunini o'zgartirishda xatolik" }),
+  );
 }
 
 /** Filiallar (V14) — filtrlar uchun. */

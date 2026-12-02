@@ -111,7 +111,8 @@ export type ChiefOrderScope = "incoming" | "active" | "delivered" | "all";
 /**
  * Zakaz tarixi: `action` — kod, yorlig'i frontendda (`HISTORY_LABELS`). `text` —
  * serverning tayyor jumlasi (`courier_reassigned`, 147-javob B4: «A dan B ga
- * o'tkazildi (bosh kuryer)»); bo'lsa yorliq o'rniga shu ko'rsatiladi.
+ * o'tkazildi (bosh kuryer)»; `reopened_by_chief` — `payload.text`, 166 §6.4);
+ * bo'lsa yorliq o'rniga shu ko'rsatiladi.
  */
 export type OrderHistoryEntry = {
   at: Date | null;
@@ -139,7 +140,8 @@ export function mapChiefOrderDetail(raw: unknown): ChiefOrderDetail {
         action: asString(row.action),
         actor: personName(row.actor),
         courier: personName(row.courier),
-        text: asOptionalString(row.text),
+        // Bosh kuryer qaytarganda matn `payload.text` da keladi (166 §6.4).
+        text: asOptionalString(row.text) ?? asOptionalString(asRecord(row.payload).text),
       };
     }),
   };
@@ -252,6 +254,11 @@ export const HISTORY_LABELS: Record<string, string> = {
   courier_reassigned: "Kuryer almashtirildi",
   // Yetkazilgan zakazga kuryer keyin biriktirildi — sklad va pul uning qatoriga o'tgan (hujjat 125 C §3).
   courier_reassigned_after_delivery: "Kuryer yetkazilgandan keyin biriktirildi",
+  // Bosh kuryer yopilgan zakazni qaytardi yoki kunini o'zgartirdi (javob 166) — qaytarishda
+  // uchta yozuv tushadi: holat, natija tozalandi va server matnli `reopened_by_chief`.
+  status_changed: "Holat o'zgardi",
+  reopened_by_chief: "Bosh kuryer yo'lga qaytardi",
+  report_date_changed: "Hisobot kuni o'zgartirildi",
 };
 
 /** Tarix yorlig'i. Kod `order.` prefiksi bilan kelsa ham (lenta turi) — bir xil; notanish kod o'z holicha. */

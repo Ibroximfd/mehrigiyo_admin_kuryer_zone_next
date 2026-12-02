@@ -14,13 +14,15 @@ import { parseSkladChanged } from "./types";
 /**
  * Sklad yoki sotuvni o'zgartiradigan hodisalar (`/ws/sklad/`, 18 §10; 101 §2):
  * hujjat, kuryer qoldig'i, kuryer «yetkazdim» bosgani, logist tasdig'i,
- * kirim so'rovi. Hammasida sklad va sotuv jadvali qayta so'raladi.
+ * kirim so'rovi, zakaz hisobot kunidan chiqqani yoki kuni o'zgargani
+ * (`report_changed`, javob 166 §4). Hammasida sklad va sotuv jadvali qayta so'raladi.
  */
 const LIVE_EVENTS = new Set([
   "stock_changed",
   "courier_stock_changed",
   "document_created",
   "sales_sheet_changed",
+  "report_changed",
   "courier_load_request",
   "courier_load_request_decided",
 ]);

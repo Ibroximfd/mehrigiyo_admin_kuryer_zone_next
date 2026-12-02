@@ -52,7 +52,7 @@ import { useOwnCourierIds } from "../use-own-courier-ids";
 import { districtBadge, zoneMovedBadge } from "../district-view";
 import { fieldErrors } from "../order-action-rules";
 import { addressChangedBy, isOpenOrder, productsPreview, shortOrderNumber } from "../order-view";
-import { selectionActions } from "../selection-actions";
+import { isSelectable, selectionActions } from "../selection-actions";
 import { useReassign } from "../use-reassign";
 import { AttachCourierDialog } from "./attach-courier-dialog";
 import { AutoAssignPreview } from "./auto-assign-preview";
@@ -62,6 +62,7 @@ import { CourierOrdersExcelButton } from "./courier-orders-excel-button";
 import { OrderDetailSheet } from "./order-detail-sheet";
 import { OrderFilters } from "./order-filters";
 import { OrderProductsLine } from "./order-products-line";
+import { ReopenOrdersDialog } from "./reopen-dialog";
 import { SelectedAssignDialog } from "./selected-assign-dialog";
 import { SelectionBar } from "./selection-bar";
 import { UrgentSection } from "./urgent-section";
@@ -130,8 +131,10 @@ export function ChiefOrders({ me }: { me: ChiefMe }) {
     });
   const selectedOrders = rows.filter((order) => selectedIds.has(order.id));
   const actions = selectionActions(selectedOrders);
-  const selectable = rows.filter(isOpenOrder);
+  const selectable = rows.filter(isSelectable);
   const [assigningSelected, setAssigningSelected] = useState<typeof rows | null>(null);
+  // Yo'lga qaytarish (javob 166): bosilgan paytdagi tanlov — oyna ochiqligida ro'yxat yangilansa ham o'zgarmaydi.
+  const [reopening, setReopening] = useState<{ orders: LogistOrder[]; leftOut: LogistOrder[] } | null>(null);
   const [confirmTake, setConfirmTake] = useState(false);
   const take = useReassign();
   const dropSelected = (ids: readonly string[]) =>
@@ -267,7 +270,16 @@ export function ChiefOrders({ me }: { me: ChiefMe }) {
         onClear={() => setSelected(() => EMPTY_IDS)}
         onAssign={() => setAssigningSelected(actions.assignable)}
         onTake={() => setConfirmTake(true)}
+        onReopen={() => setReopening({ orders: actions.reopenable, leftOut: actions.notReopenable })}
       />
+      {reopening ? (
+        <ReopenOrdersDialog
+          orders={reopening.orders}
+          leftOut={reopening.leftOut}
+          onClose={() => setReopening(null)}
+          onDone={dropSelected}
+        />
+      ) : null}
       <SelectedAssignDialog
         orders={assigningSelected}
         isReassign={actions.isReassign}
