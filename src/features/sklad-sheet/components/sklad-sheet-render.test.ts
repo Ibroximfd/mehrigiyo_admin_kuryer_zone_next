@@ -4,6 +4,8 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
+import { trackedProductsOf } from "@/features/catalog/types";
+
 import { buildCurrentStock, linesFromCurrent } from "../current-stock";
 import { mapSkladSheet } from "../types";
 import type { SkladSheet } from "../types";
@@ -97,6 +99,16 @@ describe("kunlik jadval — server render", () => {
     expect(html(createElement(DaySheetBody, { sheet: mapSkladSheet({}), day: "2026-11-17" }))).toContain("Bu kunda skladda mol bo&#x27;lmagan");
   });
 
+  it("katalog bilan harakatsiz kun ham jadval — nazoratdagi hamma mahsulot nol ustun (egasi, 2026-12-04)", () => {
+    const catalog = trackedProductsOf(PRODUCTS.slice(0, 3).map((product) => ({ ...product, stock_tracking: true })));
+    const out = html(createElement(DaySheetBody, { sheet: mapSkladSheet({}), day: "2026-11-17", catalog }));
+    expect(out).not.toContain("Bu kunda skladda mol bo&#x27;lmagan");
+    for (const name of NAMES.slice(0, 3)) expect(text(out)).toContain(name);
+    // O'tgan kunda bitta mahsulotda harakat bo'lsa ham ustunlar o'sha uchtasi.
+    const one = html(createElement(DaySheetBody, { sheet: mapSkladSheet({ products: PRODUCTS.slice(1, 2) }), day: "2026-11-17", catalog }));
+    for (const name of NAMES.slice(0, 3)) expect(text(one)).toContain(name);
+  });
+
   it("hudud × kuryer qatori yo'q kun — izoh qatori", () => {
     const quiet = html(createElement(DaySheetBody, { sheet: mapSkladSheet({ ...DAY, rows: [] }), day: "2026-11-17" }));
     expect(quiet).toContain("Bu kunda yetkazilgan zakaz yo&#x27;q");
@@ -128,6 +140,16 @@ describe("hozirgi qoldiq — server render", () => {
     expect(currentStockOf(mapSkladSheet({ products: PRODUCTS }), fallback).storeTotal).toBe(40);
     const server = mapSkladSheet({ products: PRODUCTS.slice(0, 1), current: { store: { "6": { qty: 52 } }, couriers: {}, total: { "6": { qty: 52 } } } });
     expect(currentStockOf(server, fallback)).toMatchObject({ storeTotal: 52, couriersTotal: 0 });
+  });
+
+  it("katalog bilan — qoldig'i yo'q mahsulot ham nol ustun, katalog tartibida (ikkala manbada)", () => {
+    const fallback = [{ item: { id: 9, name: "Oregado Box", image: null, unitLabel: "dona", countsInDona: false, stockFactor: 1 }, inSklad: 40, withCouriers: 2, minQuantity: 0 }];
+    const catalog = trackedProductsOf(PRODUCTS.slice(0, 3).map((product) => ({ ...product, stock_tracking: true })));
+    expect(currentStockOf(undefined, fallback, catalog).columns.map((column) => column.id)).toEqual([6, 25, 9]);
+    expect(currentStockOf(undefined, fallback, catalog)).toMatchObject({ storeTotal: 40, couriersTotal: 2 });
+    const server = mapSkladSheet({ products: PRODUCTS.slice(2, 3), current: { store: { "9": { qty: 52 } }, couriers: {}, total: { "9": { qty: 52 } } } });
+    expect(currentStockOf(server, fallback, catalog).columns.map((column) => column.id)).toEqual([6, 25, 9]);
+    expect(currentStockOf(server, fallback, catalog).storeTotal).toBe(52);
   });
 
   it("mahsulot yo'q — bo'sh holat", () => {

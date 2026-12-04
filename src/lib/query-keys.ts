@@ -21,6 +21,8 @@ export const queryKeys = {
   /** Mahsulot/summa/tartib filtri — ro'yxat to'liq (shu ham `chiefOrderLists` ostida). */
   /** Mahsulotlar katalogi (filtr) — kam o'zgaradi. */
   productOptions: ["catalog", "products"] as const,
+  /** Nazoratdagi mahsulotlar (`sklad/items/?tracking=on`) — har ekrandagi yagona mahsulot to'plami. */
+  trackedProducts: ["catalog", "tracked"] as const,
   chiefOrderDetail: (orderId: string) => ["chief", "order", orderId] as const,
   /**
    * Faol shoshilinch zakazlar (hujjat 123 §4.1) — `chief` ostida: kuryerga berish,

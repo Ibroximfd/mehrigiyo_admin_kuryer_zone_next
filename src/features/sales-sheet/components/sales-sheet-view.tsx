@@ -7,6 +7,8 @@ import { KeyFigures } from "@/components/kit/key-figures";
 import { EmptyView } from "@/components/kit/state-views";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import type { TrackedProduct } from "@/features/catalog/types";
+import { useTrackedProducts } from "@/features/catalog/use-tracked-products";
 import { chiefCan } from "@/features/chief/types";
 import type { ChiefMe } from "@/features/chief/types";
 import { CourierDocumentDialog } from "@/features/sklad/components/courier-document-dialog";
@@ -24,12 +26,12 @@ import { addressLayoutOf } from "../addresses";
 import { cashWritable, feeDeduction, feeHint, sheetMoney } from "../cash-view";
 import type { FeeDeduction } from "../cash-view";
 import { cellText, filledCells, fullDate, moneyText, shortDate } from "../display";
-import { idleCouriers, todayProducts } from "../issue";
+import { idleCouriers, sheetColumns } from "../issue";
 import { isSingleDay } from "../period";
 import type { SheetRange } from "../period";
 import type { RegionGroup } from "../regions";
 import { cellOf } from "../types";
-import type { CourierRef, IssuePlan, SalesSheet, SheetPending } from "../types";
+import type { CourierRef, IssuePlan, SalesSheet, SheetPending, SheetProduct } from "../types";
 import { useIssuePlan, useSalesSheet } from "../use-sales-sheet";
 import { useSheetPeriod } from "../use-sheet-period";
 import { useSheetRegions } from "../use-sheet-regions";
@@ -64,6 +66,10 @@ export type TodayData = {
  * tanlanganda jadval faqat ko'rish uchun: berish, «Oldim», xizmat haqi, Click
  * va skidka — «Hamma markaz» ko'rinishida (aks holda umumiy pul bir markaz
  * sonlari yonida yozilardi).
+ *
+ * Ustunlar (egasi, 2026-12-04) — nazoratdagi hamma mahsulot, har davr va markazda bir xil
+ * (`sheetColumns`): sotuvsiz kunda ham jadval nol ustunlar bilan chiziladi; bo'sh holat
+ * faqat kuryer ham, mahsulot ham yo'q bo'lsa.
  */
 export function SalesSheetView({ me }: { me: ChiefMe }) {
   const controls = useSheetPeriod();
@@ -78,6 +84,7 @@ export function SalesSheetView({ me }: { me: ChiefMe }) {
   const plan = useIssuePlan(today, isToday);
   const sklad = useChiefSklad(isToday && chiefCan(me, "warehouse.view_courier_stores"));
   const todayData: TodayData | null = isToday ? { plan: plan.data ?? null, sklad: sklad.data?.kind === "ready" ? sklad.data : null } : null;
+  const catalog = useTrackedProducts().products;
 
   return (
     <div className="flex flex-col gap-4">
@@ -99,7 +106,9 @@ export function SalesSheetView({ me }: { me: ChiefMe }) {
         skeleton={<SheetSkeleton />}
       >
         {(data) =>
-          data.couriers.length === 0 && (todayData === null || idleCouriers(todayData.plan, data, ownCouriers(todayData.sklad)).length === 0) ? (
+          data.couriers.length === 0 &&
+          (todayData === null || idleCouriers(todayData.plan, data, ownCouriers(todayData.sklad)).length === 0) &&
+          columnsOf(data, catalog, todayData).length === 0 ? (
             <EmptyView
               Icon={Table}
               title="Bu davrda sotuv yo'q"
@@ -122,6 +131,7 @@ export function SalesSheetView({ me }: { me: ChiefMe }) {
               canAccept={!filtered && chiefCan(me, "cash.accept")}
               today={todayData}
               readOnly={filtered}
+              catalog={catalog}
             />
           )
         }
@@ -137,7 +147,8 @@ type OpenDialog = { kind: "document"; mode: ReturnMode; courier: CourierRef } | 
  * Tayyor holat: asosiy raqamlar, ogohlantirishlar, kirim so'rovlari, jadval va
  * qatorlar izohi; oynalar shu yerda (kuryer qatoridan ochiladi). `today: null`
  * — o'tgan kun yoki oraliq: berish va sklad amallari yo'q, pul amallari faqat
- * bitta kun ochiq bo'lsa (`canAccept` — «Oldim» dopuski).
+ * bitta kun ochiq bo'lsa (`canAccept` — «Oldim» dopuski). `catalog` — nazoratdagi mahsulotlar
+ * (`null` — katalog yopiq: ustunlar faqat javobdan, bugun — reja va sklad bilan).
  */
 export function SalesSheetBody({
   sheet,
@@ -147,6 +158,7 @@ export function SalesSheetBody({
   canAccept = false,
   today = null,
   readOnly = false,
+  catalog = null,
 }: {
   sheet: SalesSheet;
   range: SheetRange;
@@ -156,6 +168,7 @@ export function SalesSheetBody({
   today?: TodayData | null;
   /** Markaz filtri (136-javob) — jadval faqat ko'rish uchun, amallar yo'q. */
   readOnly?: boolean;
+  catalog?: readonly TrackedProduct[] | null;
 }) {
   const [open, setOpen] = useState<OpenDialog | null>(null);
   const close = () => setOpen(null);
@@ -168,14 +181,14 @@ export function SalesSheetBody({
     today: today
       ? {
           plan: today.plan,
-          source: sklad?.canWrite && locationId !== null ? { locationId, stock: sklad.stock } : null,
+          source: sklad?.canWrite && locationId !== null ? { locationId, stock: sklad.stock, catalog: catalog ?? [] } : null,
           couriers: ownCouriers(sklad),
           onDocument: (mode, courier) => setOpen({ kind: "document", mode, courier }),
         }
       : null,
   };
-  // Bugun — «Berish kerak» har doim ochiq: harakatsiz kunda ham hamma mahsulot ustuni bor.
-  const gridSheet = today ? { ...sheet, products: todayProducts(sheet.products, today.plan, sklad?.stock.map((row) => row.item) ?? []) } : sheet;
+  // Hamma mahsulot ustuni (nol ham); bugun — «Berish kerak» har doim ochiq, reja va sklad mahsulotlari ham.
+  const gridSheet = { ...sheet, products: columnsOf(sheet, catalog, today) };
   const money = sheetMoney(sheet.totals);
   const fee = feeDeduction(money);
   return (
@@ -225,12 +238,19 @@ export function SalesSheetBody({
           mode={open.mode}
           courier={courierStock(sklad, open.courier)}
           stock={sklad.stock}
+          catalog={catalog}
           store={sklad.store}
           onClose={close}
         />
       ) : null}
     </>
   );
+}
+
+/** Jadval ustunlari: katalog ∪ javob; bugun — rejadagi va skladdagi mahsulotlar ham (`sheetColumns`). */
+function columnsOf(sheet: SalesSheet, catalog: readonly TrackedProduct[] | null, today: TodayData | null): SheetProduct[] {
+  const sources = today ? { plan: today.plan, items: today.sklad?.stock.map((row) => row.item) ?? [] } : null;
+  return sheetColumns(sheet.products, catalog, sources);
 }
 
 /** Bosh kuryerning o'z kuryerlari (`sklad/couriers`) — sklad yuklanmagan bo'lsa bo'sh. */

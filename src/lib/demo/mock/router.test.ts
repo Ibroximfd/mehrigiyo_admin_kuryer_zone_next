@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { trackedProductsOf } from "@/features/catalog/types";
 import { mapAutoAssignPreview, mapAutoAssignResult, mapChiefFilials, mapChiefMe, mapChiefOrderDetail } from "@/features/chief/types";
 import { mapCourier } from "@/features/couriers/types";
 import { mapLogistOrder } from "@/features/orders/types";
@@ -138,6 +139,14 @@ describe("demo rejim: backend v2 shakllari", () => {
     const cells = asPage((await get("/sklad/stock/", { page: "1" })).data).items.map(mapStockCell);
     expect(new Set(cells.map((cell) => cell.kind))).toEqual(new Set(["region", "courier"]));
     expect(await get("/operator/unknown/")).toEqual({ status: 404, data: {} });
+  });
+
+  it("mahsulotlar katalogi: nazoratsiz mahsulot ham keladi (hujjat 170), sayt o'zi ajratadi; qoldig'i yo'q mahsulot bor", async () => {
+    const products = trackedProductsOf((await get("/sklad/items/", { tracking: "on", pagination: "false" })).data);
+    expect(products.map((product) => product.id)).not.toContain(66);
+    expect(products.map((product) => product.id)).toContain(18);
+    const cells = asPage((await get("/sklad/stock/", { page: "1" })).data).items.map(mapStockCell);
+    expect(cells.some((cell) => cell.item.id === 18)).toBe(false);
   });
 
   it("manzilni tuzatish: faqat lug'atdagi tuman va sabab bilan; `address_changed_by: chief`", async () => {

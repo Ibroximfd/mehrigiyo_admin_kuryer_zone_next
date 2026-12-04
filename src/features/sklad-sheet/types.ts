@@ -1,4 +1,6 @@
+import type { TrackedProduct } from "@/features/catalog/types";
 import { asArray, asInt, asOptionalInt, asOptionalNumber, asOptionalString, asRecord, asString, isRecord } from "@/lib/parse";
+import { mergeProducts, ownKey, productOrderOf } from "@/lib/product-set";
 import { isZeroQty, mapCellUnit, mapQtyCell } from "@/lib/qty-cell";
 import type { CellUnit, QtyCell } from "@/lib/qty-cell";
 
@@ -26,7 +28,12 @@ export type SkladCellMap = Readonly<Record<string, QtyCell>>;
 /** Bitta harakat: mahsulot kataklari va ularning summasi (`amount` — serverniki; yo'q — `null`). */
 export type SkladFlow = { items: SkladCellMap; amount: number | null };
 
-export type SkladProduct = CellUnit & { id: number; name: string };
+export type SkladProduct = CellUnit & {
+  id: number;
+  name: string;
+  /** Ustun tartibi (`order`); kelmasa — kalit yo'q. */
+  order?: number;
+};
 
 export type CourierRef = { id: number; fullName: string };
 
@@ -133,7 +140,7 @@ function mapFlow(raw: unknown): SkladFlow | null {
   return { items: mapQtyCells(raw.items), amount: asOptionalNumber(raw.amount) };
 }
 
-/** Tartib — serverniki (katalog tartibi). */
+/** Javob tartibida (katalog tartibi); ekrandagi tartib — `skladColumns`. */
 function mapProducts(raw: unknown): SkladProduct[] {
   return asArray(raw).map((entry) => {
     const json = asRecord(entry);
@@ -141,8 +148,30 @@ function mapProducts(raw: unknown): SkladProduct[] {
       id: asInt(json.id),
       name: asOptionalString(json.name_uz) ?? asString(json.name),
       ...mapCellUnit(json),
+      ...productOrderOf(json),
     };
   });
+}
+
+/**
+ * Jadval ustunlari (egasi, 2026-12-04): nazoratdagi hamma mahsulot (`catalog`) ∪ javobdagi —
+ * har kun va oraliqda bir xil ustunlar, yagona tartibda; harakatsiz mahsulot — nol ustun
+ * (son qo'shilmaydi: katalogdan kelgan ustunning hamma katagi bo'sh kalit = 0). Katalog
+ * yopiq (`null`) — faqat javobdagilar.
+ */
+export function skladColumns(products: readonly SkladProduct[], catalog: readonly TrackedProduct[] | null): SkladProduct[] {
+  return mergeProducts(products, catalog, productOfItem, ownKey);
+}
+
+function productOfItem(product: TrackedProduct): SkladProduct {
+  return {
+    id: product.id,
+    name: product.name,
+    countsInDona: product.countsInDona,
+    piecesPerBox: product.piecesPerBox ?? null,
+    unitLabel: product.unitLabel,
+    ...(product.order === undefined ? {} : { order: product.order }),
+  };
 }
 
 /** Uchala qoldiq bloki bo'lmasa — `null`: yarim blokdan son yasalmaydi, sahifa sklad ma'lumotiga qaytadi. */

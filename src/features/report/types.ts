@@ -1,5 +1,7 @@
+import type { TrackedProduct } from "@/features/catalog/types";
 import { mapItemRef } from "@/lib/item-ref";
 import type { ItemRef } from "@/lib/item-ref";
+import { mergeProducts } from "@/lib/product-set";
 import { asArray, asBool, asInt, asNumber, asOptionalInt, asOptionalNumber, asOptionalString, asRecord, asString, isRecord } from "@/lib/parse";
 
 /**
@@ -77,8 +79,14 @@ export function mapFinanceCourierRow(raw: unknown): FinanceCourierRow {
   };
 }
 
-/** Mahsulotlar jami — hamma kuryer bo'yicha, ko'pi birinchi. */
-export function productTotals(couriers: readonly FinanceCourierRow[]): Array<{ item: ItemRef; quantity: number }> {
+export type ProductTotal = { item: ItemRef; quantity: number };
+
+/**
+ * Mahsulotlar jami — hamma kuryer bo'yicha. Ro'yxat — nazoratdagi hamma mahsulot (`catalog`;
+ * egasi, 2026-12-04): yetkazilmagani ham 0 bilan, boshqa ekranlardagi yagona tartibda (ko'pi
+ * birinchi emas). Katalog yopiq (`null`) — faqat javobdagilar, shu tartibda.
+ */
+export function productTotals(couriers: readonly FinanceCourierRow[], catalog: readonly TrackedProduct[] | null = null): ProductTotal[] {
   const byItem = new Map<number, { item: ItemRef; quantity: number }>();
   for (const courier of couriers) {
     for (const entry of courier.products) {
@@ -88,7 +96,7 @@ export function productTotals(couriers: readonly FinanceCourierRow[]): Array<{ i
       byItem.set(entry.item.id, { item, quantity: row.quantity + entry.quantity });
     }
   }
-  return [...byItem.values()].sort((a, b) => b.quantity - a.quantity);
+  return mergeProducts([...byItem.values()], catalog, (item) => ({ item, quantity: 0 }), (row) => row.item);
 }
 
 export type ChiefFinance = {
@@ -167,9 +175,12 @@ export function mapChiefFinance(raw: unknown): ChiefFinance {
 /**
  * Davrda hech narsa bo'lmagan va pul ham yo'q. `by_courier` jamoadagi har
  * kuryerni nol sonlar bilan ham qaytaradi — bunday qatorlar faoliyat emas.
+ * Mahsulot soni bor qator — faoliyat (mahsulot ma'lumoti yashirilmaydi).
  */
 export function isEmptyReport(finance: ChiefFinance): boolean {
-  const active = finance.byCourier.some((row) => row.delivered + row.addresses + row.cashWithCourier + row.cashHanded > 0);
+  const active = finance.byCourier.some(
+    (row) => row.delivered + row.addresses + row.cashWithCourier + row.cashHanded > 0 || row.products.some((entry) => entry.quantity !== 0),
+  );
   const { totals } = finance;
   return !active && totals.delivered === 0 && totals.toHandOver === 0 && totals.cashAccepted === 0;
 }

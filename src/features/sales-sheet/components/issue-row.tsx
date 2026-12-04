@@ -10,6 +10,7 @@ import { documentError } from "@/features/sklad/components/courier-document-dial
 import type { SkladStockRow } from "@/features/sklad/types";
 import { groupThousands } from "@/lib/format";
 import { shownQuantity } from "@/lib/item-ref";
+import type { ItemRef } from "@/lib/item-ref";
 import { cn } from "@/lib/utils";
 
 import { cellText } from "../display";
@@ -19,8 +20,11 @@ import type { CourierRef, PlanCourier, SheetProduct } from "../types";
 import { useGiveToCourier } from "../use-give-to-courier";
 import { RowLabel, qtyCellClass } from "./sheet-table";
 
-/** Bugun mol berish uchun sklad: qaysi ombordan va undagi qoldiq (sklad birligida). */
-export type GiveSource = { locationId: number; stock: readonly SkladStockRow[] };
+/**
+ * Bugun mol berish uchun sklad: qaysi ombordan, undagi qoldiq (sklad birligida) va
+ * nazoratdagi mahsulotlar katalogi — skladda qatori yo'q ustunning birlik faktlari shundan.
+ */
+export type GiveSource = { locationId: number; stock: readonly SkladStockRow[]; catalog: readonly ItemRef[] };
 
 /**
  * «Berish kerak» qatori — kuryer blokida, uzun qator (egasi, 2026-11-20): har
@@ -53,10 +57,16 @@ export function IssueRowCells({
   const textOf = (id: number) => edited[id] ?? (defaults[id] ? String(defaults[id]) : "");
   const counts = Object.fromEntries(products.map((product) => [product.id, draftCount(textOf(product.id))]));
   const rowOf = (id: number) => source.stock.find((row) => row.item.id === id);
-  const plan = planIssueLines(products, counts, defaults, issue?.issueLines ?? [], (id) => rowOf(id)?.item);
+  // Birlik faktlari: avval sklad qatori, u yo'q bo'lsa (ombor va kuryerlarda 0) — katalog mahsuloti.
+  const itemOf = (id: number) => rowOf(id)?.item ?? source.catalog.find((item) => item.id === id);
+  const plan = planIssueLines(products, counts, defaults, issue?.issueLines ?? [], itemOf);
 
   const submit = () => {
     if (give.isPending) return;
+    if (plan.unknownUnit.length > 0) {
+      toast.error("Qizil maydondagi mahsulot skladda topilmadi — birligi noma'lum, bosh logistga ayting");
+      return;
+    }
     if (plan.invalid.length > 0) {
       toast.error("Qizil maydondagi sonni tuzating — skladga butun karobka bo'lib yoziladi");
       return;
@@ -93,16 +103,18 @@ export function IssueRowCells({
       </RowLabel>
       {products.map((product) => {
         const count = counts[product.id] ?? 0;
-        const row = rowOf(product.id);
-        const quantity = count > 0 ? toStockQuantity(product, row?.item, count) : 0;
+        const item = itemOf(product.id);
+        const quantity = count > 0 ? toStockQuantity(product, item, count) : 0;
         const invalid = plan.invalid.includes(product.id);
-        const short = !invalid && quantity !== null && row !== undefined && quantity > row.inSklad;
+        // Skladda qatori yo'q mahsulot — omborda 0 (hujjat 90: berish baribir ochiq, faqat ogohlantirish).
+        const inStore = rowOf(product.id)?.inSklad ?? 0;
+        const short = !invalid && quantity !== null && quantity > inStore;
         const required = issue ? cellText(cellOf(issue.required, product.id), product) : "0";
         const onHand = issue ? cellText(cellOf(issue.onHand, product.id), product) : "0";
-        const hint =
-          short && row
-            ? `Zakazlarga kerak ${required}, qo'lida ${onHand}, omborda ${groupThousands(shownQuantity(row.item, row.inSklad))} — yetmaydi`
-            : `Zakazlarga kerak ${required}, qo'lida ${onHand}`;
+        const storeText = item ? groupThousands(shownQuantity(item, inStore)) : "0";
+        const hint = short
+          ? `Zakazlarga kerak ${required}, qo'lida ${onHand}, omborda ${storeText} — yetmaydi`
+          : `Zakazlarga kerak ${required}, qo'lida ${onHand}`;
         return (
           <td key={product.id} className={cn(qtyCellClass("brand", start), "px-1 py-1.5")} title={hint}>
             <input

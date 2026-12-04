@@ -1024,6 +1024,31 @@ function courierStockItems(courierId: number) {
 
 const OWN_SKLAD = () => DEMO_SKLADS.findIndex((sklad) => sklad.chiefId === DEMO_CHIEF.id);
 
+/**
+ * Mahsulotlar katalogi (`sklad/items/?tracking=on`; egasi, 2026-12-04 — bosh kuryer ekranlaridagi
+ * yagona to'plam). Prod server `tracking` filtrini e'tiborsiz qoldiradi (hujjat 170) — demo ham
+ * nazoratsiz mahsulotni beradi: sayt `stock_tracking` ni o'zi tekshiradi. Qoldig'i yo'q
+ * mahsulot (`id 18`) — hamma ekranda nol ustun bo'lib chiqishi kerak.
+ */
+function skladItems(): DemoResponse {
+  const tracked = DEMO_PRODUCTS.map((product, index) => ({
+    id: product.id,
+    name: product.name,
+    name_uz: product.name,
+    sku: `P-${product.id}`,
+    unit_label: "dona",
+    order: index + 1,
+    stock_tracking: true,
+    image: null,
+  }));
+  return ok([
+    ...tracked,
+    { ...DONA_ITEM, name_uz: DONA_ITEM.name, order: tracked.length + 1, stock_tracking: true },
+    { id: 18, name: "Vitaminks", name_uz: "Vitaminks", sku: "P-18", unit_label: "dona", order: tracked.length + 2, stock_tracking: true, image: null },
+    { id: 66, name: "Ajva", name_uz: "Ajva", sku: "P-66", unit_label: "dona", order: tracked.length + 3, stock_tracking: false, image: null },
+  ]);
+}
+
 /** TZ 32 S-7 (§10.2): `sklad {id, name, regions}`; biriktirilmagan bo'lsa `sklad: null`. */
 function skladMe(): DemoResponse {
   const index = OWN_SKLAD();
@@ -1245,6 +1270,7 @@ const ROUTES: Route[] = [
   ["get", /^\/meta\/regions\/$/, regionsDictionary],
   ["get", /^\/sklad\/me\/$/, skladMe],
   ["get", /^\/sklad\/sklads\/$/, skladSklads],
+  ["get", /^\/sklad\/items\/$/, skladItems],
   ["get", /^\/sklad\/stock\/$/, skladStock],
   ["get", /^\/sklad\/couriers\/$/, skladCouriers],
   // Sotuv jadvali, Berish rejasi, Pul olish, Kassa va Sklad jadvali — demo ma'lumot ATAYLAB yo'q (haqiqiy hisob, egasi 2026-11-18).

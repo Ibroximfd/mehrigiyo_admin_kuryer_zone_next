@@ -6,11 +6,13 @@ import { Info, ServerCog } from "lucide-react";
 import { KeyFigures, Section } from "@/components/kit/key-figures";
 import { EmptyView } from "@/components/kit/state-views";
 import { Skeleton } from "@/components/ui/skeleton";
+import type { TrackedProduct } from "@/features/catalog/types";
 import { groupThousands } from "@/lib/format";
 
 import type { SkladStockFallback } from "../current-stock";
 import { buildDayStock, dayStockOf } from "../day-state";
 import { fullDate } from "../period";
+import { skladColumns } from "../types";
 import type { SkladSheet } from "../types";
 import { CurrentStockPanel, CurrentStockSection, currentStockOf, StockFigures, StockTableOrEmpty } from "./current-stock-panel";
 
@@ -22,24 +24,27 @@ const STATE_HINT =
  * skelet. Vaqtinchalik (`placeholderData`) javob — boshqa kunniki: holat sanaga
  * bog'liq, shuning uchun u chizilmaydi. So'rov yiqilgan yoki oflayn: bugun —
  * sahifa yuklagan sklad qoldig'i («Hozirgi qoldiq»), o'tgan kun — hech narsa
- * (sababi pastdagi jadval o'rnida aytiladi).
+ * (sababi pastdagi jadval o'rnida aytiladi). `catalog` — nazoratdagi mahsulotlar: ustunlar
+ * har doim hammasi, nol ham (`null` — katalog yopiq, faqat javobdagilar).
  */
 export function DayStockSlot({
   query,
   day,
   isToday,
   fallback,
+  catalog = null,
 }: {
   query: UseQueryResult<SkladSheet>;
   day: string;
   isToday: boolean;
   fallback: readonly SkladStockFallback[];
+  catalog?: readonly TrackedProduct[] | null;
 }) {
   if (query.data !== undefined && !query.isPlaceholderData) {
-    return <DayStockPanel sheet={query.data} day={day} isToday={isToday} fallback={fallback} />;
+    return <DayStockPanel sheet={query.data} day={day} isToday={isToday} fallback={fallback} catalog={catalog} />;
   }
   if (query.isError || query.fetchStatus === "paused") {
-    return isToday ? <CurrentStockPanel model={currentStockOf(undefined, fallback)} /> : null;
+    return isToday ? <CurrentStockPanel model={currentStockOf(undefined, fallback, catalog)} /> : null;
   }
   return (
     <>
@@ -63,15 +68,17 @@ export function DayStockPanel({
   day,
   isToday,
   fallback,
+  catalog = null,
 }: {
   sheet: SkladSheet;
   day: string;
   isToday: boolean;
   fallback: readonly SkladStockFallback[];
+  catalog?: readonly TrackedProduct[] | null;
 }) {
   const stock = dayStockOf(sheet);
-  const model = stock ? buildDayStock(sheet.products, stock, sheet.current?.min) : null;
-  const live = isToday && model?.kind !== "split" ? currentStockOf(sheet, fallback) : null;
+  const model = stock ? buildDayStock(skladColumns(sheet.products, catalog), stock, sheet.current?.min) : null;
+  const live = isToday && model?.kind !== "split" ? currentStockOf(sheet, fallback, catalog) : null;
 
   return (
     <>

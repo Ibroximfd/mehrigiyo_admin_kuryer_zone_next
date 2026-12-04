@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 
+import { trackedProductsOf } from "@/features/catalog/types";
+
 import { isEmptyReport, mapChiefFinance, productTotals } from "./types";
 
 describe("moliya: chief/finance (TUZILMA_V2 §5.1)", () => {
@@ -27,9 +29,37 @@ describe("moliya: chief/finance (TUZILMA_V2 §5.1)", () => {
       ],
     });
     expect(report.byCourier[0]).toMatchObject({ cashWithCourier: 100, cashHanded: 50 });
+    // Yagona mahsulot tartibi (katalogsiz — nom), ko'pi birinchi emas.
     expect(productTotals(report.byCourier)).toEqual([
-      { item: { id: 12, name: "K", image: null, unitLabel: "dona", countsInDona: false, stockFactor: 1 }, quantity: 5 },
       { item: { id: 11, name: "G", image: null, unitLabel: "dona", countsInDona: false, stockFactor: 1 }, quantity: 3 },
+      { item: { id: 12, name: "K", image: null, unitLabel: "dona", countsInDona: false, stockFactor: 1 }, quantity: 5 },
+    ]);
+  });
+
+  it("nazoratdagi hamma mahsulot (egasi, 2026-12-04): yetkazilmagani 0 bilan, katalog tartibida, o'z birligida", () => {
+    const report = mapChiefFinance({
+      by_courier: [{ courier: { id: 1, full_name: "A" }, delivered: 1, by_product: [{ item: { id: 11, name: "G" }, qty: 3 }, { item: { id: 12, name: "K" }, qty: 5 }] }],
+    });
+    const catalog = trackedProductsOf([
+      { id: 12, name_uz: "K", order: 1, stock_tracking: true },
+      { id: 34, name_uz: "Krem", order: 2, unit_label: "karobka", stock_unit: "box", count_unit: "piece", pieces_per_box: 3, stock_tracking: true },
+      { id: 11, name_uz: "G", order: 3, stock_tracking: true },
+      { id: 66, name_uz: "Ajva", order: 4, stock_tracking: false },
+    ]);
+    const rows = productTotals(report.byCourier, catalog);
+    expect(rows.map((row) => [row.item.id, row.quantity])).toEqual([
+      [12, 5],
+      [34, 0],
+      [11, 3],
+    ]);
+    // Javobdagi mahsulot — o'z yozuvi; katalogdan qo'shilgani birlik faktlari bilan.
+    expect(rows[2]?.item).toEqual(report.byCourier[0]?.products[0]?.item);
+    expect(rows[1]?.item).toMatchObject({ id: 34, name: "Krem", stockFactor: 3, stockUnit: "box" });
+    // Faoliyatsiz davr — hamma mahsulot 0.
+    expect(productTotals([], catalog).map((row) => [row.item.id, row.quantity])).toEqual([
+      [12, 0],
+      [34, 0],
+      [11, 0],
     ]);
   });
 
@@ -50,6 +80,8 @@ describe("moliya: chief/finance (TUZILMA_V2 §5.1)", () => {
   it("bo'sh hisobot: kuryer yo'q, yetkazilmagan va qoldiq yo'q", () => {
     expect(isEmptyReport(finance)).toBe(false);
     expect(isEmptyReport(mapChiefFinance({ by_courier: [{ courier: { id: 1, full_name: "A" }, delivered: 0, addresses: 0 }] }))).toBe(true);
+    // Mahsulot soni bor — mahsulot ma'lumoti yashirilmaydi.
+    expect(isEmptyReport(mapChiefFinance({ by_courier: [{ courier: { id: 1, full_name: "A" }, by_product: [{ item: { id: 11, name: "G" }, qty: 2 }] }] }))).toBe(false);
   });
 });
 

@@ -1,4 +1,6 @@
+import type { TrackedProduct } from "@/features/catalog/types";
 import type { ItemRef } from "@/lib/item-ref";
+import { mergeProducts, ownKey } from "@/lib/product-set";
 
 import { cellOf, hasCells } from "./types";
 import type { CellMap, CourierRef, CourierSheet, IssuePlan, PlanCourier, QtyCell, SalesSheet, SheetFigures, SheetProduct } from "./types";
@@ -71,33 +73,32 @@ export function idleCourierSheet(courier: CourierRef): CourierSheet {
   return { ...empty, courier, region: null, days: [], reassignedAway: null };
 }
 
+/** Bugun ochiq jadvalning qo'shimcha mahsulot manbalari: berish rejasi va sklad qoldig'i. */
+export type TodayProductSources = { plan: IssuePlan | null; items: readonly ItemRef[] };
+
 /**
- * Bugungi jadval ustunlari (egasi, 2026-11-21): «Berish kerak» qatori har doim
- * ochiq — mol harakati bo'lmagan kunda ham (server `products` ni bo'sh beradi)
- * har mahsulotga son yozib berish mumkin bo'lsin. Avval jadvalnikilar (server
- * tartibi), keyin rejadagilar, keyin skladdagi qolgan mahsulotlar; takrorsiz.
+ * Jadval ustunlari (egasi, 2026-12-04): nazoratdagi hamma mahsulot (`catalog`) ∪ javobdagi
+ * (server faqat noldan farqli mahsulotni beradi) — har kun, oraliq, markaz va dopuskda bir
+ * xil ustunlar, bir xil tartibda; harakatsiz mahsulot — nol ustun. Bugun (2026-11-21) —
+ * rejadagi va skladdagi mahsulotlar ham: «Berish kerak» qatori har mahsulotga ochiq.
+ * Bir mahsulot bir necha manbada bo'lsa — jadvalniki (birligi shu javobniki). Katalog
+ * yopiq (`null`) — faqat javobdagilar (bugun — reja va sklad bilan).
  */
-export function todayProducts(sheet: readonly SheetProduct[], plan: IssuePlan | null, items: readonly ItemRef[]): SheetProduct[] {
-  const out = [...sheet];
-  const seen = new Set(out.map((product) => product.id));
-  const add = (product: SheetProduct) => {
-    if (seen.has(product.id)) return;
-    seen.add(product.id);
-    out.push(product);
-  };
-  plan?.products.forEach(add);
-  items.forEach((item) => add(productOfItem(item)));
-  return out;
+export function sheetColumns(sheet: readonly SheetProduct[], catalog: readonly TrackedProduct[] | null, today: TodayProductSources | null): SheetProduct[] {
+  const known = today ? [...sheet, ...(today.plan?.products ?? []), ...today.items.map(productOfItem)] : sheet;
+  return mergeProducts(known, catalog, productOfItem, ownKey);
 }
 
-/** Sklad mahsuloti → jadval ustuni: son sklad birligida yoziladi (aylantirish shart emas). */
-function productOfItem(item: ItemRef): SheetProduct {
+/** Sklad yoki katalog mahsuloti → jadval ustuni: son sklad birligida yoziladi (aylantirish shart emas). */
+function productOfItem(item: ItemRef & { order?: number }): SheetProduct {
   return {
     id: item.id,
     name: item.name,
     unitLabel: item.unitLabel,
     countsInDona: item.countsInDona,
     piecesPerBox: item.piecesPerBox ?? null,
+    ...(item.order === undefined ? {} : { order: item.order }),
+    ...(item.stockUnit === undefined ? {} : { stockUnit: item.stockUnit }),
   };
 }
 

@@ -1,6 +1,8 @@
+import type { TrackedProduct } from "@/features/catalog/types";
 import { groupThousands } from "@/lib/format";
 import { PIECE_UNIT, shownQuantity, shownUnit } from "@/lib/item-ref";
 import type { ItemRef } from "@/lib/item-ref";
+import { mergeProducts } from "@/lib/product-set";
 import { columnUnit, EMPTY_QTY, qtyCount, qtyText } from "@/lib/qty-cell";
 
 import { cellOf } from "./types";
@@ -69,6 +71,14 @@ export type SkladStockFallback = {
   withCouriers: number;
   minQuantity: number;
 };
+
+/**
+ * Zaxira manba ustunlari (egasi, 2026-12-04): sklad qoldig'idagilar ∪ nazoratdagi hamma mahsulot
+ * (`catalog`), yagona tartibda; qoldig'i yo'q mahsulot — nol qator (son qo'shilmaydi).
+ */
+export function stockFallbackRows(rows: readonly SkladStockFallback[], catalog: readonly TrackedProduct[] | null): SkladStockFallback[] {
+  return mergeProducts(rows, catalog, (item) => ({ item, inSklad: 0, withCouriers: 0, minQuantity: 0 }), (row) => row.item);
+}
 
 export function toneOf(count: number, min: number | null): StockTone {
   if (count <= 0) return "danger";

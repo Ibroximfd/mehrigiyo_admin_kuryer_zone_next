@@ -41,10 +41,10 @@ describe("sotuv jadvali — `mapSalesSheet` (hujjat 83 §2)", () => {
   it("kontrakt namunasi: mahsulot, kataklar, pul, kuryer xizmati", () => {
     const sheet = mapSalesSheet(SHEET);
     expect(sheet).toMatchObject({ dateFrom: "2026-11-16", dateTo: "2026-11-16" });
-    // Nom — `name_uz`, bo'lmasa `name`; birlik — `unit_label`.
+    // Nom — `name_uz`, bo'lmasa `name`; birlik — `unit_label`; ustun tartibi — `order`.
     expect(sheet.products).toEqual([
-      { id: 6, name: "Doctor Ali Tea (Ipak choy)", unitLabel: "dona", countsInDona: false, piecesPerBox: null },
-      { id: 7, name: "Rayhon", unitLabel: "karobka", countsInDona: false, piecesPerBox: null },
+      { id: 6, name: "Doctor Ali Tea (Ipak choy)", unitLabel: "dona", countsInDona: false, piecesPerBox: null, order: 1 },
+      { id: 7, name: "Rayhon", unitLabel: "karobka", countsInDona: false, piecesPerBox: null, order: 2 },
     ]);
     const [bahtiyor] = sheet.couriers;
     expect(bahtiyor!.courier).toEqual({ id: 31, fullName: "Bahtiyor" });

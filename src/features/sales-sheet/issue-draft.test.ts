@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
 
+import { trackedProductsOf } from "@/features/catalog/types";
 import { mapItemRef } from "@/lib/item-ref";
 
-import { cellCount, draftCount, issueDefaults, planIssueLines, toStockQuantity } from "./issue-draft";
+import { cellCount, draftCount, issueDefaults, planIssueLines, stockUnitKnown, toStockQuantity } from "./issue-draft";
 import { mapIssuePlan } from "./types";
 
 /**
@@ -54,6 +55,7 @@ describe("«Berish kerak» qatori — jadvalda tahrirlanadigan sonlar (egasi, 20
         { itemId: 2, quantity: 2 },
       ],
       invalid: [],
+      unknownUnit: [],
     });
   });
 
@@ -77,6 +79,26 @@ describe("«Berish kerak» qatori — jadvalda tahrirlanadigan sonlar (egasi, 20
     // Mahsulot skladda yo'q — yuborib bo'lmaydi.
     expect(toStockQuantity(product(2), undefined, 3)).toBeNull();
     expect(planIssueLines(products, { 12: 30 }, {}, [], () => boxedStock).invalid).toEqual([12]);
+    // Butun karobka emas — birlik ma'lum, xabar boshqa.
+    expect(planIssueLines(products, { 12: 30 }, {}, [], () => boxedStock).unknownUnit).toEqual([]);
+  });
+
+  it("skladda qatori yo'q ustun (egasi, 2026-12-04) — birlik katalog mahsulotidan yoki ustunning o'zidan; noma'lum — alohida", () => {
+    // Katalogdan qo'shilgan ustun `stock_unit` bilan keladi: skladda qatori yo'q, baribir beriladi.
+    const fromCatalog = { ...product(2), stockUnit: "piece" as const };
+    expect(stockUnitKnown(fromCatalog, undefined)).toBe(true);
+    expect(toStockQuantity(fromCatalog, undefined, 3)).toBe(6);
+    expect(toStockQuantity({ ...product(12), stockUnit: "piece" as const }, undefined, 5)).toBe(5);
+    // Katalog mahsuloti (`itemOf` zaxirasi) — sklad qatoridek: karobka → dona.
+    const [catalogItem] = trackedProductsOf([{ id: 2, name_uz: "Paratsetamol", stock_unit: "piece", count_unit: "box", pieces_per_box: 2, stock_tracking: true }]);
+    expect(toStockQuantity(product(2), catalogItem, 3)).toBe(6);
+    // Hech qayerda birlik yo'q — taxmin qilinmaydi: yuborilmaydi va «birligi noma'lum» ro'yxatida.
+    expect(stockUnitKnown(product(2), undefined)).toBe(false);
+    expect(planIssueLines(products, { 2: 3, 12: 4 }, {}, [], (id) => (id === 12 ? itemOf(12) : undefined))).toEqual({
+      lines: [{ itemId: 12, quantity: 4 }],
+      invalid: [2],
+      unknownUnit: [2],
+    });
   });
 
   it("katakdagi bitta son va maydon matni", () => {

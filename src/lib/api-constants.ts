@@ -113,6 +113,12 @@ export const ENDPOINTS = {
    */
   skladSklads: "/sklad/sklads/",
   skladStock: "/sklad/stock/",
+  /**
+   * Nazoratdagi mahsulotlar katalogi (`?tracking=on&pagination=false`, egasi 2026-12-04) — bosh
+   * kuryer ekranlaridagi yagona mahsulot to'plami. Prodda bosh kuryerga hozircha `403`;
+   * `tracking` filtri ishonchsiz (hujjat 170) — `stock_tracking` saytda qayta tekshiriladi.
+   */
+  skladItems: "/sklad/items/",
   skladCouriers: "/sklad/couriers/",
   /** Bosh kuryerga sklad holati: `sklad {id, name, regions}` yoki `null` (TZ 32 S-7, §10). */
   skladMe: "/sklad/me/",

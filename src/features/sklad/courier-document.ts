@@ -1,5 +1,7 @@
+import type { TrackedProduct } from "@/features/catalog/types";
 import { shownQuantity, shownUnit, stockQuantityOf } from "@/lib/item-ref";
 import type { ItemRef } from "@/lib/item-ref";
+import { mergeProducts, orderProducts, ownKey } from "@/lib/product-set";
 
 import type { CourierStock, SkladStockRow } from "./types";
 
@@ -19,30 +21,40 @@ export type DocumentRow = {
   held: boolean;
 };
 
-/** Ustunlar bilan bir xil: nom bo'yicha, teng nomda `id`. */
-function byName(a: DocumentRow, b: DocumentRow): number {
-  return a.item.name.localeCompare(b.item.name) || a.item.id - b.item.id;
+/** Hujjatga chiqadigan hamma mahsulot: sklad qoldig'idagilar ∪ katalog (nazoratdagi hammasi), yagona tartibda. */
+function allItems(stock: readonly SkladStockRow[], catalog: readonly TrackedProduct[] | null): ItemRef[] {
+  return mergeProducts<ItemRef, TrackedProduct>(stock.map((row) => row.item), catalog, (product) => product, ownKey);
 }
 
 /**
- * Oynadagi qatorlar:
- *   • berish — sklad qoldig'idagi hamma mahsulot, 0 va minus ham (hujjat 90: sklad minusga tushishi mumkin);
+ * Oynadagi qatorlar — to'plam va tartib boshqa ekranlar bilan bir xil (egasi, 2026-12-04):
+ *   • berish — sklad qoldig'idagi va katalogdagi hamma mahsulot, 0 va minus ham (hujjat 90: sklad minusga tushishi mumkin);
  *   • qabul — faqat kuryer qo'lidagi musbat mol;
  *   • tuzatish — hamma mahsulot (egasi, 2026-11-19): avval kuryer qo'lidagilar (minus ham —
- *     sanab tenglashtiriladi), keyin skladdagi qolgan mahsulotlar 0 bilan — sanaganda
- *     chiqqan, tizimda yo'q molni yozish uchun. Skladda yo'q, lekin kuryerda bor mahsulot ham qoladi.
+ *     sanab tenglashtiriladi), keyin qolgan mahsulotlar 0 bilan — sanaganda chiqqan, tizimda
+ *     yo'q molni yozish uchun. Skladda yo'q, lekin kuryerda bor mahsulot ham qoladi.
+ * `catalog` — nazoratdagi mahsulotlar; `null` (katalog yopiq) — faqat sklad qoldig'idagilar.
  */
-export function documentRows(mode: CourierDocumentMode, courier: CourierStock, stock: readonly SkladStockRow[]): DocumentRow[] {
+export function documentRows(
+  mode: CourierDocumentMode,
+  courier: CourierStock,
+  stock: readonly SkladStockRow[],
+  catalog: readonly TrackedProduct[] | null = null,
+): DocumentRow[] {
   const heldIds = new Set(courier.items.filter((entry) => entry.quantity !== 0).map((entry) => entry.item.id));
   if (mode === "courier_load") {
-    return stock.map((row) => ({ item: row.item, available: shownQuantity(row.item, row.inSklad), held: heldIds.has(row.item.id) }));
+    const inStore = new Map(stock.map((row) => [row.item.id, row.inSklad] as const));
+    return allItems(stock, catalog).map((item) => ({ item, available: shownQuantity(item, inStore.get(item.id) ?? 0), held: heldIds.has(item.id) }));
   }
   const held = courier.items
     .filter((entry) => (mode === "adjustment" ? entry.quantity !== 0 : entry.quantity > 0))
     .map((entry) => ({ item: entry.item, available: shownQuantity(entry.item, entry.quantity), held: true }));
-  if (mode === "courier_return") return held;
-  const rest = stock.filter((row) => !heldIds.has(row.item.id)).map((row) => ({ item: row.item, available: 0, held: false }));
-  return [...held.sort(byName), ...rest.sort(byName)];
+  const heldRows = orderProducts(held, catalog, (row) => row.item);
+  if (mode === "courier_return") return heldRows;
+  const rest = allItems(stock, catalog)
+    .filter((item) => !heldIds.has(item.id))
+    .map((item) => ({ item, available: 0, held: false }));
+  return [...heldRows, ...rest];
 }
 
 /** Sukut: berishda bo'sh (0); qabulda hammasi; tuzatishda joriy qoldiq — o'zgarmagan qator yuborilmaydi. */

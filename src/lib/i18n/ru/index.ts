@@ -12,6 +12,7 @@ import { SALES_SHEET } from "./sales-sheet";
 import { SELECTION } from "./selection";
 import { SKLAD_SHEET } from "./sklad-sheet";
 import { SKLAD_125 } from "./sklad-125";
+import { TRACKED_PRODUCTS } from "./tracked-products";
 import { CENTERS_136 } from "./centers-136";
 import { REOPEN_166 } from "./reopen-166";
 import { URGENT } from "./urgent";
@@ -38,4 +39,5 @@ export const RU_DICTIONARY: Dictionary = {
   ...CENTERS_136,
   ...SELECTION,
   ...REOPEN_166,
+  ...TRACKED_PRODUCTS,
 };

@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
 
+import { trackedProductsOf } from "@/features/catalog/types";
 import { mapItemRef } from "@/lib/item-ref";
 
-import { closingMismatch, idleCourierSheet, idleCouriers, issueOf, planOnlyCouriers, todayProducts } from "./issue";
+import { closingMismatch, idleCourierSheet, idleCouriers, issueOf, planOnlyCouriers, sheetColumns } from "./issue";
 import { mapIssuePlan, mapSalesSheet } from "./types";
 
 /** Test server javobi shaklida (2026-11-20): Test Kuryer — qoldig'i bor, zakazlarga choy va bals yetmaydi. */
@@ -74,23 +75,57 @@ describe("bugungi berish — Sotuv jadvalida (egasi, 2026-11-20)", () => {
   });
 });
 
-describe("bugungi ustunlar — «Berish kerak» har doim ochiq (egasi, 2026-11-21)", () => {
+describe("jadval ustunlari — nazoratdagi hamma mahsulot, yagona tartib (egasi, 2026-12-04)", () => {
+  const ids = (products: ReadonlyArray<{ id: number }>) => products.map((product) => product.id);
   const items = [
     mapItemRef({ id: 14, name: "Alatoo bals", unit_label: "dona", count_unit: "piece", stock_unit: "piece", pieces_per_box: 9 }),
     mapItemRef({ id: 30, name: "Vanna uchun", unit_label: "karobka", stock_unit: "box", pieces_per_box: 6 }),
   ];
+  const catalog = trackedProductsOf([
+    { id: 30, name: "Vanna uchun", unit_label: "karobka", stock_unit: "box", pieces_per_box: 6, order: 3, stock_tracking: true },
+    { id: 12, name_uz: "Shifo choy", order: 1, stock_tracking: true },
+    { id: 14, name_uz: "Alatoo bals", order: 2, stock_tracking: true },
+    { id: 50, name_uz: "Zaytun moyi", order: 4, stock_tracking: true },
+  ]);
 
-  it("jadvalnikilar, keyin rejadagilar, keyin skladdagi qolganlari — takrorsiz", () => {
+  it("bugun (2026-11-21): jadval, reja va sklad mahsulotlari — takrorsiz; katalogsiz tartib — `order`, keyin nom", () => {
     const fresh = mapSalesSheet({ products: [] });
-    expect(todayProducts(fresh.products, PLAN, items).map((product) => product.id)).toEqual([12, 14, 30]);
-    expect(todayProducts(SHEET.products, null, items).map((product) => product.id)).toEqual([12, 14, 30]);
-    expect(todayProducts([], null, [])).toEqual([]);
+    // Nom — o'zbek alifbosida («Sh» — alohida harf, «Z» dan keyin).
+    expect(ids(sheetColumns(fresh.products, null, { plan: PLAN, items }))).toEqual([14, 30, 12]);
+    expect(ids(sheetColumns(SHEET.products, null, { plan: null, items }))).toEqual([14, 30, 12]);
+    expect(sheetColumns([], null, { plan: null, items: [] })).toEqual([]);
+    expect(ids(sheetColumns(SHEET.products, null, null))).toEqual([14, 12]);
+    // Server `order` bersa — o'sha tartib; `order` siz sklad mahsuloti oxirida.
+    const ordered = mapSalesSheet({
+      products: [
+        { id: 12, name_uz: "Shifo choy", order: 1 },
+        { id: 14, name_uz: "Alatoo bals", order: 2 },
+      ],
+    });
+    expect(ids(sheetColumns(ordered.products, null, { plan: null, items }))).toEqual([12, 14, 30]);
   });
 
-  it("jadval mahsuloti o'zgarmaydi; skladdagi mahsulot sklad birligida ustun bo'ladi", () => {
-    const [, bals, vanna] = todayProducts(SHEET.products.slice(0, 1), null, items);
-    expect(bals).toEqual({ id: 14, name: "Alatoo bals", unitLabel: "dona", countsInDona: true, piecesPerBox: 9 });
-    expect(vanna).toEqual({ id: 30, name: "Vanna uchun", unitLabel: "karobka", countsInDona: false, piecesPerBox: 6 });
-    expect(todayProducts(SHEET.products, null, items)[1]).toBe(SHEET.products[1]);
+  it("katalog bilan har kun bir xil ustunlar: harakatsiz mahsulot — nol ustun, tartib katalogniki", () => {
+    expect(ids(sheetColumns(SHEET.products, catalog, null))).toEqual([12, 14, 30, 50]);
+    expect(ids(sheetColumns([], catalog, null))).toEqual([12, 14, 30, 50]);
+    expect(ids(sheetColumns(SHEET.products.slice(1), catalog, { plan: PLAN, items }))).toEqual([12, 14, 30, 50]);
+  });
+
+  it("javobdagi mahsulot ustun (birligi shu javobniki); katalog va sklad mahsuloti sklad birligida ustun bo'ladi", () => {
+    const columns = sheetColumns(SHEET.products.slice(0, 1), catalog, null);
+    expect(columns.find((product) => product.id === 12)).toBe(SHEET.products[0]);
+    expect(columns.find((product) => product.id === 30)).toEqual({
+      id: 30,
+      name: "Vanna uchun",
+      unitLabel: "karobka",
+      countsInDona: false,
+      piecesPerBox: 6,
+      order: 3,
+      stockUnit: "box",
+    });
+    const today = sheetColumns(SHEET.products.slice(0, 1), null, { plan: null, items });
+    const [bals, vanna] = [14, 30].map((id) => today.find((product) => product.id === id));
+    expect(bals).toEqual({ id: 14, name: "Alatoo bals", unitLabel: "dona", countsInDona: true, piecesPerBox: 9, stockUnit: "piece" });
+    expect(vanna).toEqual({ id: 30, name: "Vanna uchun", unitLabel: "karobka", countsInDona: false, piecesPerBox: 6, stockUnit: "box" });
   });
 });

@@ -15,6 +15,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
+import { useTrackedProducts } from "@/features/catalog/use-tracked-products";
 import { fetchChiefCouriers, fetchChiefFilials, fetchChiefZones, fetchProductOptions } from "@/features/chief/api";
 import type { ProductOption } from "@/features/chief/api";
 import { DEFAULT_ORDER_SORT, DISTRICT_FILTER_LABELS, DISTRICT_FILTERS, ORDER_SORT_LABELS, ORDER_SORTS } from "@/features/chief/order-sort";
@@ -239,10 +240,15 @@ function useFilterOptions(me: ChiefMe) {
   const zones = useQuery({ queryKey: queryKeys.chiefZones, queryFn: ({ signal }) => fetchChiefZones(signal) });
   const couriers = useQuery({ queryKey: queryKeys.chiefCouriers, queryFn: ({ signal }) => fetchChiefCouriers(signal) });
   const filials = useQuery({ queryKey: queryKeys.chiefFilials, queryFn: ({ signal }) => fetchChiefFilials(signal), staleTime: 10 * 60_000 });
-  const products = useQuery({
+  // Mahsulot ro'yxati — boshqa ekranlardagi to'plam (nazoratdagi hamma mahsulot, yagona tartib;
+  // egasi, 2026-12-04). Sklad mahsuloti — o'sha `Medicine` (hujjat 18 §3.3): id lar `product_ids` ga mos.
+  // Katalog yopiq bo'lsa — avvalgidek do'kon katalogi.
+  const catalog = useTrackedProducts();
+  const shop = useQuery({
     queryKey: queryKeys.productOptions,
     queryFn: ({ signal }) => fetchProductOptions(signal),
     staleTime: 30 * 60_000,
+    enabled: !catalog.isPending && !catalog.available,
   });
   const dictionary = useRegionsDictionary();
   const regions = (dictionary.data ?? []).filter((item) => me.regions.includes(item.region));
@@ -253,12 +259,9 @@ function useFilterOptions(me: ChiefMe) {
     zones: (zones.data?.zones ?? []).map((zone) => ({ value: String(zone.id), label: zone.name, translate: false })),
     couriers: (couriers.data ?? []).map((courier) => ({ value: String(courier.id), label: courier.fullName, translate: false })),
     filials: (filials.data ?? []).map((filial) => ({ value: String(filial.id), label: filial.name, translate: false })),
-    products: {
-      list: products.data ?? [],
-      isPending: products.isPending,
-      isError: products.isError,
-      retry: () => void products.refetch(),
-    },
+    products: catalog.products
+      ? { list: catalog.products.map((product) => ({ id: product.id, title: product.name })), isPending: false, isError: false, retry: () => undefined }
+      : { list: shop.data ?? [], isPending: shop.isPending, isError: shop.isError, retry: () => void shop.refetch() },
     regions: me.regions.map((code) => ({ value: code, label: regionLabel(code) })),
     districts: (region: string | null) =>
       regions

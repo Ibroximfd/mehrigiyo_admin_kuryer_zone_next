@@ -9,6 +9,7 @@ import { ProductThumb } from "@/components/kit/product-thumb";
 import { inputClass } from "@/components/kit/field";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import type { TrackedProduct } from "@/features/catalog/types";
 import { ApiError, errorCode, errorMessage } from "@/lib/api-client";
 import { groupThousands } from "@/lib/format";
 import { shownQuantity, shownUnit, stockQuantityOf } from "@/lib/item-ref";
@@ -52,24 +53,29 @@ export function documentError(error: unknown): string {
  * Son ekrandagi birlikda kiritiladi (donada yuritiladigan mahsulot — donada, hujjat 84 §3);
  * skladda hali karobkada turgan bunday mahsulot serverga butun karobka bo'lib aniq aylantiriladi.
  *
+ * Mahsulotlar — nazoratdagi hammasi (`catalog`, egasi 2026-12-04), boshqa ekranlar tartibida.
+ *
  * Saqlangach sklad, berish rejasi va Sotuv jadvali qayta so'raladi.
  */
 export function CourierDocumentDialog({
   mode,
   courier,
   stock,
+  catalog = null,
   store,
   onClose,
 }: {
   mode: CourierDocumentMode;
   courier: CourierStock;
   stock: SkladStockRow[];
+  /** Nazoratdagi mahsulotlar; `null` — katalog yopiq: faqat sklad qoldig'idagilar. */
+  catalog?: readonly TrackedProduct[] | null;
   store: { id: number; name: string } | null;
   onClose: () => void;
 }) {
   const queryClient = useQueryClient();
   const copy = COPY[mode];
-  const rows = documentRows(mode, courier, stock);
+  const rows = documentRows(mode, courier, stock, catalog);
   const [draft, setDraft] = useState<Record<number, string>>(() => initialDraft(mode, rows));
   const value = (id: number) => draftQuantity(draft[id]);
   const { lines, sendable, notWhole, overLimit } = planDocument(mode, rows, draft);

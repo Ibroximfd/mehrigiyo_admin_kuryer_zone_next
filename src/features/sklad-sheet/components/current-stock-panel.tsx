@@ -4,11 +4,13 @@ import { Warehouse } from "lucide-react";
 
 import { KeyFigures, Section } from "@/components/kit/key-figures";
 import { EmptyView } from "@/components/kit/state-views";
+import type { TrackedProduct } from "@/features/catalog/types";
 import { groupThousands } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
-import { buildCurrentStock, linesFromCurrent, linesFromSklad } from "../current-stock";
+import { buildCurrentStock, linesFromCurrent, linesFromSklad, stockFallbackRows } from "../current-stock";
 import type { CurrentStockModel, SkladStockFallback, StockTableModel, StockTone } from "../current-stock";
+import { skladColumns } from "../types";
 import type { SkladSheet } from "../types";
 import { HEAD, SheetScroll } from "./sheet-parts";
 
@@ -23,10 +25,17 @@ const LEAD = "border-line bg-surface sticky left-0 z-10 border-r border-b px-3 p
 /**
  * Hozirgi qoldiq manbasi: javobdagi `current`; blok hali yo'q yoki javobning
  * o'zi yo'q (endpoint chiqmagan, so'rov yiqilgan) — sahifa allaqachon yuklagan
- * sklad qoldig'i. Hozirgi qoldiq sanaga bog'liq emas.
+ * sklad qoldig'i. Hozirgi qoldiq sanaga bog'liq emas. Ustunlar — nazoratdagi hamma mahsulot
+ * (`catalog`, nol ham); katalog yopiq (`null`) — faqat manbadagilar.
  */
-export function currentStockOf(sheet: SkladSheet | undefined, fallback: readonly SkladStockFallback[]): CurrentStockModel {
-  return buildCurrentStock(sheet?.current ? linesFromCurrent(sheet.products, sheet.current) : linesFromSklad(fallback));
+export function currentStockOf(
+  sheet: SkladSheet | undefined,
+  fallback: readonly SkladStockFallback[],
+  catalog: readonly TrackedProduct[] | null = null,
+): CurrentStockModel {
+  return buildCurrentStock(
+    sheet?.current ? linesFromCurrent(skladColumns(sheet.products, catalog), sheet.current) : linesFromSklad(stockFallbackRows(fallback, catalog)),
+  );
 }
 
 /** Asosiy raqamlar: omborda · kuryerlarda · mahsulot turi · kam qolgan — jadval (holat yoki hozirgi qoldiq) dan. */

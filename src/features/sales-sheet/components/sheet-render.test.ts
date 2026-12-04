@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 
 import { demoIssuePlan, demoSalesSheet } from "@/lib/demo/mock/sales-sheet.fixture";
 
+import { trackedProductsOf } from "@/features/catalog/types";
 import type { ChiefSklad } from "@/features/sklad/types";
 import { mapItemRef } from "@/lib/item-ref";
 
@@ -416,5 +417,22 @@ describe("bugun: berish kerak va kuryerga berish — Sotuv jadvalida (egasi, 202
     expect(out).not.toContain(">Berish kerak<");
     expect(out).not.toContain(": berish");
     expect(out).not.toContain("Kuryerlarning mol so");
+  });
+});
+
+describe("sotuv jadvali — nazoratdagi hamma mahsulot ustun (egasi, 2026-12-04)", () => {
+  const catalog = trackedProductsOf([{ id: 999, name_uz: "Harakatsiz mahsulot", unit_label: "dona", stock_tracking: true }]);
+
+  it("katalogdagi, davrda harakati yo'q mahsulot ham ustun — o'tgan kunda ham, oraliqda ham", () => {
+    for (const range of [
+      { dateFrom: "2026-11-16", dateTo: "2026-11-16" },
+      { dateFrom: "2026-11-10", dateTo: "2026-11-16" },
+    ]) {
+      const sheet = mapSalesSheet(demoSalesSheet({ ...range, courierId: null, withDays: range.dateFrom !== range.dateTo }, TODAY));
+      const out = html(createElement(SalesSheetBody, { sheet, range, onOpenDay: () => undefined, catalog }));
+      expect(out).toContain("Harakatsiz mahsulot");
+      const without = html(createElement(SalesSheetBody, { sheet, range, onOpenDay: () => undefined }));
+      expect(without).not.toContain("Harakatsiz mahsulot");
+    }
   });
 });

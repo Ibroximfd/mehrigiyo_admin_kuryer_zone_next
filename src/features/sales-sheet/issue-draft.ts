@@ -31,19 +31,30 @@ function sheetInPieces(product: SheetProduct): boolean {
 }
 
 /**
+ * Sklad birligini bilib bo'ladimi: sklad yoki katalog mahsuloti (`item`) bor yoki jadval
+ * ustunining o'zi `stock_unit` ni bergan. Ikkalasi ham yo'q — karobka/dona taxmin qilinmaydi.
+ */
+export function stockUnitKnown(product: SheetProduct, item: ItemRef | undefined): boolean {
+  return item !== undefined || product.stockUnit !== undefined;
+}
+
+/**
  * Jadval soni → sklad hujjati birligi (`stock_unit`). Bir xil birlik — o'zi;
  * dona → karobka — faqat butun karobka; karobka → dona — `× pieces_per_box`.
- * Sklad birligi noma'lum (eski javob) — jadval birligi bilan bir xil deb
- * olinadi (avvalgi «Berish» oynasidagidek). Aylantirib bo'lmasa — `null`.
+ * Birlik faktlari sklad yoki katalog mahsulotidan (`item`), u topilmasa — jadval
+ * ustunining o'zidan (egasi, 2026-12-04: katalogdan qo'shilgan ustunga ham berib
+ * bo'lsin). Sklad mahsuloti bor, lekin birligi noma'lum (eski javob) — jadval birligi
+ * bilan bir xil deb olinadi (avvalgi «Berish» oynasidagidek). Aylantirib bo'lmasa — `null`.
  */
 export function toStockQuantity(product: SheetProduct, item: ItemRef | undefined, count: number): number | null {
-  if (!item) return null;
+  if (!stockUnitKnown(product, item)) return null;
   const inPieces = sheetInPieces(product);
-  const stockInPieces = item.stockUnit === undefined ? inPieces : item.stockUnit === "piece";
+  const stockUnit = item?.stockUnit ?? product.stockUnit;
+  const stockInPieces = stockUnit === undefined ? inPieces : stockUnit === "piece";
   if (inPieces === stockInPieces) return count;
   // Karobkadagi dona — sklad mahsulotidan (qadoq skladniki); jadval mahsulotida
   // ba'zan boshqacha keladi (hujjat 101 §3.7), u faqat zaxira.
-  const perBox = item.piecesPerBox ?? product.piecesPerBox ?? null;
+  const perBox = item?.piecesPerBox ?? product.piecesPerBox ?? null;
   if (perBox === null) return null;
   return inPieces ? donaToBoxes(count, perBox) : count * perBox;
 }
@@ -72,6 +83,8 @@ export type IssuePlanLines = {
   lines: IssueLine[];
   /** Son kiritilgan, lekin sklad birligiga aylanmagan mahsulotlar (butun karobka emas yoki birlik noma'lum). */
   invalid: number[];
+  /** Shulardan sklad birligi umuman noma'lumlari (`stockUnitKnown`) — xabar boshqacha. */
+  unknownUnit: number[];
 };
 
 /**
@@ -87,6 +100,7 @@ export function planIssueLines(
 ): IssuePlanLines {
   const lines: IssueLine[] = [];
   const invalid: number[] = [];
+  const unknownUnit: number[] = [];
   for (const product of products) {
     const count = counts[product.id] ?? 0;
     if (count <= 0) continue;
@@ -95,9 +109,14 @@ export function planIssueLines(
       lines.push(server);
       continue;
     }
-    const quantity = toStockQuantity(product, itemOf(product.id), count);
-    if (quantity === null || quantity <= 0) invalid.push(product.id);
-    else lines.push({ itemId: product.id, quantity });
+    const item = itemOf(product.id);
+    const quantity = toStockQuantity(product, item, count);
+    if (quantity !== null && quantity > 0) {
+      lines.push({ itemId: product.id, quantity });
+      continue;
+    }
+    invalid.push(product.id);
+    if (!stockUnitKnown(product, item)) unknownUnit.push(product.id);
   }
-  return { lines, invalid };
+  return { lines, invalid, unknownUnit };
 }

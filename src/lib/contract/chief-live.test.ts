@@ -479,7 +479,11 @@ describe("ma'lumoti bor bosh kuryer (Vodiy, test server)", () => {
     const finance = mapChiefFinance(VODIY.finance);
     expect(finance.byFilial.map((row) => row.fee)).toEqual([80000, 60000]);
     expect(finance.byCourier[0]).toMatchObject({ cashWithCourier: 427222, cashHanded: 1000 });
-    expect(productTotals(finance.byCourier)[0]).toEqual({ item: { id: 11, name: "Qora sedana yog'i, 100 ml", image: null, unitLabel: "dona", countsInDona: false, stockFactor: 1 }, quantity: 4 });
+    // Tartib — yagona mahsulot tartibi (egasi, 2026-12-04), ko'pi birinchi emas.
+    expect(productTotals(finance.byCourier).find((row) => row.item.id === 11)).toEqual({
+      item: { id: 11, name: "Qora sedana yog'i, 100 ml", image: null, unitLabel: "dona", countsInDona: false, stockFactor: 1 },
+      quantity: 4,
+    });
     expect(isEmptyReport(finance)).toBe(false);
   });
 
@@ -493,6 +497,10 @@ describe("ma'lumoti bor bosh kuryer (Vodiy, test server)", () => {
     expect(asPage(VODIY.stock).hasMore).toBe(true);
     const couriers = asPage(VODIY.skladCouriers).items.map(mapCourierStock);
     const rows = skladStockRows(asPage(VODIY.stock).items.map(mapStockCell), couriers);
-    expect(rows).toEqual([{ item: { id: 4, name: "Amoksitsillin 500 mg", image: null, unitLabel: "dona", countsInDona: false, stockFactor: 1 }, inSklad: 0, withCouriers: 8, minQuantity: 50, isLow: true }]);
+    // Kuryerda bor, sklad qoldig'ida (birinchi sahifada) yo'q mahsulot ham qator — omborda 0 (egasi, 2026-12-04).
+    expect(rows).toEqual([
+      { item: { id: 4, name: "Amoksitsillin 500 mg", image: null, unitLabel: "dona", countsInDona: false, stockFactor: 1 }, inSklad: 0, withCouriers: 8, minQuantity: 50, isLow: true },
+      { item: { id: 3, name: "Ibuprofen 400 mg", image: null, unitLabel: "dona", countsInDona: false, stockFactor: 1 }, inSklad: 0, withCouriers: 6, minQuantity: 0, isLow: false },
+    ]);
   });
 });

@@ -1,7 +1,9 @@
-import { countsInDona, piecesPerBoxOf } from "@/lib/dona";
+import { asCountUnit, countsInDona, piecesPerBoxOf } from "@/lib/dona";
+import type { CountUnit } from "@/lib/dona";
 import { parseDate } from "@/lib/format";
 import { PIECE_UNIT } from "@/lib/item-ref";
 import { asArray, asInt, asNumber, asOptionalInt, asOptionalNumber, asOptionalString, asRecord, asString, isRecord } from "@/lib/parse";
+import { productOrderOf } from "@/lib/product-set";
 import { mapNotSplit, type NotSplit } from "@/features/sales-centers/types";
 
 import { mapOptionalCash } from "./cash";
@@ -66,18 +68,28 @@ export type SheetProduct = {
   countsInDona: boolean;
   /** 1 karobkadagi dona (`pieces_per_box`); kelmasa `null` — taxmin qilinmaydi. */
   piecesPerBox: number | null;
+  /** Ustun tartibi (`order`); kelmasa — kalit yo'q. */
+  order?: number;
+  /**
+   * Sklad birligi (`stock_unit`) — «Berish» sonini hujjat birligiga aylantirish uchun, mahsulot
+   * skladda ham, katalogda ham topilmasa (`issue-draft.ts`). Kelmasa — kalit yo'q.
+   */
+  stockUnit?: CountUnit;
 };
 
-/** Tartib — serverniki (katalog tartibi, §2.1). */
+/** Javob tartibida (katalog tartibi, §2.1); ekrandagi tartib — `sheetColumns`. */
 function mapProducts(raw: unknown): SheetProduct[] {
   return asArray(raw).map((entry) => {
     const json = asRecord(entry);
+    const stockUnit = asCountUnit(json.stock_unit);
     return {
       id: asInt(json.id),
       name: asOptionalString(json.name_uz) ?? asString(json.name),
       unitLabel: asOptionalString(json.unit_label) ?? PIECE_UNIT,
       countsInDona: countsInDona(json),
       piecesPerBox: piecesPerBoxOf(json.pieces_per_box),
+      ...productOrderOf(json),
+      ...(stockUnit ? { stockUnit } : {}),
     };
   });
 }

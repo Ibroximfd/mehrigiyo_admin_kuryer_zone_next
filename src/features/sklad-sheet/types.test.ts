@@ -36,7 +36,7 @@ const CONTRACT = {
 describe("mapSkladSheet (hujjat 85 §1)", () => {
   it("shartnoma namunasi: mahsulot, hozirgi qoldiq, harakatlar va hudud × kuryer", () => {
     const sheet = mapSkladSheet(CONTRACT);
-    expect(sheet.products).toEqual([{ id: 6, name: "Doctor Ali Tea", countsInDona: true, piecesPerBox: 1, unitLabel: "dona" }]);
+    expect(sheet.products).toEqual([{ id: 6, name: "Doctor Ali Tea", countsInDona: true, piecesPerBox: 1, unitLabel: "dona", order: 1 }]);
     expect(sheet.current).toEqual({
       store: { "6": { qty: 52, pieces: 0 } },
       couriers: { "6": { qty: 24, pieces: 0 } },

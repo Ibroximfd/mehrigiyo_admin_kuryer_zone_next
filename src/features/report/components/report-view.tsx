@@ -9,18 +9,21 @@ import { ProductThumb } from "@/components/kit/product-thumb";
 import { EmptyView, ErrorView } from "@/components/kit/state-views";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import type { TrackedProduct } from "@/features/catalog/types";
+import { useTrackedProducts } from "@/features/catalog/use-tracked-products";
 import type { ChiefMe } from "@/features/chief/types";
 import { useDayRange } from "@/hooks/use-day-range";
 import { errorMessage } from "@/lib/api-client";
 import { isAccessDenied } from "@/lib/api-availability";
 import { formatSom, groupThousands } from "@/lib/format";
+import { shownQuantity, shownUnit } from "@/lib/item-ref";
 import { queryKeys } from "@/lib/query-keys";
 import { regionLabel } from "@/features/orders/regions";
 import { cn } from "@/lib/utils";
 
 import { fetchChiefFinance } from "../api";
 import { isEmptyReport, productTotals } from "../types";
-import type { ChiefFinance, FinanceFilialRow } from "../types";
+import type { ChiefFinance, FinanceFilialRow, ProductTotal } from "../types";
 
 /** Haq: `null` — narx belgilanmagan, «—» (hech qachon «0 so'm» emas, `MOLIYA_R_F` §0.1). */
 function feeText(fee: number | null): string {
@@ -33,6 +36,8 @@ function feeText(fee: number | null): string {
  * kerak), kuryerlar (yetkazgani, qo'lidagi pul) va mahsulotlar. Kuryer haqi bu hisobotda yo'q —
  * tizim uni hisoblamaydi, bosh kuryer «Sotuv jadvali»da qo'lda yozadi (hujjat 83 §3).
  * Raqamlar serverdan o'z holicha — logistdagi `finance/chiefs/` bilan ayni (F-5).
+ * Mahsulotlar — nazoratdagi hammasi, yetkazilmagani 0 bilan (egasi, 2026-12-04): faoliyatsiz
+ * davrda ham bo'sh holat ostida ro'yxat turadi.
  */
 export function ReportView({ me }: { me: ChiefMe }) {
   const period = useDayRange();
@@ -40,6 +45,7 @@ export function ReportView({ me }: { me: ChiefMe }) {
     queryKey: queryKeys.chiefReport({ from: period.from, to: period.to }),
     queryFn: ({ signal }) => fetchChiefFinance({ from: period.from, to: period.to }, signal),
   });
+  const catalog = useTrackedProducts().products;
 
   return (
     <div className="flex flex-col gap-6">
@@ -60,29 +66,32 @@ export function ReportView({ me }: { me: ChiefMe }) {
           className="border-line bg-surface rounded-2xl border"
         />
       ) : isEmptyReport(report.data) ? (
-        <EmptyView
-          Icon={ChartColumnBig}
-          title="Bu davrda yetkazilgan zakaz yo'q"
-          description="Boshqa kunni yoki kengroq oraliqni tanlang."
-          action={
-            period.preset === "today" ? (
-              <Button variant="outline" onClick={period.setYesterday}>
-                Kechani ko&apos;rish
-              </Button>
-            ) : undefined
-          }
-          className="border-line bg-surface rounded-2xl border"
-        />
+        <>
+          <EmptyView
+            Icon={ChartColumnBig}
+            title="Bu davrda yetkazilgan zakaz yo'q"
+            description="Boshqa kunni yoki kengroq oraliqni tanlang."
+            action={
+              period.preset === "today" ? (
+                <Button variant="outline" onClick={period.setYesterday}>
+                  Kechani ko&apos;rish
+                </Button>
+              ) : undefined
+            }
+            className="border-line bg-surface rounded-2xl border"
+          />
+          <ProductList products={productTotals(report.data.byCourier, catalog)} />
+        </>
       ) : (
-        <ReportBody report={report.data} inTransit={me.summary.active} />
+        <ReportBody report={report.data} inTransit={me.summary.active} catalog={catalog} />
       )}
     </div>
   );
 }
 
-function ReportBody({ report, inTransit }: { report: ChiefFinance; inTransit: number }) {
+function ReportBody({ report, inTransit, catalog }: { report: ChiefFinance; inTransit: number; catalog: readonly TrackedProduct[] | null }) {
   const totals = report.totals;
-  const products = productTotals(report.byCourier);
+  const products = productTotals(report.byCourier, catalog);
   const productUnits = products.reduce((sum, row) => sum + row.quantity, 0);
   const withCouriers = report.byCourier.reduce((sum, row) => sum + row.cashWithCourier, 0);
   return (
@@ -290,22 +299,24 @@ function CourierTable({ report }: { report: ChiefFinance }) {
   );
 }
 
-function ProductList({ products }: { products: ReturnType<typeof productTotals> }) {
+/** Har mahsulot o'z birligida (donada yuritiladigani — donada); nol ham chiziladi. Mahsulot umuman yo'q — bo'lim yo'q. */
+function ProductList({ products }: { products: readonly ProductTotal[] }) {
   if (products.length === 0) return null;
-  const max = Math.max(1, ...products.map((row) => row.quantity));
+  const rows = products.map((row) => ({ ...row, shown: shownQuantity(row.item, row.quantity) }));
+  const max = Math.max(1, ...rows.map((row) => row.shown));
   return (
     <Section title="Yetkazilgan mahsulotlar">
       <ul className="border-line bg-surface divide-line divide-y overflow-hidden rounded-2xl border">
-        {products.map((row) => (
+        {rows.map((row) => (
           <li key={row.item.id} className="grid grid-cols-2 items-center gap-x-4 gap-y-1 px-4 py-2.5 sm:grid-cols-3">
             <span className="flex min-w-0 items-center gap-2.5">
               <ProductThumb src={row.item.image} name={row.item.name} size="sm" />
               <span className="text-ink truncate text-dense font-medium" data-no-translit>{row.item.name}</span>
             </span>
-            <span className="text-ink tabular text-right text-dense font-semibold sm:order-last">{`${groupThousands(row.quantity)} dona`}</span>
+            <span className="text-ink tabular text-right text-dense font-semibold sm:order-last">{`${groupThousands(row.shown)} ${shownUnit(row.item)}`}</span>
             {/* Ulush chizig'i — eni hisoblangan qiymat, token emas. */}
             <span aria-hidden className="bg-subtle col-span-2 h-1.5 overflow-hidden rounded-full sm:col-span-1">
-              <span className="bg-brand block h-full rounded-full" style={{ width: `${(row.quantity / max) * 100}%` }} />
+              <span className="bg-brand block h-full rounded-full" style={{ width: `${(Math.max(0, row.shown) / max) * 100}%` }} />
             </span>
           </li>
         ))}

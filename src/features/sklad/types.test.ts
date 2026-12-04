@@ -27,6 +27,19 @@ describe("skladStockRows", () => {
     const [row] = skladStockRows([cell(20, true), cell(0, true)], []);
     expect(row?.isLow).toBe(true);
   });
+
+  it("faqat kuryerdagi mahsulot ham qator (omborda 0) — tashlab yuborilmaydi; tartib nom bo'yicha", () => {
+    const amoks = { ...item, id: 4, name: "Amoksitsillin" };
+    const couriers = [
+      { courier: { id: 31, fullName: "Bahtiyor", onShift: true }, onHand: 0, items: [{ item: amoks, quantity: 8 }, { item, quantity: 2 }] },
+      { courier: { id: 32, fullName: "Jasur", onShift: false }, onHand: 0, items: [{ item: amoks, quantity: 1 }] },
+    ];
+    const rows = skladStockRows([cell(20, false)], couriers);
+    expect(rows.map((row) => [row.item.name, row.inSklad, row.withCouriers, row.minQuantity, row.isLow])).toEqual([
+      ["Alatoo bals", 20, 2, 50, true],
+      ["Amoksitsillin", 0, 9, 0, false],
+    ]);
+  });
 });
 
 describe("sklad item.unit_label (hujjat 70 §2)", () => {

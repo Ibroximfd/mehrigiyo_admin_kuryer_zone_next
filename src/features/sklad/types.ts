@@ -9,6 +9,7 @@ import {
 } from "@/lib/parse";
 import { mapItemRef } from "@/lib/item-ref";
 import type { ItemRef } from "@/lib/item-ref";
+import { orderProducts } from "@/lib/product-set";
 
 /**
  * Sklad (`21_TUZILMA_V2` §5; TZ 32 S bloki — `SKLAD_S_BLOK_2026-11-01`): bosh kuryer faqat ko'radi.
@@ -170,7 +171,12 @@ export type SkladStockRow = {
   isLow: boolean;
 };
 
-/** Sklad qoldig'i: `region` omborlari mahsulot bo'yicha yig'iladi, kuryerlardagi — kuryerlar omboridan. */
+/**
+ * Sklad qoldig'i: `region` omborlari mahsulot bo'yicha yig'iladi, kuryerlardagi — kuryerlar omboridan.
+ * Faqat kuryerlar qo'lidagi mahsulot (omborda katagi yo'q) ham qator bo'ladi — omborda 0
+ * (egasi, 2026-12-04: mahsulot bir ekranda bor, boshqasida yo'q bo'lmasin). Tartib — yagona
+ * (`compareProducts`: `order`, nom `uz`, `id`); katalog bilan qayta tartib — ekranda.
+ */
 export function skladStockRows(
   cells: readonly StockCell[],
   couriers: readonly CourierStock[],
@@ -200,17 +206,11 @@ export function skladStockRows(
   }
   for (const stock of couriers) {
     for (const entry of stock.items) {
-      const row = byItem.get(entry.item.id);
-      if (row)
-        byItem.set(entry.item.id, {
-          ...row,
-          withCouriers: row.withCouriers + entry.quantity,
-        });
+      const row = byItem.get(entry.item.id) ?? { item: entry.item, inSklad: 0, withCouriers: 0, minQuantity: 0, isLow: false };
+      byItem.set(entry.item.id, { ...row, withCouriers: row.withCouriers + entry.quantity });
     }
   }
-  return [...byItem.values()].sort((a, b) =>
-    a.item.name.localeCompare(b.item.name),
-  );
+  return orderProducts([...byItem.values()], null, (row) => row.item);
 }
 
 export type ChiefSklad =

@@ -7,11 +7,14 @@ import { Section } from "@/components/kit/key-figures";
 import { QueryStateView } from "@/components/kit/query-state";
 import { EmptyView } from "@/components/kit/state-views";
 import { Skeleton } from "@/components/ui/skeleton";
+import type { TrackedProduct } from "@/features/catalog/types";
+import { useTrackedProducts } from "@/features/catalog/use-tracked-products";
 
 import type { SkladStockFallback } from "../current-stock";
 import { buildDaySheet, stockDrift } from "../day-sheet";
 import type { StockDrift } from "../day-sheet";
 import { fullDate } from "../period";
+import { skladColumns } from "../types";
 import type { SkladSheet } from "../types";
 import { useSkladSheet, useSkladSheetPeriod } from "../use-sklad-sheet";
 import { groupThousands } from "@/lib/format";
@@ -25,12 +28,14 @@ import { SkladSheetExcelButton } from "./sklad-sheet-excel-button";
  * saqlangan holati (egasi, 2026-11-23 — sotuvgacha: Jami · kuryerlarga
  * berilgan · omborda qolgan) va kunlik harakat jadvali — bitta so'rov
  * (`date_from = date_to`). Sukut — bugun; bugun ochiq bo'lsa o'zi yangilanib turadi.
+ * Ustunlar har kunda bir xil — nazoratdagi hamma mahsulot, harakatsizi nol (egasi, 2026-12-04).
  */
 export function SkladDayView({ fallback }: { fallback: readonly SkladStockFallback[] }) {
   const period = useSkladSheetPeriod();
   const query = { dateFrom: period.day, dateTo: period.day, region: null };
   const isToday = period.day === period.today;
   const sheet = useSkladSheet(query, isToday);
+  const catalog = useTrackedProducts().products;
 
   return (
     <div className="flex flex-col gap-4">
@@ -40,7 +45,7 @@ export function SkladDayView({ fallback }: { fallback: readonly SkladStockFallba
           <SkladSheetExcelButton query={query} />
         </div>
       </div>
-      <DayStockSlot query={sheet} day={period.day} isToday={isToday} fallback={fallback} />
+      <DayStockSlot query={sheet} day={period.day} isToday={isToday} fallback={fallback} catalog={catalog} />
       <Section title={`${fullDate(period.day)} — kunlik harakat`} description="Kun boshi + korxonadan − sotuv − sovg'a − korxonaga − chiqim ± tuzatish = kun oxiri">
         <QueryStateView
           query={sheet}
@@ -48,15 +53,29 @@ export function SkladDayView({ fallback }: { fallback: readonly SkladStockFallba
           missingTitle="Sklad jadvali — server hali chiqarmagan"
           skeleton={<Skeleton className="h-96 rounded-2xl" aria-label="Yuklanmoqda" />}
         >
-          {(data) => <DaySheetBody sheet={data} day={period.day} isToday={isToday} />}
+          {(data) => <DaySheetBody sheet={data} day={period.day} isToday={isToday} catalog={catalog} />}
         </QueryStateView>
       </Section>
     </div>
   );
 }
 
-/** Tayyor holat: farq va tuzatish ogohlantirishi, jadval va qatorlar izohi. */
-export function DaySheetBody({ sheet, day, isToday = false }: { sheet: SkladSheet; day: string; isToday?: boolean }) {
+/**
+ * Tayyor holat: farq va tuzatish ogohlantirishi, jadval va qatorlar izohi. Harakatsiz kun —
+ * nol ustunlar bilan jadval; bo'sh holat faqat mahsulotning o'zi yo'q bo'lsa (katalog ham yo'q).
+ */
+export function DaySheetBody({
+  sheet: raw,
+  day,
+  isToday = false,
+  catalog = null,
+}: {
+  sheet: SkladSheet;
+  day: string;
+  isToday?: boolean;
+  catalog?: readonly TrackedProduct[] | null;
+}) {
+  const sheet = { ...raw, products: skladColumns(raw.products, catalog) };
   if (sheet.products.length === 0) {
     return (
       <EmptyView

@@ -32,6 +32,48 @@ const courier = (items: Array<[ItemRef, number]>): CourierStock => ({
   items: items.map(([item, quantity]) => ({ item, quantity })),
 });
 
+describe("katalog bilan — nazoratdagi hamma mahsulot, yagona tartib (egasi, 2026-12-04)", () => {
+  /** Katalog: skladda qatori yo'q «Zira» ham bor; tartib — `order`. */
+  const CATALOG = [
+    { ...TEA, order: 1 },
+    { ...product(20, "Zira"), order: 2 },
+    { ...KREMI, order: 3 },
+    { ...RAYHON, order: 4 },
+    { ...ELIXIR, order: 5 },
+  ];
+
+  it("berish — hamma mahsulot, qoldig'i yo'g'i 0 bilan, katalog tartibida", () => {
+    const rows = documentRows("courier_load", courier([]), STOCK, CATALOG);
+    expect(rows.map((row) => [row.item.name, row.available])).toEqual([
+      ["Tea", 40],
+      ["Zira", 0],
+      ["Kremi", 12],
+      ["Rayhon", -2],
+      ["Elixir", 0],
+    ]);
+  });
+
+  it("tuzatish — avval kuryerdagilar, keyin qolgan hamma mahsulot 0 bilan; ikkalasi ham katalog tartibida", () => {
+    const rows = documentRows("adjustment", courier([[RAYHON, 1], [TEA, 2]]), STOCK, CATALOG);
+    expect(rows.map((row) => [row.item.name, row.available, row.held])).toEqual([
+      ["Tea", 2, true],
+      ["Rayhon", 1, true],
+      ["Zira", 0, false],
+      ["Kremi", 0, false],
+      ["Elixir", 0, false],
+    ]);
+  });
+
+  it("qabul — faqat kuryer qo'lidagi musbat mol, katalog tartibida", () => {
+    const rows = documentRows("courier_return", courier([[ELIXIR, 3], [TEA, 1], [RAYHON, -1]]), STOCK, CATALOG);
+    expect(rows.map((row) => row.item.name)).toEqual(["Tea", "Elixir"]);
+  });
+
+  it("katalog yopiq (`null`) — faqat sklad qoldig'idagilar, nom bo'yicha", () => {
+    expect(documentRows("courier_load", courier([]), STOCK, null).map((row) => row.item.id)).toEqual([8, 34, 7, 6]);
+  });
+});
+
 describe("tuzatish — hamma mahsulot (egasi, 2026-11-19)", () => {
   it("avval kuryerdagilar (minus ham), keyin skladdagi qolganlari 0 bilan — har guruh nom bo'yicha", () => {
     const rows = documentRows("adjustment", courier([[YOSTIQ, 2], [TEA, -1]]), STOCK);
