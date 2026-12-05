@@ -1,3 +1,4 @@
+import { mapTrackedProduct } from "@/features/catalog/types";
 import type { TrackedProduct } from "@/features/catalog/types";
 import { mapItemRef } from "@/lib/item-ref";
 import type { ItemRef } from "@/lib/item-ref";
@@ -84,9 +85,14 @@ export type ProductTotal = { item: ItemRef; quantity: number };
 /**
  * Mahsulotlar jami — hamma kuryer bo'yicha. Ro'yxat — nazoratdagi hamma mahsulot (`catalog`;
  * egasi, 2026-12-04): yetkazilmagani ham 0 bilan, boshqa ekranlardagi yagona tartibda (ko'pi
- * birinchi emas). Katalog yopiq (`null`) — faqat javobdagilar, shu tartibda.
+ * birinchi emas). `listed` — javobning `products` kaliti (javob 174 §1): server to'plami va
+ * ustun tartibi (`order`). Katalog yopiq (`null`) — faqat javobdagilar.
  */
-export function productTotals(couriers: readonly FinanceCourierRow[], catalog: readonly TrackedProduct[] | null = null): ProductTotal[] {
+export function productTotals(
+  couriers: readonly FinanceCourierRow[],
+  catalog: readonly TrackedProduct[] | null = null,
+  listed: readonly TrackedProduct[] = [],
+): ProductTotal[] {
   const byItem = new Map<number, { item: ItemRef; quantity: number }>();
   for (const courier of couriers) {
     for (const entry of courier.products) {
@@ -96,7 +102,15 @@ export function productTotals(couriers: readonly FinanceCourierRow[], catalog: r
       byItem.set(entry.item.id, { item, quantity: row.quantity + entry.quantity });
     }
   }
-  return mergeProducts([...byItem.values()], catalog, (item) => ({ item, quantity: 0 }), (row) => row.item);
+  const orders = new Map<number, number>();
+  for (const product of listed) {
+    if (product.order !== undefined) orders.set(product.id, product.order);
+    if (!byItem.has(product.id)) byItem.set(product.id, { item: product, quantity: 0 });
+  }
+  return mergeProducts([...byItem.values()], catalog, (item) => ({ item, quantity: 0 }), (row) => {
+    const order = orders.get(row.item.id);
+    return order === undefined ? row.item : { id: row.item.id, name: row.item.name, order };
+  });
 }
 
 export type ChiefFinance = {
@@ -107,6 +121,8 @@ export type ChiefFinance = {
   byFilial: FinanceFilialRow[];
   totals: FinanceNumbers;
   byCourier: FinanceCourierRow[];
+  /** Server mahsulot to'plami va tartibi (`products`, javob 174 §1); eski serverda bo'sh. */
+  products: TrackedProduct[];
 };
 
 function mapRegionFee(raw: unknown): RegionFee {
@@ -169,6 +185,9 @@ export function mapChiefFinance(raw: unknown): ChiefFinance {
     byFilial: [...rows.filter((row) => row.filial), ...rows.filter((row) => !row.filial)],
     totals: withMissing(mapNumbers(json.totals), rows),
     byCourier: asArray(json.by_courier).map(mapFinanceCourierRow),
+    products: asArray(json.products)
+      .map(mapTrackedProduct)
+      .filter((product) => product.id > 0),
   };
 }
 

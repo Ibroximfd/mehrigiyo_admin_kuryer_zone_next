@@ -63,6 +63,24 @@ describe("moliya: chief/finance (TUZILMA_V2 §5.1)", () => {
     ]);
   });
 
+  it("javob 174 §1: `products` — server to'plami va tartibi; yetkazilmagani 0 bilan", () => {
+    const report = mapChiefFinance({
+      by_courier: [{ courier: { id: 1, full_name: "A" }, by_product: [{ item: { id: 11, name: "G" }, qty: 3 }] }],
+      products: [
+        { id: 12, name_uz: "Krem", order: 1 },
+        { id: 11, name_uz: "G", order: 2 },
+        { id: 0, name: "buzuq" },
+      ],
+    });
+    expect(report.products.map((product) => product.id)).toEqual([12, 11]);
+    expect(productTotals(report.byCourier, null, report.products).map((row) => [row.item.id, row.quantity])).toEqual([
+      [12, 0],
+      [11, 3],
+    ]);
+    // Eski server (`products` yo'q) — avvalgidek.
+    expect(mapChiefFinance({}).products).toEqual([]);
+  });
+
   it("mahsulot rasmi: to'liq URL o'z holicha, bo'sh — null, boshqa kuryerdagisi olinadi", () => {
     const report = mapChiefFinance({
       by_courier: [

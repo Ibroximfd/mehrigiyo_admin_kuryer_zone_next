@@ -80,7 +80,7 @@ export function ReportView({ me }: { me: ChiefMe }) {
             }
             className="border-line bg-surface rounded-2xl border"
           />
-          <ProductList products={productTotals(report.data.byCourier, catalog)} />
+          <ProductList products={productTotals(report.data.byCourier, catalog, report.data.products)} />
         </>
       ) : (
         <ReportBody report={report.data} inTransit={me.summary.active} catalog={catalog} />
@@ -91,7 +91,7 @@ export function ReportView({ me }: { me: ChiefMe }) {
 
 function ReportBody({ report, inTransit, catalog }: { report: ChiefFinance; inTransit: number; catalog: readonly TrackedProduct[] | null }) {
   const totals = report.totals;
-  const products = productTotals(report.byCourier, catalog);
+  const products = productTotals(report.byCourier, catalog, report.products);
   const productUnits = products.reduce((sum, row) => sum + row.quantity, 0);
   const withCouriers = report.byCourier.reduce((sum, row) => sum + row.cashWithCourier, 0);
   return (

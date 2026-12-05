@@ -8,9 +8,10 @@ import type { TrackedProduct } from "./types";
 export type TrackedCatalog = { available: true; products: TrackedProduct[] } | { available: false };
 
 /**
- * Nazoratdagi mahsulotlar katalogi. Bosh kuryerga hozircha `403` (prod, 2026-12-04 —
- * backenddan o'qish ruxsati so'raladi) yoki eski serverda `404` — xato emas, natija
- * (`available: false`): qayta urinish halqasi yo'q, kesh muddati tugagunicha so'ralmaydi.
+ * Nazoratdagi mahsulotlar katalogi. Bosh kuryerga o'qish ochildi (javob 174 §1); javob
+ * kelmagan eski serverda `403`/`404` — xato emas, natija (`available: false`): qayta urinish
+ * halqasi yo'q, kesh muddati tugagunicha so'ralmaydi. Sukut `is_active=true` qoladi —
+ * nofaol mahsulot ustun bo'lib qo'shilmaydi (server javobida bo'lsa, o'sha yerdan chiqadi).
  */
 export async function fetchTrackedCatalog(signal?: AbortSignal): Promise<TrackedCatalog> {
   try {

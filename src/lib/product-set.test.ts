@@ -13,13 +13,23 @@ describe("yagona mahsulot tartibi (egasi, 2026-12-04)", () => {
     expect(compareProducts({ id: 1, name: "A" }, { id: 2, name: "A" })).toBeLessThan(0);
   });
 
-  it("katalogdagi mahsulot katalog kaliti bilan saralanadi — javobdagi nom va tartib ta'sir qilmaydi", () => {
+  it("javobdagi `order` ustun — katalog uni bosib ketmaydi (javob 174 §1: katalogda `order` yo'q)", () => {
     const catalog = [
-      { id: 7, name: "Rayhon", order: 1 },
-      { id: 6, name: "Tea", order: 2 },
+      { id: 7, name: "Rayhon" },
+      { id: 6, name: "Tea" },
     ];
-    const list = [row(6, "Aaa", 0, 1), row(7, "Zzz", 0, 9), row(9, "Boshqa", 0)];
-    expect(orderProducts(list, catalog, ownKey).map((entry) => entry.id)).toEqual([7, 6, 9]);
+    const list = [row(7, "Zzz", 0, 9), row(6, "Aaa", 0, 1), row(9, "Boshqa", 0)];
+    expect(orderProducts(list, catalog, ownKey).map((entry) => entry.id)).toEqual([6, 7, 9]);
+  });
+
+  it("javobda `order` yo'q — katalogniki; teng `order` da nom katalogdan (har ekranda bir xil o'rin)", () => {
+    const catalog = [
+      { id: 7, name: "Asal", order: 1 },
+      { id: 6, name: "Bals" },
+      { id: 5, name: "Choy" },
+    ];
+    const list = [row(5, "Aaa", 0), row(6, "Zzz", 0), row(7, "Yyy", 0)];
+    expect(orderProducts(list, catalog, ownKey).map((entry) => entry.id)).toEqual([7, 6, 5]);
   });
 
   it("`order` faqat butun son bo'lsa o'qiladi", () => {
