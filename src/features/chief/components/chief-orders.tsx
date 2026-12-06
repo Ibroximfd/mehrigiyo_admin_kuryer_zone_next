@@ -2,6 +2,7 @@
 
 import { useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import {
+  ArrowLeftRight,
   ArrowRightLeft,
   Combine,
   FileSpreadsheet,
@@ -40,6 +41,7 @@ import { isActiveUrgent } from "@/features/chief/urgent";
 import { useOrderFilters } from "@/features/chief/use-order-filters";
 import { useUrgentOrders } from "@/features/chief/use-urgent-orders";
 import { formatDeliveryAddress } from "@/features/orders/address";
+import { isTransferPending } from "@/features/orders/courier-transfer";
 import { isInReview, reviewLabel } from "@/features/orders/review";
 import { orderStatusInfo } from "@/features/orders/types";
 import type { LogistOrder } from "@/features/orders/types";
@@ -411,6 +413,10 @@ function ChiefOrderRow({
             </span>
             <StatusPill label={status.label} color={status.color} size="sm" />
             {isActiveUrgent(order) ? <StatusPill label="Shoshilinch" color="var(--danger)" size="sm" Icon={Siren} /> : null}
+            {/* Hujjat 203: kuryer boshqa kuryerga berishni so'ragan, logist tasdig'i kutilmoqda (faqat belgi). */}
+            {isTransferPending(order.courierTransfer) ? (
+              <StatusPill label="Kuryer almashish so'raldi" color="var(--warn)" size="sm" Icon={ArrowLeftRight} />
+            ) : null}
             {isInReview(order) ? <StatusPill label={reviewLabel(order)} color="var(--order-review)" size="sm" /> : null}
             {changedBy ? <StatusPill label="Manzil o'zgardi" color="var(--warn)" size="sm" Icon={MapPinned} /> : null}
             {district ? <StatusPill label={district.label} color={district.color} size="sm" Icon={MapPinOff} /> : null}

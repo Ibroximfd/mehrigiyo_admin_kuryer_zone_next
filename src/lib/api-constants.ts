@@ -56,6 +56,8 @@ export const ENDPOINTS = {
   /** Manzilni tuzatish (o'z viloyatlari ichida) va logistga qaytarish — `25_MANZIL_OZGARISHI` §5. */
   chiefOrderAddress: (id: string) => `/operator/chief/orders/${id}/address/`,
   chiefOrderReturn: (id: string) => `/operator/chief/orders/${id}/return/`,
+  /** Ochiq zakazni bekor qilish — fayldan kelgan yoki `auto_confirm` filial zakazi (javob 199 K1). */
+  chiefOrderCancel: (id: string) => `/operator/chief/orders/${id}/cancel/`,
   /**
    * Yopilgan zakazni «Yo'lda»ga qaytarish — bitta va ko'p (≤ 200 id), javob 166 §1.
    * Hisobot kunini o'zgartirish — `chiefOrder(id)` ga `PATCH` (§2).
@@ -75,6 +77,11 @@ export const ENDPOINTS = {
   chiefBulkAssign: "/operator/chief/orders/bulk-assign/",
   /** Id ro'yxati bo'yicha berish / almashtirish / olish, 1..200 zakaz (147-javob B1; prodda hali yo'q). */
   chiefBulkReassign: "/operator/chief/orders/bulk-reassign/",
+  /**
+   * Kuryerdan kuryerga uzatish so'rovlari (hujjat 203 §7.1) — faqat ko'rish: `?status=&courier_id=&page=&page_size=`,
+   * javobda `pending_count` (menyudagi son). Tasdiqlash/rad etish bosh kuryerga yo'q — faqat logist.
+   */
+  chiefCourierTransfers: "/operator/chief/courier-transfers/",
   /** Filiallar ro'yxati (V14). */
   chiefFilials: "/operator/chief/filials/",
   /** Zakaz beradigan call-markazlar (136-javob §2): birinchisi — logistika filialining o'zi (`is_hub`). */
@@ -206,6 +213,8 @@ export const ENDPOINTS = {
   staffChannelMe: (channelId: number) => `/staff-chat/channels/${channelId}/me/`,
   staffMessage: (messageId: number) => `/staff-chat/messages/${messageId}/`,
   staffMessageForward: (messageId: number) => `/staff-chat/messages/${messageId}/forward/`,
+  /** Reaksiya: `POST {reaction}` qo'yadi/almashtiradi, `DELETE` olib tashlaydi (157 §5, 185 §3). */
+  staffMessageReactions: (messageId: number) => `/staff-chat/messages/${messageId}/reactions/`,
   staffUnreadCount: "/staff-chat/unread-count/",
   /** Chat soketi (185 §3.4, variant a) — logist saytidagidek; nginx `/ws` ni butunlay uzatadi. */
   operatorSocket: "/ws/operator/",

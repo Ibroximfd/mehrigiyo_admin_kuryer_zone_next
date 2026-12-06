@@ -1,4 +1,4 @@
-import type { ImportStatus, ItemMatch, LeadOutcome, PaymentMethod, Verdict } from "./types";
+import type { ImportStatus, ItemMatch, LeadOutcome, ParserKind, PaymentMethod, ReadMode, RejectedGuess, ResolvedBy, Verdict } from "./types";
 
 /**
  * Fayldan yuklash kodlari → o'zbekcha matn (javob 189 §1.3–1.7). Kod — mashina
@@ -188,7 +188,70 @@ export const MATCH_LABEL: Record<ItemMatch, string> = {
   exact: "Katalog bo'yicha aniq",
   ai: "AI taklifi",
   manual: "Siz tanlagansiz",
+  sheet: "Sklad nomi bo'yicha",
 };
+
+/** Qatorni kim hal qildi (201 A) — qisqa belgi va rangi. */
+export const RESOLVED_BY_LABEL: Record<ResolvedBy, string> = {
+  code: "Dastur o'qidi",
+  ai: "AI aniqladi",
+  manual_needed: "Ko'rib chiqing",
+};
+
+export const RESOLVED_BY_COLOR: Record<ResolvedBy, string> = {
+  code: "var(--ok)",
+  ai: "var(--info)",
+  manual_needed: "var(--warn)",
+};
+
+/** AI hal qilgan maydon (`ai_fields`) nomi; notanish — xom kalit. */
+const AI_FIELD_TEXT: Record<string, string> = {
+  district: "tuman",
+  region: "viloyat",
+  product: "mahsulot",
+  products: "mahsulot",
+  items: "mahsulot",
+};
+
+/** «AI aniqladi: tuman, mahsulot» — AI bo'lmasa yoki maydon kelmasa faqat belgi. */
+export function resolvedByText(resolvedBy: ResolvedBy, aiFields: readonly string[]): string {
+  if (resolvedBy !== "ai" || aiFields.length === 0) return RESOLVED_BY_LABEL[resolvedBy];
+  const fields = [...new Set(aiFields.map((field) => AI_FIELD_TEXT[field] ?? field))];
+  return `${RESOLVED_BY_LABEL.ai}: ${fields.join(", ")}`;
+}
+
+/** Rad etilgan AI taklifi sababi (201 R2). */
+export function rejectedGuessText(guess: RejectedGuess): string {
+  if (guess.reason === "price_mismatch" || !guess.reason) return "AI taklif qildi, lekin narx mos emas";
+  return `AI taklif qildi, lekin qabul qilinmadi (${guess.reason})`;
+}
+
+const READ_MODE_TEXT: Record<ReadMode, string> = {
+  template: "Shablon bo'yicha o'qildi",
+  columns: "AI ustunlarni aniqladi, qatorlarni dastur o'qidi",
+  rows: "AI o'qidi",
+  chief_sheet: "Logistlarning kunlik Excel formati — dastur o'qidi",
+};
+
+/** Qanday o'qilgani: `read_mode` (197 §2) bo'lsa — u, eski serverda `parser` bo'yicha; ikkalasi yo'q — `null`. */
+export function readModeText(parser: ParserKind | null, readMode: ReadMode | null): string | null {
+  if (readMode) return READ_MODE_TEXT[readMode];
+  if (parser === "ai") return READ_MODE_TEXT.rows;
+  if (parser === "template") return READ_MODE_TEXT.template;
+  return null;
+}
+
+/** Tashlab yuborilgan qator sababi (`dropped_rows[].reason`, 197 §2). */
+const DROP_REASON_TEXT: Record<string, string> = {
+  title: "Sarlavha",
+  header: "Ustun nomlari",
+  total: "Jami qatori",
+  empty: "Bo'sh qator",
+};
+
+export function dropReasonText(reason: string): string {
+  return DROP_REASON_TEXT[reason] ?? (reason || "Sabab ko'rsatilmagan");
+}
 
 /** AI holati izohi (`parser-status`, 189 §1.2) — `null`: AI ishlayapti yoki holat noma'lum. */
 export function parserStatusNote(status: { aiAvailable: boolean; reason: string | null } | null): string | null {

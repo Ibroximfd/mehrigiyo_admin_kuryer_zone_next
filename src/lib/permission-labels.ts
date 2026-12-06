@@ -12,6 +12,8 @@ const PERMISSION_LABELS: Readonly<Record<string, string>> = {
   "view.analytics": "Analitika",
   "cash.handover_filial": "Filialga pul topshirish",
   "orders.import_filial": "Filial zakazlarini fayldan yuklash",
+  // 197 A1/H6: `chief/me/` da hamma bosh kuryerga `true`; sayt bo'limni dopusk bilan yopmaydi (egasi, 2026-12-06).
+  "view.filial_report": "Filiallar hisoboti",
 };
 
 export function permissionLabel(key: string): string {

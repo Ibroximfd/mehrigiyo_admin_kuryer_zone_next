@@ -23,6 +23,7 @@ import { StatusPill } from "@/components/kit/status-pill";
 import {
   DropdownMenu,
   DropdownMenuContent,
+  DropdownMenuGroup,
   DropdownMenuItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
@@ -35,14 +36,19 @@ import { cn } from "@/lib/utils";
 
 import { formatDuration, kindLabel } from "../display";
 import { formatSize } from "../error-hints";
+import { myReaction, REACTIONS } from "../reactions";
+import type { ReactionKind } from "../reactions";
 import { canDeleteStaffMessage, canEditStaffMessage, isLocalStaffMessage, staffRoleLabel } from "../types";
 import type { StaffMessage, StaffMessageOrder, StaffOrderRef } from "../types";
+import { MessageReactions, REACTION_LABELS, REACTION_TONE, ReactionIcon } from "./message-reactions";
 
 export type BubbleActions = {
   onReply: (message: StaffMessage) => void;
   onEdit: (message: StaffMessage) => void;
   onDelete: (message: StaffMessage) => void;
   onForward?: (message: StaffMessage) => void;
+  /** Reaksiya (Telegram'dagidek) — berilmasa menyuda ham, pufakda ham bosilmaydi. */
+  onReact?: (message: StaffMessage, kind: ReactionKind) => void;
   onRetry: (message: StaffMessage) => void;
   onDiscard: (message: StaffMessage) => void;
   onJumpToReply: (messageId: number) => void;
@@ -170,6 +176,14 @@ export const MessageBubble = memo(function MessageBubble({
               ) : null}
               <MessageMeta message={message} mine={mine} className="ml-auto" />
             </div>
+
+            {message.reactions.length > 0 ? (
+              <MessageReactions
+                reactions={message.reactions}
+                mine={mine}
+                onToggle={actions.onReact && !local ? (kind) => actions.onReact?.(message, kind) : undefined}
+              />
+            ) : null}
           </div>
         )}
 
@@ -504,6 +518,7 @@ function MessageMenu({
   const canEdit = canEditStaffMessage(message);
   const canDelete = canDeleteStaffMessage(message);
   const copyable = message.text.trim().length > 0;
+  const current = myReaction(message.reactions);
 
   return (
     <DropdownMenu open={open} onOpenChange={onOpenChange}>
@@ -522,6 +537,30 @@ function MessageMenu({
         </button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align={message.isMine ? "end" : "start"} className="min-w-44">
+        {actions.onReact ? (
+          <DropdownMenuGroup aria-label="Reaksiyalar" className="border-line mb-1 flex justify-between gap-0.5 border-b px-1 pt-0.5 pb-1.5">
+            {REACTIONS.map((kind) => {
+              const tone = REACTION_TONE[kind];
+              const selected = current === kind;
+              return (
+                <DropdownMenuItem
+                  key={kind}
+                  role="menuitemcheckbox"
+                  aria-checked={selected}
+                  aria-label={REACTION_LABELS[kind]}
+                  title={REACTION_LABELS[kind]}
+                  onSelect={() => actions.onReact?.(message, kind)}
+                  className={cn(
+                    "size-9 justify-center rounded-full p-0",
+                    selected ? cn(tone.soft, tone.focusSoft) : "focus:bg-subtle",
+                  )}
+                >
+                  <ReactionIcon kind={kind} className={cn("size-5", tone.stroke)} />
+                </DropdownMenuItem>
+              );
+            })}
+          </DropdownMenuGroup>
+        ) : null}
         <DropdownMenuItem onSelect={() => actions.onReply(message)}>
           <Reply />
           Javob berish

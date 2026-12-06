@@ -3,7 +3,7 @@ import type { RegionDistricts } from "@/features/zones/types";
 import type { Locale } from "@/lib/i18n/locale";
 import { formatPhone, formatSom } from "@/lib/format";
 
-import type { ImportRow, ImportSummary } from "./types";
+import type { DroppedRow, DuplicateOf, ImportRow, ImportSummary } from "./types";
 
 /**
  * Ko'rib chiqish ekranining ko'rinish yordamchilari — faqat formatlash va
@@ -34,7 +34,7 @@ export function placeText(dictionary: RegionDistricts[] | undefined, row: Pick<I
 
 // ── Filtr (ekranda qaysi qator) ─────────────────────────────────────────────
 
-export const ROW_FILTERS = ["all", "error", "warning", "included", "unconfirmed"] as const;
+export const ROW_FILTERS = ["all", "error", "warning", "included", "manual", "unconfirmed"] as const;
 export type RowFilter = (typeof ROW_FILTERS)[number];
 
 export function matchesFilter(row: ImportRow, filter: RowFilter, unconfirmed: ReadonlySet<number>): boolean {
@@ -47,6 +47,8 @@ export function matchesFilter(row: ImportRow, filter: RowFilter, unconfirmed: Re
       return row.verdict === "warning";
     case "included":
       return row.include && row.verdict !== "error";
+    case "manual":
+      return row.resolvedBy === "manual_needed";
     case "unconfirmed":
       return unconfirmed.has(row.row);
   }
@@ -56,6 +58,7 @@ export function matchesFilter(row: ImportRow, filter: RowFilter, unconfirmed: Re
 export function filterCount(summary: ImportSummary | null, filter: RowFilter, unconfirmedCount: number): number | undefined {
   if (filter === "unconfirmed") return unconfirmedCount;
   if (!summary) return undefined;
+  if (filter === "manual") return summary.resolvedBy?.manualNeeded ?? undefined;
   const value = filter === "all" ? summary.total : filter === "included" ? summary.included : summary[filter];
   return value ?? undefined;
 }
@@ -65,13 +68,25 @@ export const ROW_FILTER_LABEL: Record<RowFilter, string> = {
   error: "Xato",
   warning: "Ogohlantirish",
   included: "Zakaz bo'ladi",
+  manual: "Ko'rib chiqing",
   unconfirmed: "Tasdiqlanmagan",
 };
+
+/**
+ * Filtr chipi ko'rinadimi: «Tasdiqlanmagan» — `409` dan keyin; «Ko'rib
+ * chiqing» — server `summary.resolved_by` bergan va shunday qator bor (201 A).
+ */
+export function showsFilter(filter: RowFilter, summary: ImportSummary | null, unconfirmedCount: number): boolean {
+  if (filter === "unconfirmed") return unconfirmedCount > 0;
+  if (filter === "manual") return (summary?.resolvedBy?.manualNeeded ?? 0) > 0;
+  return true;
+}
 
 export const ROW_FILTER_COLOR: Partial<Record<RowFilter, string>> = {
   error: "var(--danger)",
   warning: "var(--warn)",
   included: "var(--ok)",
+  manual: "var(--warn)",
   unconfirmed: "var(--danger)",
 };
 
@@ -129,6 +144,28 @@ export const UNIT_LABEL: Record<"box" | "piece", string> = {
   box: "karobka",
   piece: "dona",
 };
+
+/** `parse_seconds` (197 §2): 10 dan kam — bir xona kasr bilan («6,8»), ko'p bo'lsa butun son. */
+export function secondsText(seconds: number): string {
+  if (seconds >= 10) return String(Math.round(seconds));
+  return String(Math.max(1, Math.round(seconds * 10)) / 10).replace(".", ",");
+}
+
+/** Tashlab yuborilgan qatorlar sabab bo'yicha guruhda — server tartibida, hech narsa sanalmaydi. */
+export function droppedGroups(rows: readonly DroppedRow[]): Array<{ reason: string; rows: number[] }> {
+  const groups = new Map<string, number[]>();
+  for (const { row, reason } of rows) groups.set(reason, [...(groups.get(reason) ?? []), row]);
+  return [...groups].map(([reason, list]) => ({ reason, rows: list }));
+}
+
+/** Takror zakaz tasdig'i matni: boshqa bosh kuryerniki bo'lsa raqami aytilmaydi (197 H3). */
+export function duplicateNotice(duplicateOf: DuplicateOf | null): string {
+  if (duplicateOf?.kind === "other_chief") return "Boshqa bosh kuryerda shu mijozga shu mahsulotlar bilan zakaz bor.";
+  if (duplicateOf?.kind === "visible") {
+    return `Shu mijozga shu mahsulotlar bilan ${duplicateOf.order.orderNumber || duplicateOf.order.id} zakaz bor.`;
+  }
+  return "Shu mijozga shu mahsulotlar bilan zakaz bor.";
+}
 
 /** Ishonch foizi (AI taklifi): `0.74` → «74%». */
 export function confidenceText(confidence: number | null): string | null {

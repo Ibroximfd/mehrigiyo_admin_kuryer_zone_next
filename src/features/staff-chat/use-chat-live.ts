@@ -6,6 +6,7 @@ import { useEffect } from "react";
 import { readAcademyPublished } from "@/features/academy/types";
 import { ENDPOINTS, wsUrl } from "@/lib/api-constants";
 import { DEMO_MODE } from "@/lib/demo/mode";
+import { emitOperatorSocketEvent, emitOperatorSocketReconnect } from "@/lib/operator-socket-bus";
 import { academyKeys, queryKeys } from "@/lib/query-keys";
 import { openReconnectingSocket } from "@/lib/reconnecting-socket";
 import { sessionStorage } from "@/lib/session-storage";
@@ -24,6 +25,8 @@ const PING_MS = 30_000;
  * chat keshi to'liq yangilanadi (uzilish paytidagi hodisalar qaytmaydi).
  * Shu soketdan «Qo'llanma» hodisasi ham keladi (`academy_lessons_published`,
  * javob 194 §8) — darslar ro'yxati va menyudagi son qayta so'raladi.
+ * Boshqa bo'limlar (kuryer almashish, 203 §7.3) hodisani `operator-socket-bus`
+ * orqali oladi — bitta ulanish.
  */
 export function useChatLive(enabled: boolean) {
   const queryClient = useQueryClient();
@@ -38,6 +41,7 @@ export function useChatLive(enabled: boolean) {
         return token ? `${wsUrl(ENDPOINTS.operatorSocket)}?token=${encodeURIComponent(token)}` : null;
       },
       onEvent: (event) => {
+        emitOperatorSocketEvent(event);
         if (readAcademyPublished(event)) {
           void queryClient.invalidateQueries({ queryKey: academyKeys.all });
           return;
@@ -47,7 +51,9 @@ export function useChatLive(enabled: boolean) {
       onOpen: ({ reconnected }) => {
         const channelId = getOpenChannelId();
         if (channelId !== null) socket.send({ action: "subscribe", channel_id: channelId });
-        if (reconnected) void queryClient.invalidateQueries({ queryKey: queryKeys.staffChat });
+        if (!reconnected) return;
+        void queryClient.invalidateQueries({ queryKey: queryKeys.staffChat });
+        emitOperatorSocketReconnect();
       },
     });
 

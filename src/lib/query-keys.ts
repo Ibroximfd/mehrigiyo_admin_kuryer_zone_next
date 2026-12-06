@@ -23,6 +23,8 @@ export const queryKeys = {
   productOptions: ["catalog", "products"] as const,
   /** Nazoratdagi mahsulotlar (`sklad/items/?tracking=on`) — har ekrandagi yagona mahsulot to'plami. */
   trackedProducts: ["catalog", "tracked"] as const,
+  /** Hamma zakaz detallari — `chiefOrderDetail` ning ildizi. */
+  chiefOrderDetails: ["chief", "order"] as const,
   chiefOrderDetail: (orderId: string) => ["chief", "order", orderId] as const,
   /**
    * Faol shoshilinch zakazlar (hujjat 123 §4.1) — `chief` ostida: kuryerga berish,
@@ -73,6 +75,13 @@ export const queryKeys = {
   chiefStops: ["chief", "stops"] as const,
   chiefStopList: (params: Record<string, unknown>) => ["chief", "stops", "list", params] as const,
   chiefStopSuggestions: (date: string) => ["chief", "stops", "suggestions", date] as const,
+  /**
+   * Kuryer almashish (hujjat 203 §7) — ildiz: soket hodisasida ro'yxat ham, menyudagi son
+   * (`pending_count`, faqat serverdan) ham bir zarbada qayta so'raladi.
+   */
+  chiefCourierTransfers: ["chief", "courier-transfers"] as const,
+  chiefCourierTransferList: (params: Record<string, unknown>) => ["chief", "courier-transfers", "list", params] as const,
+  chiefCourierTransferCount: ["chief", "courier-transfers", "count"] as const,
 
   // ── Logistlar bilan chat (hujjat 185) — soket qayta ulanganda ildiz bo'yicha yangilanadi ──
   staffChat: ["staff-chat"] as const,

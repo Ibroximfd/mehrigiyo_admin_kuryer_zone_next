@@ -20,6 +20,8 @@ import type { ClosedFixFacts } from "./closed-fix";
 import { mapChangeRequest } from "./change-request";
 import type { ChangeRequest } from "./change-request";
 import type { OrderCashback } from "./cashback";
+import { mapCourierTransfer } from "./courier-transfer";
+import type { CourierTransfer } from "./courier-transfer";
 import { mapDeliveryProof, mapDeliveryStage } from "./delivery-proof";
 import { mapExtraAddresses } from "./extra-address";
 import type { ExtraAddress } from "./extra-address";
@@ -260,6 +262,11 @@ export type LogistOrder = {
    * kuryeriga taqsimlaydi. Kuryer biriktirilsa ham ko'rsatiladi.
    */
   chiefCourier: CourierRef | null;
+  /**
+   * Kuryerdan kuryerga uzatishning OCHIQ (`pending`) so'rovi (hujjat 203 §7.2) —
+   * `chief/orders/` ro'yxati va detalida; yo'q yoki eski server — `null`.
+   */
+  courierTransfer: CourierTransfer | null;
 } & ClosedFixFacts;
 
 export type OrderAck = {
@@ -884,12 +891,13 @@ export function mapAppUnavailable(raw: unknown): AppUnavailableInfo | null {
 
 export function mapCancelInfo(raw: unknown): OrderCancelInfo | null {
   if (!isRecord(raw)) return null;
-  const by = isRecord(raw.by)
-    ? asOptionalString(raw.by.name ?? raw.by.full_name)
-    : asOptionalString(raw.by);
-  const byType = isRecord(raw.by)
-    ? asOptionalString(raw.by.type ?? raw.by.kind)
-    : asOptionalString(raw.by_type);
+  // 201 B1: `by_name`/`by_kind` — tafsilotda; ro'yxatda `by` bo'sh bo'lishi mumkin.
+  const by =
+    asOptionalString(raw.by_name) ??
+    (isRecord(raw.by) ? asOptionalString(raw.by.name ?? raw.by.full_name) : asOptionalString(raw.by));
+  const byType =
+    asOptionalString(raw.by_kind) ??
+    (isRecord(raw.by) ? asOptionalString(raw.by.type ?? raw.by.kind) : asOptionalString(raw.by_type));
   return {
     reason: asOptionalString(raw.reason),
     note: asOptionalString(raw.note),
@@ -1203,6 +1211,7 @@ export function mapLogistOrder(raw: unknown): LogistOrder {
     importRef: mapOrderImportRef(json.import),
     review: mapOrderReview(json),
     chiefCourier: mapCourierRef(json.chief_courier),
+    courierTransfer: mapCourierTransfer(json.courier_transfer),
     // Yo'lga qaytarish va hisobot kuni ruxsatlari — faqat server kalitlari (javob 166 §3).
     ...mapClosedFixFacts(json),
   };

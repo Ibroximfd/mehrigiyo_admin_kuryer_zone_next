@@ -150,7 +150,14 @@ export function useChatRoom(channelId: number) {
   );
 
   const enqueue = useCallback(
-    (input: { text: string; file?: File | null; replyTo?: StaffMessage | null; order?: StaffOrderRef | null }) => {
+    (input: {
+      text: string;
+      file?: File | null;
+      /** Ovozli xabar davomiyligi, soniya. */
+      duration?: number | null;
+      replyTo?: StaffMessage | null;
+      order?: StaffOrderRef | null;
+    }) => {
       const file = input.file ?? null;
       if (file) {
         const problem = staffFileProblem(file);
@@ -163,7 +170,7 @@ export function useChatRoom(channelId: number) {
         channelId,
         text: input.text,
         file,
-        duration: null,
+        duration: input.duration ?? null,
         replyTo: input.replyTo ?? null,
         order: input.order ?? null,
       });

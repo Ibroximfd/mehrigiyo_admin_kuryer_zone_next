@@ -1,4 +1,4 @@
-import { BookOpen, Building2, Hexagon, MessagesSquare, Receipt, Star, Table, Truck, Warehouse, ChartColumnBig, type LucideIcon } from "lucide-react";
+import { ArrowLeftRight, BookOpen, Building2, Hexagon, MessagesSquare, Receipt, Star, Table, Truck, Warehouse, ChartColumnBig, type LucideIcon } from "lucide-react";
 
 import { ROUTES } from "@/lib/routes";
 
@@ -19,9 +19,11 @@ export type NavItem = {
   /**
    * Bo'lim yonidagi sanagich: `urgent` — faol shoshilinch zakazlar (hujjat 123),
    * `chat` — logistlar chatidagi o'qilmaganlar (hujjat 185), `academy` — yangi
-   * darslar («Qo'llanma», javob 194; server bo'limni bilmasa band yashirinadi).
+   * darslar («Qo'llanma», javob 194; server bo'limni bilmasa band yashirinadi),
+   * `transfer` — logist tasdig'ini kutayotgan kuryer almashish so'rovlari (hujjat 203;
+   * server bo'limni bilmasa band yashirinadi).
    */
-  badge?: "urgent" | "chat" | "academy";
+  badge?: "urgent" | "chat" | "academy" | "transfer";
 };
 
 export const NAV: NavItem[] = [
@@ -33,6 +35,9 @@ export const NAV: NavItem[] = [
   { href: ROUTES.report, label: "Moliya", Icon: ChartColumnBig },
   // Logistlar bilan chat (hujjat 179 §F.2) — shaxsiy lichkalar; telefonda ham pastki panelda.
   { href: ROUTES.chat, label: "Chat", Icon: MessagesSquare, badge: "chat" },
+  // Kuryer almashish (hujjat 203 §7.4) — faqat ko'rish, tasdiqlash logistda; ikkilamchi qatorda birinchi
+  // (pastki panel oltita bandda to'la).
+  { href: ROUTES.transfers, label: "Kuryer almashish", Icon: ArrowLeftRight, secondary: true, badge: "transfer" },
   // Sotuv jadvali (hujjat 83) — keng jadval, asosan kompyuterda. Bosh kuryerning kundalik
   // ish quroli (sotuv, pul olish, kuryerga berish): alohida dopusksiz (Moliya dopuskiga
   // bog'lansa menyuda ko'rinmasdi). Kassa olib tashlandi (egasi, 2026-11-20).

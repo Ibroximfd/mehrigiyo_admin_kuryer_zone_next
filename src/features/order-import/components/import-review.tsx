@@ -1,7 +1,7 @@
 "use client";
 
 import { useMutation } from "@tanstack/react-query";
-import { Ban, BadgeCheck, CircleCheck, CircleMinus, Download, FileCheck2, LoaderCircle, SearchX, TriangleAlert } from "lucide-react";
+import { Ban, BadgeCheck, CircleCheck, CircleMinus, Cpu, Download, Eye, FileCheck2, Info, LoaderCircle, SearchX, Sparkles, TriangleAlert } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 
@@ -13,9 +13,11 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { useRegionsDictionary } from "@/features/zones/use-zones";
 import { ApiError, errorCode } from "@/lib/api-client";
+import { cn } from "@/lib/utils";
 import { useLocaleStore } from "@/stores/locale-store";
 
 import { bulkImportRows, cancelImport, commitImport, downloadImportErrors, patchImportRow } from "../api";
+import { dropReasonText } from "../codes";
 import { commitKeys } from "../commit-key";
 import {
   ROW_FILTERS,
@@ -23,6 +25,8 @@ import {
   ROW_FILTER_LABEL,
   bulkIncludePlan,
   count,
+  droppedGroups,
+  duplicateNotice,
   filterCount,
   hasGuess,
   matchesFilter,
@@ -31,6 +35,7 @@ import {
   placeText,
   pruneUnconfirmed,
   rowsLabel,
+  showsFilter,
 } from "../display";
 import type { RowFilter } from "../display";
 import { importErrorText, importFailure } from "../failure";
@@ -197,7 +202,7 @@ export function ImportReview({ detail }: { detail: ImportDetail }) {
     bulk.mutate({ rows: plan.rows, include });
   };
 
-  const filterOptions = ROW_FILTERS.filter((value) => value !== "unconfirmed" || unconfirmed.size > 0).map((value) => ({
+  const filterOptions = ROW_FILTERS.filter((value) => showsFilter(value, summary, unconfirmed.size)).map((value) => ({
     value,
     label: ROW_FILTER_LABEL[value],
     color: ROW_FILTER_COLOR[value],
@@ -218,6 +223,8 @@ export function ImportReview({ detail }: { detail: ImportDetail }) {
           ]}
         />
       ) : null}
+      {summary?.resolvedBy ? <ResolvedByNote counts={summary.resolvedBy} onReview={() => changeFilter("manual")} /> : null}
+      <DroppedRowsNote rows={detail.droppedRows} />
 
       {unconfirmed.size > 0 ? (
         <p role="alert" className="bg-danger-soft text-danger text-dense flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl px-3.5 py-2.5 font-medium">
@@ -324,6 +331,7 @@ export function ImportReview({ detail }: { detail: ImportDetail }) {
                 onSelect={(on) => toggleSelect(row.row, on)}
                 onToggleInclude={(include) => toggleInclude(row, include)}
                 onEdit={() => setEditing(row.row)}
+                onAcceptPhone={(phone) => rowPatch.mutate({ row: row.row, body: { phone } })}
                 onConfirmAmount={() => rowPatch.mutate({ row: row.row, body: { confirm_amount: true } })}
               />
             </li>
@@ -366,11 +374,7 @@ export function ImportReview({ detail }: { detail: ImportDetail }) {
         open={duplicateRow !== null}
         onOpenChange={(next) => (next ? null : setDuplicateRow(null))}
         title="Takror zakaz yaratilsinmi?"
-        description={
-          duplicateRow?.duplicateOf
-            ? `Shu mijozga shu mahsulotlar bilan ${duplicateRow.duplicateOf.orderNumber || duplicateRow.duplicateOf.id} zakaz bor.`
-            : "Shu mijozga shu mahsulotlar bilan zakaz bor."
-        }
+        description={duplicateNotice(duplicateRow?.duplicateOf ?? null)}
         consequence="Kiritsangiz, ikkinchi zakaz yaratiladi. Faqat mijoz haqiqatan qayta buyurtma bergan bo'lsa kiriting."
         confirmLabel="Baribir kiritish"
         isPending={rowPatch.isPending}
@@ -414,5 +418,70 @@ export function ImportReview({ detail }: { detail: ImportDetail }) {
         onConfirm={() => cancel.mutate()}
       />
     </div>
+  );
+}
+
+/**
+ * Fayldan jim tashlangan qatorlar (197 §2, A7): sarlavha, ustun nomlari, «Jami»
+ * va bo'sh qator — karta emas, «Qatorlar» soniga kirmaydi. Yig'iq: ochilsa
+ * sabab bo'yicha qator raqamlari. Kalit kelmasa (eski server) — chizilmaydi.
+ */
+/**
+ * Qatorlarni kim hal qildi (201 A): dastur · AI · bosh kuryer ko'rishi kerak.
+ * Sonlar serverdan; «Ko'rib chiqing» bo'lsa — filtrga bir bosishda o'tadi.
+ */
+function ResolvedByNote({
+  counts,
+  onReview,
+}: {
+  counts: NonNullable<NonNullable<ImportDetail["summary"]>["resolvedBy"]>;
+  onReview: () => void;
+}) {
+  const manual = counts.manualNeeded ?? 0;
+  return (
+    <div className="border-line bg-surface text-dense flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl border px-3.5 py-2.5">
+      <span className="text-ink-muted">Qanday aniqlandi</span>
+      <span className="text-ink inline-flex items-center gap-1.5">
+        <Cpu className="text-ok size-4" aria-hidden />
+        <span>Dastur</span>
+        <span className="tabular font-semibold">{count(counts.code)}</span>
+      </span>
+      <span className="text-ink inline-flex items-center gap-1.5">
+        <Sparkles className="text-info size-4" aria-hidden />
+        <span>AI</span>
+        <span className="tabular font-semibold">{count(counts.ai)}</span>
+      </span>
+      <span className={cn("inline-flex items-center gap-1.5", manual > 0 ? "text-warn" : "text-ink")}>
+        <Eye className="size-4" aria-hidden />
+        <span>Ko&apos;rib chiqing</span>
+        <span className="tabular font-semibold">{count(counts.manualNeeded)}</span>
+      </span>
+      {manual > 0 ? (
+        <Button size="sm" variant="outline" className="ml-auto" onClick={onReview}>
+          Ko&apos;rsatish
+        </Button>
+      ) : null}
+    </div>
+  );
+}
+
+function DroppedRowsNote({ rows }: { rows: ImportDetail["droppedRows"] }) {
+  if (rows.length === 0) return null;
+  return (
+    <details className="text-ink-muted text-meta">
+      <summary className="hover:text-ink flex cursor-pointer items-center gap-1.5 select-none">
+        <Info className="size-3.5 shrink-0" aria-hidden />
+        <span className="tabular">{`Faylda ${rows.length} qator tashlab yuborildi — zakaz emas`}</span>
+      </summary>
+      <ul className="mt-1 flex flex-col gap-0.5 pl-5">
+        {droppedGroups(rows).map((group) => (
+          <li key={group.reason}>
+            <span>{dropReasonText(group.reason)}</span>
+            {": "}
+            <span className="tabular">{group.rows.join(", ")}</span>
+          </li>
+        ))}
+      </ul>
+    </details>
   );
 }

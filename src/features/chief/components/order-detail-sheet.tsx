@@ -1,7 +1,7 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { ArrowRightLeft, Combine, FileSpreadsheet, History, MapPinned, PackageX, Phone, RotateCcw, Truck, Undo2, UserPlus, X } from "lucide-react";
+import { ArrowRightLeft, Ban, Combine, FileSpreadsheet, History, MapPinned, PackageX, Phone, RotateCcw, Truck, Undo2, UserPlus, X } from "lucide-react";
 import Link from "next/link";
 import { parseAsString, useQueryState } from "nuqs";
 import { useState } from "react";
@@ -18,33 +18,42 @@ import {
 } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
 import { fetchChiefOrderDetail } from "@/features/chief/api";
+import { canChiefCancel } from "@/features/chief/chief-cancel";
 import { shownLockedReason } from "@/features/chief/closed-fix";
 import { canAttachAfterDelivery, isClosedWithoutRealCourier } from "@/features/chief/delivered-reassign";
+import { collapseTransferHistory } from "@/features/chief/transfer-history";
 import { useOwnCourierIds } from "@/features/chief/use-own-courier-ids";
-import { dispatcherChatPeer, historyLabel } from "@/features/chief/types";
+import { dispatcherChatPeer, historyLabel, historyTone } from "@/features/chief/types";
 import type { OrderHistoryEntry } from "@/features/chief/types";
 import { isDirectNotice } from "@/features/chief/urgent";
 import { formatDeliveryAddress } from "@/features/orders/address";
 import { paymentKindLabel, proofPaymentParts } from "@/features/orders/delivery-proof";
+import { cancelReasonLabel } from "@/features/orders/cancel-reasons";
+import { isTransferPending } from "@/features/orders/courier-transfer";
 import { GIFT_MARK } from "@/features/orders/gift-source";
 import { formatItemQuantity } from "@/features/orders/item-unit";
 import { orderStatusInfo } from "@/features/orders/types";
 import type { LogistOrder } from "@/features/orders/types";
+import { useSalesCenters } from "@/features/sales-centers/use-sales-centers";
 import { WriteLogistButton } from "@/features/staff-chat/components/write-logist-button";
 import { errorCode, errorMessage } from "@/lib/api-client";
 import { formatDateTime, formatPhone, formatSom } from "@/lib/format";
 import { queryKeys } from "@/lib/query-keys";
 import { ROUTES } from "@/lib/routes";
+import { cn } from "@/lib/utils";
 
 import { needsDistrictAction, zoneMovedBadge } from "../district-view";
 import { addressChangedBy, isOpenOrder, paymentLabel, shortOrderNumber } from "../order-view";
 import { DistrictPrompt } from "./district-prompt";
+import { CancelOrderDialog } from "./cancel-order-dialog";
 import { AddressFixDialog, ReturnDialog } from "./order-actions";
 import { ExtraAddressList } from "./extra-address-list";
 import { ReopenOrderDialog } from "./reopen-dialog";
 import { CancelReasonRow } from "./cancel-reason-row";
+import { CourierTransferNotice } from "./courier-transfer-notice";
 import { ReportDateRow } from "./report-date-row";
 import { SameClientList } from "./same-client-list";
+import { TransferHistoryBody } from "./transfer-history-body";
 import { UrgentDetail } from "./urgent-detail";
 
 /**
@@ -112,8 +121,9 @@ function DetailBody({
   onAttach: (order: LogistOrder) => void;
   onClose: () => void;
 }) {
-  const [action, setAction] = useState<"address" | "return" | "reopen" | null>(null);
+  const [action, setAction] = useState<"address" | "return" | "reopen" | "cancel" | null>(null);
   const ownCourierIds = useOwnCourierIds();
+  const { centers } = useSalesCenters();
   const detail = useQuery({
     queryKey: queryKeys.chiefOrderDetail(orderId),
     queryFn: ({ signal }) => fetchChiefOrderDetail(orderId, signal),
@@ -233,6 +243,8 @@ function DetailBody({
         {order.urgent ? (
           <UrgentDetail orderId={order.id} urgent={order.urgent} directNotice={isDirectNotice(order)} />
         ) : null}
+        {/* Hujjat 203 §7.4: kuryer A boshqa kuryerga berishni so'ragan — faqat ma'lumot, tugmasiz. */}
+        {isTransferPending(order.courierTransfer) ? <CourierTransferNotice transfer={order.courierTransfer} /> : null}
         <Block title="Mijoz">
           <p className="text-ink text-body font-semibold" data-no-translit>
             {order.client.fullName || "—"}
@@ -413,6 +425,13 @@ function DetailBody({
               Logistga qaytarish
             </Button>
           </div>
+          {canChiefCancel(order, centers) ? (
+            <Button variant="ghost" className="text-danger hover:text-danger w-full" onClick={() => setAction("cancel")}>
+              <Ban />
+              Zakazni bekor qilish
+            </Button>
+          ) : null}
+          {action === "cancel" ? <CancelOrderDialog order={order} onClose={() => setAction(null)} /> : null}
           {action === "address" ? <AddressFixDialog order={order} regions={regions} onClose={() => setAction(null)} /> : null}
           {action === "return" ? (
             <ReturnDialog
@@ -547,17 +566,33 @@ function Row({
   );
 }
 
+
+const HISTORY_DOT: Record<ReturnType<typeof historyTone>, string> = {
+  brand: "bg-brand",
+  warn: "bg-warn",
+  danger: "bg-danger",
+};
+
 function Timeline({ entries }: { entries: OrderHistoryEntry[] }) {
   if (entries.length === 0)
     return <p className="text-ink-faint text-meta">Tarix bo&apos;sh</p>;
   return (
     <ol className="border-line ml-1.5 flex flex-col gap-3 border-l pl-4">
-      {entries.map((entry, index) => (
+      {/* 203: tasdiqdagi `courier_reassigned` egizagi (o'sha «A → B») ko'rsatilmaydi. */}
+      {collapseTransferHistory(entries).map((entry, index) => (
         <li key={`${entry.action}-${index}`} className="relative">
           <span
             aria-hidden
-            className="bg-brand ring-surface absolute top-1.5 -left-5 size-2 rounded-full ring-2"
+            className={cn(
+              "ring-surface absolute top-1.5 -left-5 size-2 rounded-full ring-2",
+              HISTORY_DOT[historyTone(entry.action)],
+            )}
           />
+          {/* Hujjat 203 §7.2: kuryerdan kuryerga uzatish — o'z sarlavhasi, «A → B», sabab yoki izoh. */}
+          {entry.transfer ? (
+            <TransferHistoryBody history={entry.transfer} fallbackText={entry.text} />
+          ) : (
+            <>
           {/* Server jumlasi kuryer(lar)ni o'zi aytadi (147-javob B4) — yorliq va ` · kuryer` o'rniga. */}
           <p className="text-ink text-dense font-medium">
             {entry.text ?? historyLabel(entry.action)}
@@ -567,7 +602,21 @@ function Timeline({ entries }: { entries: OrderHistoryEntry[] }) {
                 data-no-translit
               >{` · ${entry.courier}`}</span>
             ) : null}
+            {/* 201 B2: bekor qilish sababi alohida tugunda — tarjimon «Boshqa sabab» ni o'zi o'giradi. */}
+            {entry.reason && !entry.text ? (
+              <span className="text-ink-muted font-normal">
+                {" · "}
+                <span>{cancelReasonLabel(entry.reason) || entry.reason}</span>
+              </span>
+            ) : null}
           </p>
+          {entry.note ? (
+            <p className="text-ink-muted text-meta break-words" data-no-translit>
+              {`«${entry.note}»`}
+            </p>
+          ) : null}
+            </>
+          )}
           <p className="text-ink-faint text-meta">
             {entry.at ? formatDateTime(entry.at) : "—"}
             {entry.actor ? (

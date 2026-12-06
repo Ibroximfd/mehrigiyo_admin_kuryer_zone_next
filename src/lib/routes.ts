@@ -13,6 +13,8 @@ export const ROUTES = {
   report: "/report",
   sheet: "/sheet",
   ratings: "/ratings",
+  /** Kuryer almashish so'rovlari (hujjat 203 §7.4) — faqat ko'rish; filtr `?status=&courier=`. */
+  transfers: "/transfers",
   /** «Filiallar hisoboti» (hujjat 187); filial sahifasi — `?filial=<id>` (statik eksport). */
   filials: "/filials",
   /**

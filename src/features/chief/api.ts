@@ -504,6 +504,20 @@ export async function updateChiefCancelReason(
   );
 }
 
+/**
+ * Ochiq zakazni bekor qilish (javob 199 K1) — faqat fayldan kelgan yoki
+ * `auto_confirm` filial zakazi; sabablar — atkaz sababi ro'yxati, `other` da
+ * izoh majburiy. Javob — yangi detal (+ `changes`). Kodli xatolar
+ * chaqiruvchida `chiefCancelFailure` bilan o'qiladi.
+ */
+export async function cancelChiefOrder(orderId: string, input: { reason: string; note: string }): Promise<ChiefOrderDetail> {
+  const json: Record<string, unknown> = { cancel_reason: input.reason };
+  if (input.note.trim()) json.cancel_note = input.note.trim();
+  return mapChiefOrderDetail(
+    await api.post<unknown>(ENDPOINTS.chiefOrderCancel(orderId), { json, fallbackError: "Zakazni bekor qilishda xatolik" }),
+  );
+}
+
 /** Filiallar (V14) — filtrlar uchun. */
 export function fetchChiefFilials(signal?: AbortSignal): Promise<ChiefFilial[]> {
   return call(async () => mapChiefFilials(await api.get<unknown>(ENDPOINTS.chiefFilials, { signal })));

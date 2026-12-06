@@ -4,16 +4,28 @@ import { ApiError } from "@/lib/api-client";
 
 import { historyParams } from "./api";
 import {
+  dropReasonText,
   failureHelp,
   keptReasonText,
   leadOutcomeText,
   parserStatusNote,
+  readModeText,
   rowCodeColor,
   rowCodeText,
   skipCodeText,
 } from "./codes";
 import { createCommitKeys, isDefiniteRejection } from "./commit-key";
-import { bulkIncludePlan, filterCount, matchesFilter, needsDuplicateAck, pruneUnconfirmed, rowsLabel } from "./display";
+import {
+  bulkIncludePlan,
+  droppedGroups,
+  duplicateNotice,
+  filterCount,
+  matchesFilter,
+  needsDuplicateAck,
+  pruneUnconfirmed,
+  rowsLabel,
+  secondsText,
+} from "./display";
 import { draftErrors, draftOf, rowPatch } from "./edit";
 import { importErrorText, importFailure } from "./failure";
 import {
@@ -136,7 +148,7 @@ describe("fayldan yuklash: mapperlar (javob 189 §1.3–1.4)", () => {
     expect(detail.rowsTotal).toBe(42);
     expect(detail.progress).toEqual({ done: 42, total: 42 });
     expect(detail.totalAmount).toBe(19100000);
-    expect(detail.summary).toEqual({ total: 42, ok: 36, warning: 4, error: 2, duplicates: 1, included: 39, totalAmount: 19100000 });
+    expect(detail.summary).toEqual({ total: 42, ok: 36, warning: 4, error: 2, duplicates: 1, included: 39, totalAmount: 19100000, resolvedBy: null });
   });
 
   it("qator: hamma maydon, mahsulot mosligi va «shu mijoz» belgisi", () => {
@@ -156,11 +168,13 @@ describe("fayldan yuklash: mapperlar (javob 189 §1.3–1.4)", () => {
       unit: "box",
       price: 300000,
       isGift: false,
+      rejectedGuess: null,
     });
     expect(row.payableAmount).toBe(550000);
     expect(row.discountAmount).toBe(50000);
     expect(row.paymentMethod).toBe("cash");
     expect(row.sameClientOpen?.orders[0]).toEqual({ id: "a1", orderNumber: "DA-184011", salesFilial: "Qo'qon 1", courier: null });
+    expect(row.sameClientOpen?.otherChief).toBe(false);
     expect(row.raw).toEqual([
       ["A", "7"],
       ["B", "Дилноза"],
@@ -421,6 +435,96 @@ describe("ko'rib chiqish filtri", () => {
   it("qator yorlig'i", () => {
     expect(rowsLabel({ row: 7, fileRows: [7] })).toBe("7-qator");
     expect(rowsLabel({ row: 7, fileRows: [7, 8, 9] })).toBe("7–9-qatorlar");
+  });
+});
+
+describe("javob 197: o'qish usuli, tashlangan qatorlar, takrorlar", () => {
+  it("§2: `read_mode` va `parse_seconds`; eski server yoki notanish qiymat — `null`", () => {
+    const head = mapOrderImport({ ...HEAD_JSON, read_mode: "columns", parse_seconds: 6.8 });
+    expect(head).toMatchObject({ readMode: "columns", parseSeconds: 6.8 });
+    expect(mapOrderImport(HEAD_JSON)).toMatchObject({ readMode: null, parseSeconds: null });
+    expect(mapOrderImport({ ...HEAD_JSON, read_mode: "magic", parse_seconds: "x" })).toMatchObject({ readMode: null, parseSeconds: null });
+  });
+
+  it("o'qish usuli matni: `read_mode` birinchi, eski serverda `parser`", () => {
+    expect(readModeText("ai", "columns")).toBe("AI ustunlarni aniqladi, qatorlarni dastur o'qidi");
+    expect(readModeText("ai", "rows")).toBe("AI o'qidi");
+    expect(readModeText("ai", null)).toBe("AI o'qidi");
+    expect(readModeText("template", null)).toBe("Shablon bo'yicha o'qildi");
+    expect(readModeText(null, null)).toBeNull();
+  });
+
+  it("o'qish vaqti: 10 dan kam — kasr bilan, ko'p bo'lsa butun", () => {
+    expect(secondsText(6.8)).toBe("6,8");
+    expect(secondsText(3)).toBe("3");
+    expect(secondsText(0.02)).toBe("0,1");
+    expect(secondsText(74.6)).toBe("75");
+  });
+
+  it("§2 A7: `dropped_rows` — qatorsiz element tashlanadi; kalit yo'q — bo'sh", () => {
+    const detail = mapImportDetail({
+      ...HEAD_JSON,
+      dropped_rows: [
+        { row: 1, reason: "title" },
+        { row: 2, reason: "header" },
+        { row: 15, reason: "empty" },
+        { row: 14, reason: "total" },
+        { row: 16, reason: "empty" },
+        { reason: "empty" },
+      ],
+    });
+    expect(detail?.droppedRows).toHaveLength(5);
+    expect(droppedGroups(detail?.droppedRows ?? [])).toEqual([
+      { reason: "title", rows: [1] },
+      { reason: "header", rows: [2] },
+      { reason: "empty", rows: [15, 16] },
+      { reason: "total", rows: [14] },
+    ]);
+    expect(mapImportDetail(HEAD_JSON)?.droppedRows).toEqual([]);
+    expect(dropReasonText("total")).toBe("Jami qatori");
+    expect(dropReasonText("new_reason")).toBe("new_reason");
+  });
+
+  it("A3: `duplicate_of_row` va serverning `include` i; A7: `client_name: null` — bo'sh ism, tuzatish buzilmaydi", () => {
+    const row = detailWith([
+      { ...ROW_JSON, codes: ["duplicate_in_file"], include: false, duplicate_of_row: 2, client_name: null },
+    ]).rows[0]!;
+    expect(row.duplicateOfRow).toBe(2);
+    expect(row.include).toBe(false);
+    expect(row.clientName).toBe("");
+    expect(rowPatch(row, draftOf(row))).toEqual({});
+    expect(firstRow().duplicateOfRow).toBeNull();
+  });
+
+  it("H3: boshqa bosh kuryerning takrori — faqat belgi, raqam ko'rinmaydi", () => {
+    const foreign = { id: null, order_number: null, sales_filial: null, courier: null, own: false, other_chief: true };
+    const row = detailWith([
+      {
+        ...ROW_JSON,
+        duplicate_of: foreign,
+        same_client_open: {
+          count: 2,
+          orders: [{ id: "a1", order_number: "DA-1", sales_filial: null, courier: null, own: true, other_chief: false }, foreign],
+        },
+      },
+    ]).rows[0]!;
+    expect(row.duplicateOf).toEqual({ kind: "other_chief" });
+    expect(row.sameClientOpen).toEqual({
+      count: 2,
+      orders: [{ id: "a1", orderNumber: "DA-1", salesFilial: null, courier: null }],
+      otherChief: true,
+    });
+    expect(duplicateNotice(row.duplicateOf)).toBe("Boshqa bosh kuryerda shu mijozga shu mahsulotlar bilan zakaz bor.");
+  });
+
+  it("o'z takrori (va eski server — belgisiz) raqami bilan", () => {
+    const own = detailWith([{ ...ROW_JSON, duplicate_of: { id: "o9", order_number: "DA-9", own: true, other_chief: false } }]).rows[0]!;
+    expect(own.duplicateOf).toEqual({ kind: "visible", order: { id: "o9", orderNumber: "DA-9" } });
+    expect(duplicateNotice(own.duplicateOf)).toBe("Shu mijozga shu mahsulotlar bilan DA-9 zakaz bor.");
+    const legacy = detailWith([{ ...ROW_JSON, duplicate_of: { id: "o9", order_number: "" } }]).rows[0]!;
+    expect(legacy.duplicateOf).toEqual({ kind: "visible", order: { id: "o9", orderNumber: "" } });
+    expect(duplicateNotice(null)).toBe("Shu mijozga shu mahsulotlar bilan zakaz bor.");
+    expect(firstRow().duplicateOf).toBeNull();
   });
 });
 

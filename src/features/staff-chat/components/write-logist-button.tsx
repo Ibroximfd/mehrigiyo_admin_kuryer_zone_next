@@ -1,6 +1,6 @@
 "use client";
 
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { LoaderCircle, MessageSquarePlus } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -16,9 +16,10 @@ import { queryKeys } from "@/lib/query-keys";
 import { ROUTES } from "@/lib/routes";
 
 import { fetchChatPeers, openDirectChannel } from "../api";
-import { chiefPeerRows, filterPeerRows, peerScopeText } from "../chief-chat";
+import { chiefPeerRows, filterPeerRows } from "../chief-chat";
 import type { ChiefPeerRow } from "../chief-chat";
 import { staffChatErrorMessage } from "../error-hints";
+import { PeerPickRow } from "./peer-pick-row";
 
 /** Chat havolasi: lichka va birinchi xabarga biriktiriladigan zakaz. */
 export function logistChatHref(channelId: number, order: { id: string; orderNumber: string }): string {
@@ -47,6 +48,7 @@ export function WriteLogistButton({
   dispatcher?: DispatcherPeer | null;
 }) {
   const router = useRouter();
+  const queryClient = useQueryClient();
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState("");
   const [pendingKey, setPendingKey] = useState<string | null>(null);
@@ -70,6 +72,8 @@ export function WriteLogistButton({
     setPendingKey(key);
     try {
       const channelId = await resolve();
+      // Yangi lichka — ro'yxat (faqat yozishmasi borlar + ochiq chat) kanal id sini bilsin.
+      void queryClient.invalidateQueries({ queryKey: queryKeys.staffChatPeers });
       setOpen(false);
       router.push(logistChatHref(channelId, order));
     } catch (error) {
@@ -129,32 +133,16 @@ export function WriteLogistButton({
           <p className="text-ink-muted px-2 py-4 text-center text-dense">Logist topilmadi</p>
         ) : (
           <ul className="scrollbar-thin flex max-h-72 flex-col gap-0.5 overflow-y-auto">
-            {rows.map((row) => {
-              const scope = peerScopeText(row.peer);
-              return (
-                <li key={row.key}>
-                  <button
-                    type="button"
-                    disabled={pendingKey !== null}
-                    onClick={() => void pick(row)}
-                    className="hover:bg-subtle focus-visible:ring-brand/40 flex w-full items-center gap-2.5 rounded-lg px-2 py-2 text-left outline-none transition-colors focus-visible:ring-2 disabled:opacity-60"
-                  >
-                    <InitialsAvatar name={row.peer.fullName} personId={row.peer.peerId} src={row.peer.avatarUrl} size="md" />
-                    <span className="min-w-0 flex-1">
-                      <span className="text-ink block truncate text-dense font-semibold" data-no-translit>
-                        {row.peer.fullName || row.peer.roleLabel}
-                      </span>
-                      {scope ? (
-                        <span className="text-ink-faint block truncate text-meta" data-no-translit>
-                          {scope}
-                        </span>
-                      ) : null}
-                    </span>
-                    {pendingKey === row.key ? <LoaderCircle className="text-ink-faint size-4 shrink-0 animate-spin" aria-hidden /> : null}
-                  </button>
-                </li>
-              );
-            })}
+            {rows.map((row) => (
+              <PeerPickRow
+                key={row.key}
+                row={row}
+                pending={pendingKey === row.key}
+                disabled={pendingKey !== null}
+                onPick={(picked) => void pick(picked)}
+                className="rounded-lg px-2"
+              />
+            ))}
           </ul>
         )}
       </PopoverContent>

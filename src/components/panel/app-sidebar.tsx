@@ -12,6 +12,7 @@ import { UserMenu } from "@/components/panel/user-menu";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { AcademyNavBadge } from "@/features/academy/components/academy-nav-badge";
 import { UrgentNavBadge } from "@/features/chief/components/urgent-nav-badge";
+import { TransferNavBadge } from "@/features/courier-transfer/components/transfer-nav-badge";
 import { ChatNavBadge } from "@/features/staff-chat/components/chat-nav-badge";
 import { SERVER_NAME } from "@/lib/api-constants";
 import { DEMO_MODE } from "@/lib/demo/mode";
@@ -192,6 +193,9 @@ function SidebarLink({
           ) : null}
           {item.badge === "academy" ? (
             <AcademyNavBadge surface="rail" className={collapsed ? "absolute top-0 right-0 h-4 min-w-4 px-1" : undefined} />
+          ) : null}
+          {item.badge === "transfer" ? (
+            <TransferNavBadge surface="rail" className={collapsed ? "absolute top-0 right-0 h-4 min-w-4 px-1" : undefined} />
           ) : null}
         </Link>
       </TooltipTrigger>

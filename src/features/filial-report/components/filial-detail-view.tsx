@@ -2,6 +2,7 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, Download, HandCoins, LoaderCircle, Undo2 } from "lucide-react";
+import Link from "next/link";
 import { useState } from "react";
 import { toast } from "sonner";
 
@@ -15,6 +16,7 @@ import { errorMessage } from "@/lib/api-client";
 import { formatDateTime } from "@/lib/format";
 import { dayTitle } from "@/lib/iso-day";
 import { queryKeys } from "@/lib/query-keys";
+import { ROUTES } from "@/lib/routes";
 import { cn } from "@/lib/utils";
 
 import { cancelHandover, downloadFilialExcel, fetchFilialDetail } from "../api";
@@ -134,6 +136,7 @@ function DetailBody({
       </Reveal>
 
       {own ? <HandoverList detail={detail} range={range} /> : null}
+      {detail.imports.length > 0 ? <ImportsTable detail={detail} /> : null}
       {detail.days.length > 0 ? <DaysTable detail={detail} ownChain={ownChain} onDrill={onDrill} /> : null}
       {detail.couriers.length > 0 ? <CouriersTable detail={detail} /> : null}
       {detail.products.length > 0 ? <ProductsTable detail={detail} /> : null}
@@ -202,9 +205,18 @@ function HandoverList({ detail, range }: { detail: FilialDetail; range: DrillRan
       ) : (
         <ul className="border-line bg-surface divide-line divide-y overflow-hidden rounded-2xl border">
           {detail.handovers.map((row) => (
-            <li key={row.id} className="flex flex-wrap items-center gap-x-4 gap-y-1 px-4 py-3">
-              <span className="text-ink tabular text-dense font-semibold">{moneyText(row.amount)}</span>
+            <li key={row.id} className={cn("flex flex-wrap items-center gap-x-4 gap-y-1 px-4 py-3", row.cancelled && "bg-subtle")}>
+              {/* 197 B5: bekor qilingan yozuv ro'yxatda qoladi, summaga kirmaydi (server) — chizilgan. */}
+              <span className={cn("tabular text-dense font-semibold", row.cancelled ? "text-ink-faint line-through" : "text-ink")}>
+                {moneyText(row.amount)}
+              </span>
               <span className="text-ink-muted tabular text-meta">{dayTitle(row.date)}</span>
+              {row.cancelled ? (
+                <span className="text-ink-muted text-meta">
+                  {"Bekor qilingan — summaga kirmaydi"}
+                  {row.cancelledAt ? <span className="tabular">{` · ${formatDateTime(row.cancelledAt)}`}</span> : null}
+                </span>
+              ) : null}
               {row.note ? (
                 <span className="text-ink-muted min-w-0 flex-1 truncate text-meta" data-no-translit>
                   {row.note}
@@ -278,6 +290,61 @@ function DaysTable({
                 <td className={cn(TD, "text-ink font-semibold")}>{moneyText(day.money.dueAmount)}</td>
                 {ownChain ? <td className={TD}>{moneyText(day.money.handedOver)}</td> : null}
                 {ownChain ? <td className={cn(TD, "pr-4 font-semibold")}>{moneyText(day.money.closingDebt)}</td> : null}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </Section>
+  );
+}
+
+/**
+ * Davrdagi fayldan yuklashlar (`imports[]`, 197 A11): sonlar va summa —
+ * serverniki. Fayl nomi bosilsa o'sha yuklash sahifasi ochiladi.
+ */
+function ImportsTable({ detail }: { detail: FilialDetail }) {
+  return (
+    <Section title="Fayldan yuklashlar" description="Fayl nomini bossangiz — yuklash ochiladi.">
+      <div className="border-line bg-surface overflow-x-auto rounded-2xl border">
+        <table className="w-full min-w-3xl text-dense">
+          <thead>
+            <tr className="text-ink-faint border-line border-b text-meta">
+              <th className="px-4 py-2.5 text-left font-medium">Fayl</th>
+              <th className="px-3 py-2.5 text-left font-medium">Yuklandi</th>
+              <th className={TH}>Qatorlar</th>
+              <th className={TH}>Yaratildi</th>
+              <th className={TH}>O&apos;tkazildi</th>
+              <th className={cn(TH, "pr-4")}>Summa</th>
+            </tr>
+          </thead>
+          <tbody>
+            {detail.imports.map((row) => (
+              <tr
+                key={row.id}
+                className={cn("border-line hover:bg-subtle border-b transition-colors last:border-b-0", row.undone && "bg-subtle")}
+              >
+                <td className="px-4 py-2.5">
+                  <Link href={ROUTES.importDetail(row.id)} className="text-link break-all hover:underline" data-no-translit>
+                    {row.fileName || `#${row.id}`}
+                  </Link>
+                  {row.undone ? <span className="text-warn block text-meta">Bekor qilingan</span> : null}
+                  {row.deliveryDate ? (
+                    <span className="text-ink-faint block text-meta">{`Yetkazish: ${dayTitle(row.deliveryDate)}`}</span>
+                  ) : null}
+                </td>
+                <td className="px-3 py-2.5 whitespace-nowrap">
+                  <span className="text-ink tabular">{row.at ? formatDateTime(row.at) : "—"}</span>
+                  {row.by?.fullName ? (
+                    <span className="text-ink-faint block text-meta" data-no-translit>
+                      {row.by.fullName}
+                    </span>
+                  ) : null}
+                </td>
+                <td className={TD}>{countText(row.rowsTotal)}</td>
+                <td className={TD}>{countText(row.created)}</td>
+                <td className={TD}>{countText(row.skipped)}</td>
+                <td className={cn(TD, "text-ink pr-4 font-semibold")}>{moneyText(row.totalAmount)}</td>
               </tr>
             ))}
           </tbody>

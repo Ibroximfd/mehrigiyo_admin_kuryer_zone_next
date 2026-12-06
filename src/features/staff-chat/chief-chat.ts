@@ -243,6 +243,43 @@ export function withoutChiefDirects(channels: readonly StaffChannel[]): StaffCha
   return channels.filter((channel) => !isChiefPairChannel(channel));
 }
 
+// ─────────────────────────────────────────────────────────────────────────────
+// Yozishmalar va «Yangi chat» (egasi, 2026-12-06)
+// ─────────────────────────────────────────────────────────────────────────────
+
+/** Suhbatdosh bilan kamida bitta xabar bor (yoki o'qilmagan son) — chat ro'yxatda turadi. */
+export function hasConversation(row: ChiefPeerRow): boolean {
+  return row.channel?.lastMessage != null || row.peer.channel?.lastMessage != null || row.unread > 0;
+}
+
+/**
+ * Ro'yxatda faqat yozishmasi bor suhbatdoshlar — Telegram chatlari kabi, hamma
+ * logist oldindan ochiq turmaydi. Yangi suhbat «Yangi chat» dan boshlanadi;
+ * hozir ochiq (hali bo'sh) lichka birinchi xabargacha ro'yxatda qoladi.
+ */
+export function conversationRows(rows: readonly ChiefPeerRow[], activeChannelId: number | null): ChiefPeerRow[] {
+  return rows.filter(
+    (row) => hasConversation(row) || (activeChannelId !== null && row.channelId === activeChannelId),
+  );
+}
+
+/**
+ * Qidiruvda yozishmasi yo'q mos suhbatdoshlar — «Yangi chat boshlash»
+ * bo'limi: ismni yozib, darhol yangi chat ochish mumkin. Bo'sh qidiruvda — hech kim.
+ */
+export function newChatMatches(
+  rows: readonly ChiefPeerRow[],
+  conversations: readonly ChiefPeerRow[],
+  search: string,
+): ChiefPeerRow[] {
+  if (!search.trim()) return [];
+  const listed = new Set(conversations.map((row) => row.key));
+  return filterPeerRows(
+    rows.filter((row) => !listed.has(row.key)),
+    search,
+  );
+}
+
 /** Ism bo'yicha suzish (lotin/kirill farqisiz qidiruv serverda; bu — tezkor lokal suzgich). */
 export function filterPeerRows(rows: readonly ChiefPeerRow[], search: string): ChiefPeerRow[] {
   const needle = search.trim().toLowerCase();

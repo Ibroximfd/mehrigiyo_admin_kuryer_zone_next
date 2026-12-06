@@ -7,6 +7,9 @@ import type { LogistOrder } from "@/features/orders/types";
 import { parseDate } from "@/lib/format";
 import { asArray, asBool, asInt, asOptionalInt, asOptionalString, asRecord, asString, isRecord } from "@/lib/parse";
 
+import { mapTransferHistory, TRANSFER_HISTORY_LABELS } from "./transfer-history";
+import type { TransferHistory } from "./transfer-history";
+
 /**
  * Bosh kuryer (backend K1, 2026-10-30 §C; `21_TUZILMA_V2` §4.5). Bosh
  * kuryer — o'rin (operator akkaunti) + `chief_courier` roli, qamrovi
@@ -70,6 +73,12 @@ export type OrderHistoryEntry = {
   actor: string | null;
   courier: string | null;
   text: string | null;
+  /** `cancelled` (201 B2): `payload.cancel_reason`; boshqasida — `null`. */
+  reason: string | null;
+  /** `cancelled` — `payload.cancel_note`; `returned_to_chief` — kuryer izohi `payload.note`. */
+  note: string | null;
+  /** Kuryerdan kuryerga uzatish qatori (hujjat 203 §7.2); boshqasida — `null`. */
+  transfer: TransferHistory | null;
 };
 
 /**
@@ -113,13 +122,18 @@ export function mapChiefOrderDetail(raw: unknown): ChiefOrderDetail {
     dispatchedBy: mapDispatchedBy(order.dispatched_by ?? json.dispatched_by),
     history: asArray(json.history).map((item) => {
       const row = asRecord(item);
+      const transfer = mapTransferHistory(row);
       return {
         at: parseDate(row.at),
         action: asString(row.action),
-        actor: personName(row.actor),
+        // Uzatish qatorida aktor `payload` ichida ham kelishi mumkin (203 §7.2).
+        actor: personName(row.actor) ?? transfer?.actor ?? null,
         courier: personName(row.courier),
         // Bosh kuryer qaytarganda matn `payload.text` da keladi (166 §6.4).
         text: asOptionalString(row.text) ?? asOptionalString(asRecord(row.payload).text),
+        reason: asOptionalString(asRecord(row.payload).cancel_reason),
+        note: asOptionalString(asRecord(row.payload).cancel_note ?? asRecord(row.payload).note),
+        transfer,
       };
     }),
   };
@@ -255,7 +269,20 @@ export const HISTORY_LABELS: Record<string, string> = {
   report_date_changed: "Hisobot kuni o'zgartirildi",
   // Fayldan yuklangan zakaz (javob 189 §2): odatda server matni (`payload.text`) ko'rinadi.
   imported: "Fayldan yuklandi",
+  // 201 B2: bekor qilish (sababi `payload` da) va kuryer atkazidan keyin bosh kuryerga qaytish.
+  cancelled: "Bekor qilindi",
+  returned_to_chief: "Kuryer atkaz qildi — sizga qaytdi",
+  // Hujjat 203 §7.2: kuryerdan kuryerga uzatish so'rovi va uning yakuni.
+  ...TRANSFER_HISTORY_LABELS,
 };
+
+/** Tarix nuqtasi rangi: bekor — xavf, qaytgan va ochiq uzatish so'rovi — ogohlantirish, qolgani — brend. */
+export function historyTone(action: string): "danger" | "warn" | "brand" {
+  const code = action.replace(/^order\./, "");
+  if (code === "cancelled") return "danger";
+  if (code === "returned_to_chief" || code === "courier_transfer_requested") return "warn";
+  return "brand";
+}
 
 /** Tarix yorlig'i. Kod `order.` prefiksi bilan kelsa ham (lenta turi) — bir xil; notanish kod o'z holicha. */
 export function historyLabel(action: string): string {

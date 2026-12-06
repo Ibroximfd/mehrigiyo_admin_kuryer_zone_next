@@ -26,6 +26,9 @@ import { ANSWERS_192_CHAT } from "./answers-192-chat";
 import { ANSWERS_192_CHIEF } from "./answers-192-chief";
 import { QR_193 } from "./qr-193";
 import { QOLLANMA_183 } from "./qollanma-183";
+import { ANSWER_199 } from "./answer-199";
+import { CHAT_1206 } from "./chat-1206";
+import { COURIER_TRANSFER_203 } from "./courier-transfer-203";
 
 /**
  * Rus lug'ati — bo'limlar bo'yicha bo'lingan. Bir xil kalit ikki joyda
@@ -58,4 +61,7 @@ export const RU_DICTIONARY: Dictionary = {
   ...ANSWERS_192_CHIEF,
   ...QR_193,
   ...QOLLANMA_183,
+  ...ANSWER_199,
+  ...CHAT_1206,
+  ...COURIER_TRANSFER_203,
 };

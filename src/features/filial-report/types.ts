@@ -34,6 +34,8 @@ export type FilialOrders = {
    * hujjat 190 §3). Server hisoblaydi; kalit kelmasa (eski server) — `null`, chizilmaydi.
    */
   undelivered: number | null;
+  /** «Shoshilinch (hozir)» — hozir faol shoshilinchlar (197 H8); kalit kelmasa — `null`, chizilmaydi. */
+  urgent: number | null;
 };
 
 /** Manzillar (149 Q2 dagi to'rt son): `addressesTotal = delivered + extra + refused` (server). */
@@ -63,8 +65,24 @@ export type FilialMoney = {
   closingDebt: number | null;
 };
 
-/** Fayldan yuklash (178 B) — hozir doim `null`, B qismi chiqqach to'ladi. */
-export type FilialImport = { id: number; fileName: string; created: number | null; at: Date | null };
+/**
+ * Fayldan yuklash (`last_import`, filial sahifasida `imports[]`, 197 A11). Hamma
+ * son serverdan; eski server bermagan kalit — `null`, chizilmaydi.
+ */
+export type FilialImport = {
+  id: number;
+  fileName: string;
+  rowsTotal: number | null;
+  created: number | null;
+  skipped: number | null;
+  totalAmount: number | null;
+  at: Date | null;
+  by: { id: number | null; fullName: string } | null;
+  committedAt: Date | null;
+  deliveryDate: string | null;
+  /** Yuklash bekor qilingan (undo, 189 §1.7). */
+  undone: boolean;
+};
 
 export type FilialCard = {
   filial: SalesCenter;
@@ -145,6 +163,9 @@ export type FilialHandover = {
   at: Date | null;
   /** Faqat o'zi yozgan va yozilgan kuni (server hal qiladi). */
   canDelete: boolean;
+  /** Bekor qilingan yozuv ro'yxatda qoladi, summaga kirmaydi (197 B5). */
+  cancelled: boolean;
+  cancelledAt: Date | null;
 };
 
 export type FilialDetail = FilialCard & {
@@ -172,6 +193,7 @@ export function mapFilialOrders(raw: unknown): FilialOrders {
     delivered: num(json.delivered),
     refused: num(json.refused),
     undelivered: num(json.undelivered),
+    urgent: num(json.urgent),
   };
 }
 
@@ -201,11 +223,30 @@ export function mapFilialMoney(raw: unknown): FilialMoney {
   };
 }
 
-function mapImport(raw: unknown): FilialImport | null {
+/** Shaxs — `{id, full_name}` yoki faqat ism satri; yo'q bo'lsa `null`. */
+function mapPerson(raw: unknown): { id: number | null; fullName: string } | null {
+  if (isRecord(raw)) return { id: asOptionalInt(raw.id), fullName: asString(raw.full_name ?? raw.name) };
+  const name = asOptionalString(raw);
+  return name ? { id: null, fullName: name } : null;
+}
+
+function mapFilialImport(raw: unknown): FilialImport | null {
   if (!isRecord(raw)) return null;
   const id = asOptionalInt(raw.id);
   if (id === null) return null;
-  return { id, fileName: asString(raw.file_name), created: num(raw.created), at: parseDate(raw.at) };
+  return {
+    id,
+    fileName: asString(raw.file_name).trim(),
+    rowsTotal: num(raw.rows_total),
+    created: num(raw.created),
+    skipped: num(raw.skipped),
+    totalAmount: num(raw.total_amount),
+    at: parseDate(raw.at),
+    by: mapPerson(raw.by),
+    committedAt: parseDate(raw.committed_at),
+    deliveryDate: isoDay(raw.delivery_date),
+    undone: asBool(raw.undone),
+  };
 }
 
 function isoDay(value: unknown): string | null {
@@ -223,7 +264,7 @@ export function mapFilialCard(raw: unknown): FilialCard | null {
     orders: mapFilialOrders(json.orders),
     addresses: mapFilialAddresses(json.addresses),
     money: mapFilialMoney(json.money),
-    lastImport: mapImport(json.last_import),
+    lastImport: mapFilialImport(json.last_import),
   };
 }
 
@@ -274,15 +315,18 @@ export function mapFilialHandover(raw: unknown): FilialHandover | null {
   const json = asRecord(raw);
   const id = asOptionalInt(json.id);
   if (id === null) return null;
-  const by = asRecord(json.by);
+  const cancelled = asBool(json.cancelled);
   return {
     id,
     date: asString(json.date),
     amount: num(json.amount),
     note: asOptionalString(json.note),
-    by: isRecord(json.by) ? { id: asOptionalInt(by.id), fullName: asString(by.full_name ?? by.name) } : null,
+    by: mapPerson(json.by),
     at: parseDate(json.at),
-    canDelete: asBool(json.can_delete),
+    // Bekor qilingan yozuvni qayta bekor qilib bo'lmaydi — tugma chizilmaydi.
+    canDelete: asBool(json.can_delete) && !cancelled,
+    cancelled,
+    cancelledAt: parseDate(json.cancelled_at),
   };
 }
 
@@ -335,7 +379,7 @@ export function mapFilialDetail(raw: unknown): FilialDetail | null {
       .map(mapFilialHandover)
       .filter((row): row is FilialHandover => row !== null),
     imports: asArray(json.imports)
-      .map(mapImport)
+      .map(mapFilialImport)
       .filter((row): row is FilialImport => row !== null),
   };
 }

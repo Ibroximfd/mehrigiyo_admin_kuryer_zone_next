@@ -12,6 +12,7 @@ import {
   updateMessages,
   upsertServerMessage,
 } from "./cache";
+import { mapReactions } from "./reactions";
 import { currentChatSelf } from "./self";
 import { mapStaffMessage } from "./types";
 import type { StaffMessage } from "./types";
@@ -73,11 +74,22 @@ export function isOwnRead(event: SocketEvent, username: string | null): boolean 
   return Boolean(login && username && login === username);
 }
 
-/** Tahrir hodisasida ✓✓ belgisi bizdagi nusxadan qoladi (u kamaymaydi). */
+/**
+ * Tahrir hodisasida ✓✓ belgisi bizdagi nusxadan qoladi (u kamaymaydi).
+ * Reaksiyalar ham bizdagidan: hodisa hammaga bitta yuk bilan ketadi, undagi
+ * `mine` qabul qiluvchi uchun hisoblanmagan — reaksiya faqat `staff_reaction`
+ * bilan yangilanadi (logist sayti bilan bir xil). O'chirilgan xabarda — yo'q.
+ */
 function withKnownRead(data: { pages: { messages: StaffMessage[] }[] }, message: StaffMessage): StaffMessage {
   for (const page of data.pages) {
     const known = page.messages.find((item) => item.id === message.id);
-    if (known) return { ...message, isRead: known.isRead || message.isRead };
+    if (known) {
+      return {
+        ...message,
+        isRead: known.isRead || message.isRead,
+        reactions: message.isDeleted ? [] : known.reactions,
+      };
+    }
   }
   return message;
 }
@@ -146,8 +158,18 @@ export function applyChatEvent(queryClient: QueryClient, event: SocketEvent, con
       scheduleRefresh(queryClient, queryKeys.staffChatPeers);
       return true;
     }
-    // Reaksiya, «yozmoqda», obuna javoblari — bosh kuryer UI sida yo'q.
-    case "staff_reaction":
+    case "staff_reaction": {
+      // `{channel_id, message_id, reactions}` — ro'yxat TO'LIQ almashadi (157 §5).
+      const channelId = asOptionalInt(event.channel_id);
+      const messageId = asOptionalInt(event.message_id);
+      if (channelId === null || messageId === null) return false;
+      const reactions = mapReactions(event.reactions);
+      updateMessages(queryClient, channelId, (data) =>
+        patchMessage(data, messageId, (message) => ({ ...message, reactions })),
+      );
+      return true;
+    }
+    // «Yozmoqda», obuna javoblari — bosh kuryer UI sida yo'q.
     case "staff_typing":
     case "staff_subscribed":
     case "staff_subscribe_denied":

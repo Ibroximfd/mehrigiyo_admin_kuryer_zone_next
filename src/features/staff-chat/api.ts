@@ -1,9 +1,11 @@
 import { api } from "@/lib/api-client";
 import { ENDPOINTS } from "@/lib/api-constants";
-import { asInt, asRecord } from "@/lib/parse";
+import { asInt, asRecord, isRecord } from "@/lib/parse";
 
 import { mapChatLookup, mapChatPeers } from "./chief-chat";
 import type { ChatLookupQuery, ChatLookupResult, ChatPeer } from "./chief-chat";
+import { mapReactions } from "./reactions";
+import type { MessageReaction, ReactionKind } from "./reactions";
 import { currentChatSelf } from "./self";
 import { mapStaffChannel, mapStaffMessage, mapStaffMessagesPage } from "./types";
 import type { StaffChannel, StaffMessage, StaffMessagesPage, StaffPeerKind } from "./types";
@@ -113,6 +115,32 @@ export async function editStaffMessage(messageId: number, text: string): Promise
 /** O'chirish — xabar lentada «o'chirildi» bo'lib qoladi. */
 export async function deleteStaffMessage(messageId: number): Promise<void> {
   await api.delete(ENDPOINTS.staffMessage(messageId), { fallbackError: "Xabarni o'chirishda xatolik" });
+}
+
+/**
+ * Javobdagi yangi reaksiyalar ro'yxati; server bermasa `null` — optimistik
+ * holat qoladi va WS `staff_reaction` uni to'g'rilaydi.
+ */
+function toReactions(raw: unknown): MessageReaction[] | null {
+  const json = asRecord(raw);
+  const source = isRecord(json.message) ? json.message : json;
+  return Array.isArray(source.reactions) ? mapReactions(source.reactions) : null;
+}
+
+/** Reaksiya qo'yadi; bir xodim — bir xabarga bitta (yangisi eskisini almashtiradi). */
+export async function setStaffReaction(messageId: number, reaction: ReactionKind): Promise<MessageReaction[] | null> {
+  const raw = await api.post<unknown>(ENDPOINTS.staffMessageReactions(messageId), {
+    json: { reaction },
+    fallbackError: "Reaksiya qo'yishda xatolik",
+  });
+  return toReactions(raw);
+}
+
+export async function clearStaffReaction(messageId: number): Promise<MessageReaction[] | null> {
+  const raw = await api.delete<unknown>(ENDPOINTS.staffMessageReactions(messageId), {
+    fallbackError: "Reaksiyani olib tashlashda xatolik",
+  });
+  return toReactions(raw);
 }
 
 /** O'qildi kursori — faqat oldinga suriladi. */

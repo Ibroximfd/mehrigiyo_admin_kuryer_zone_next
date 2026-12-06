@@ -1,6 +1,7 @@
 "use client";
 
-import { BadgeCheck, CopyCheck, Gift, LoaderCircle, MapPin, Pencil, Phone, TriangleAlert, Users } from "lucide-react";
+import type { LucideIcon } from "lucide-react";
+import { BadgeCheck, Check, CopyCheck, Cpu, Eye, Gift, LoaderCircle, MapPin, Pencil, Phone, Sparkles, TriangleAlert, Users } from "lucide-react";
 
 import { StatusPill } from "@/components/kit/status-pill";
 import { Button } from "@/components/ui/button";
@@ -8,9 +9,19 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { dayTitle } from "@/lib/iso-day";
 import { cn } from "@/lib/utils";
 
-import { MATCH_LABEL, PAYMENT_LABEL, VERDICT_COLOR, VERDICT_LABEL, rowCodeColor, rowCodeText } from "../codes";
+import {
+  MATCH_LABEL,
+  PAYMENT_LABEL,
+  RESOLVED_BY_COLOR,
+  VERDICT_COLOR,
+  VERDICT_LABEL,
+  rejectedGuessText,
+  resolvedByText,
+  rowCodeColor,
+  rowCodeText,
+} from "../codes";
 import { UNIT_LABEL, confidenceText, money, phoneText, rowsLabel } from "../display";
-import type { ImportItem, ImportRow } from "../types";
+import type { ImportItem, ImportRow, ResolvedBy } from "../types";
 
 /**
  * Ko'rib chiqishdagi bitta qator (= bitta zakaz). Hamma maydon serverdan:
@@ -27,6 +38,7 @@ export function ImportRowCard({
   onToggleInclude,
   onEdit,
   onConfirmAmount,
+  onAcceptPhone,
 }: {
   row: ImportRow;
   /** Viloyat, tuman — lug'atdan tayyor matn. */
@@ -39,6 +51,8 @@ export function ImportRowCard({
   onToggleInclude: (include: boolean) => void;
   onEdit: () => void;
   onConfirmAmount: () => void;
+  /** 201 R5: `phone_suggestion` ni qabul qilish — `PATCH rows/{row}/ {phone}`. */
+  onAcceptPhone: (phone: string) => void;
 }) {
   const isError = row.verdict === "error";
   const extraCodes = row.codes.filter((code) => code !== "same_client_open");
@@ -58,6 +72,15 @@ export function ImportRowCard({
         <span className="text-ink text-dense tabular font-semibold">{rowsLabel(row)}</span>
         {row.verdict ? <StatusPill label={VERDICT_LABEL[row.verdict]} color={VERDICT_COLOR[row.verdict]} size="sm" /> : null}
         {row.duplicateAck ? <StatusPill label="Takror — siz kiritgansiz" color="var(--info)" Icon={CopyCheck} size="sm" /> : null}
+        {/* «Dastur o'qidi» — oddiy holat, har qatorda shovqin; faqat AI va «Ko'rib chiqing» belgilanadi. */}
+        {row.resolvedBy && row.resolvedBy !== "code" ? (
+          <StatusPill
+            label={resolvedByText(row.resolvedBy, row.aiFields)}
+            color={RESOLVED_BY_COLOR[row.resolvedBy]}
+            Icon={RESOLVED_BY_ICON[row.resolvedBy]}
+            size="sm"
+          />
+        ) : null}
         <div className="ml-auto flex items-center gap-2">
           <label
             className={cn(
@@ -114,6 +137,18 @@ export function ImportRowCard({
             </span>
             {row.contactPhone ? <span className="tabular">{`Qo'shimcha telefon: ${phoneText(row.contactPhone)}`}</span> : null}
           </p>
+          {row.phoneSuggestion && row.phoneSuggestion !== row.phone ? (
+            <div className="bg-info-soft flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-lg px-3 py-2">
+              <p className="text-info text-meta min-w-0 flex-1">
+                {"Faylda to'g'ri raqam topildi: "}
+                <span className="tabular font-semibold">{phoneText(row.phoneSuggestion)}</span>
+              </p>
+              <Button size="sm" variant="outline" disabled={busy} onClick={() => onAcceptPhone(row.phoneSuggestion ?? "")}>
+                <Check />
+                Qabul qilish
+              </Button>
+            </div>
+          ) : null}
           <p className="text-ink-muted text-dense flex items-start gap-1">
             <MapPin className="mt-0.5 size-3.5 shrink-0" aria-hidden />
             <span className="min-w-0">
@@ -177,6 +212,7 @@ export function ImportRowCard({
 
       <p className="text-ink-muted text-meta flex flex-wrap gap-x-3 gap-y-0.5">
         {row.paymentMethod ? <span>{`To'lov: ${PAYMENT_LABEL[row.paymentMethod]}`}</span> : null}
+        {row.orderCount !== null && row.orderCount > 1 ? <span className="tabular">{`Buyurtma soni: ${row.orderCount}`}</span> : null}
         {row.deliveryDate ? <span>{`Yetkazish: ${dayTitle(row.deliveryDate)}`}</span> : null}
         {row.orderRef ? (
           <span>
@@ -198,40 +234,59 @@ export function ImportRowCard({
         ) : null}
       </p>
 
-      {row.duplicateOf ? (
+      {row.duplicateOf?.kind === "visible" ? (
         <p className="text-warn text-meta flex items-center gap-1.5 font-medium">
           <CopyCheck className="size-3.5 shrink-0" aria-hidden />
           <span>
             {"Shu mijozga shu mahsulotlar bilan zakaz bor: "}
             <span className="tabular" data-no-translit>
-              {row.duplicateOf.orderNumber || row.duplicateOf.id}
+              {row.duplicateOf.order.orderNumber || row.duplicateOf.order.id}
             </span>
           </span>
         </p>
       ) : null}
-      {row.sameClientOpen && row.sameClientOpen.orders.length > 0 ? (
+      {/* 197 H3: boshqa bosh kuryerning zakazi — raqami va kuryeri berilmaydi, faqat «bor». */}
+      {row.duplicateOf?.kind === "other_chief" ? (
+        <p className="text-warn text-meta flex items-center gap-1.5 font-medium">
+          <CopyCheck className="size-3.5 shrink-0" aria-hidden />
+          <span>Boshqa bosh kuryerda shu mijozga shu mahsulotlar bilan zakaz bor</span>
+        </p>
+      ) : null}
+      {/* 197 A3: fayl ichidagi takror sukutda chiqarilgan — qaysi qatorning takrori. */}
+      {row.duplicateOfRow !== null ? (
+        <p className="text-warn text-meta flex items-center gap-1.5 font-medium">
+          <CopyCheck className="size-3.5 shrink-0" aria-hidden />
+          <span className="tabular">{`Fayldagi ${row.duplicateOfRow}-qator bilan bir xil`}</span>
+        </p>
+      ) : null}
+      {row.sameClientOpen && (row.sameClientOpen.orders.length > 0 || row.sameClientOpen.otherChief) ? (
         <div className="text-info text-meta flex items-start gap-1.5">
           <Users className="mt-0.5 size-3.5 shrink-0" aria-hidden />
-          <div className="min-w-0">
-            <p className="font-medium">Mijozning boshqa ochiq zakazi bor</p>
-            <ul className="text-ink-muted mt-0.5 flex flex-col gap-0.5">
-              {row.sameClientOpen.orders.map((order) => (
-                <li key={order.id} className="flex flex-wrap gap-x-2">
-                  <span className="tabular text-ink" data-no-translit>
-                    {order.orderNumber || order.id}
-                  </span>
-                  {order.salesFilial ? <span data-no-translit>{order.salesFilial}</span> : null}
-                  {order.courier ? (
-                    <span>
-                      {"Kuryer: "}
-                      <span data-no-translit>{order.courier}</span>
-                    </span>
-                  ) : (
-                    <span>Kuryer berilmagan</span>
-                  )}
-                </li>
-              ))}
-            </ul>
+          <div className="flex min-w-0 flex-col gap-0.5">
+            {row.sameClientOpen.orders.length > 0 ? (
+              <>
+                <p className="font-medium">Mijozning boshqa ochiq zakazi bor</p>
+                <ul className="text-ink-muted flex flex-col gap-0.5">
+                  {row.sameClientOpen.orders.map((order) => (
+                    <li key={order.id || order.orderNumber} className="flex flex-wrap gap-x-2">
+                      <span className="tabular text-ink" data-no-translit>
+                        {order.orderNumber || order.id}
+                      </span>
+                      {order.salesFilial ? <span data-no-translit>{order.salesFilial}</span> : null}
+                      {order.courier ? (
+                        <span>
+                          {"Kuryer: "}
+                          <span data-no-translit>{order.courier}</span>
+                        </span>
+                      ) : (
+                        <span>Kuryer berilmagan</span>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              </>
+            ) : null}
+            {row.sameClientOpen.otherChief ? <p className="font-medium">Bu mijozda boshqa bosh kuryerda ochiq zakaz bor</p> : null}
           </div>
         </div>
       ) : null}
@@ -285,9 +340,27 @@ function ItemLine({ item }: { item: ImportItem }) {
           </span>
         ) : null}
       </span>
+      {item.rejectedGuess ? (
+        <span className="text-warn text-meta flex flex-wrap items-center gap-x-2">
+          <Sparkles className="size-3.5 shrink-0" aria-hidden />
+          <span className="font-medium">{rejectedGuessText(item.rejectedGuess)}</span>
+          {item.rejectedGuess.fileUnitPrice !== null ? (
+            <span className="tabular">{`Faylda: ${money(item.rejectedGuess.fileUnitPrice)}`}</span>
+          ) : null}
+          {item.rejectedGuess.catalogPrice !== null ? (
+            <span className="tabular">{`Katalogda: ${money(item.rejectedGuess.catalogPrice)}`}</span>
+          ) : null}
+        </span>
+      ) : null}
     </li>
   );
 }
+
+const RESOLVED_BY_ICON: Record<ResolvedBy, LucideIcon> = {
+  code: Cpu,
+  ai: Sparkles,
+  manual_needed: Eye,
+};
 
 function Amount({ label, value, strong = false }: { label: string; value: string; strong?: boolean }) {
   return (

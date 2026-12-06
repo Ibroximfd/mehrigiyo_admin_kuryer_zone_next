@@ -1,7 +1,8 @@
 "use client";
 
-import { ArrowLeft, Link2, LoaderCircle, Receipt, RefreshCw, Unlink } from "lucide-react";
+import { ArrowLeft, FileUp, Link2, LoaderCircle, Receipt, RefreshCw, Unlink } from "lucide-react";
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
+import type { DragEvent } from "react";
 import { toast } from "sonner";
 
 import { ConfirmDialog } from "@/components/kit/confirm-dialog";
@@ -19,6 +20,7 @@ import { groupByDay } from "../display";
 import { staffChatErrorMessage, writeBlockText } from "../error-hints";
 import type { StaffChannel, StaffMessage, StaffOrderRef } from "../types";
 import { useChatRoom } from "../use-chat-room";
+import { useToggleReaction } from "../use-reactions";
 import { useChatLookup } from "./chat-lookup";
 import { ChatComposer } from "./chat-composer";
 import { ForwardDialog } from "./forward-dialog";
@@ -64,6 +66,8 @@ export function ChatRoom({
   const [forwarding, setForwarding] = useState<StaffMessage | null>(null);
   const [highlighted, setHighlighted] = useState<number | null>(null);
   const [attachOn, setAttachOn] = useState(true);
+  /** Fayl xona ustiga sudralmoqda — Telegram'dagidek tashlab yuborish. */
+  const [dropping, setDropping] = useState(false);
 
   const scrollRef = useRef<HTMLDivElement>(null);
   const stick = useRef(true);
@@ -129,6 +133,14 @@ export function ChatRoom({
     setReplyTo(null);
   };
 
+  const sendVoice = (file: File, seconds: number) => {
+    stick.current = true;
+    room.enqueue({ text: "", file, duration: seconds, replyTo, order: takeOrder() });
+    setReplyTo(null);
+  };
+
+  const react = useToggleReaction();
+
   const actions: BubbleActions = {
     onReply: (message) => {
       setEditing(null);
@@ -140,14 +152,47 @@ export function ChatRoom({
     },
     onDelete: setDeleting,
     onForward: setForwarding,
+    onReact: react,
     onRetry: room.retry,
     onDiscard: room.discard,
     onJumpToReply: jumpTo,
     onOpenOrder,
   };
 
+  const acceptsDrop = !writeBlock && !editing;
+  const isFileDrag = (event: DragEvent) => event.dataTransfer.types.includes("Files");
+
   return (
-    <div className="flex h-full min-w-0 flex-col">
+    <div
+      className="relative flex h-full min-w-0 flex-col"
+      onDragOver={(event) => {
+        if (!isFileDrag(event)) return;
+        // Fayl doim ushlanadi: qabul qilinmasa ham brauzer uni ochib, yozilgan matn yo'qolmasin.
+        event.preventDefault();
+        event.dataTransfer.dropEffect = acceptsDrop ? "copy" : "none";
+        if (acceptsDrop && !dropping) setDropping(true);
+      }}
+      onDragLeave={(event) => {
+        // Ichki element ustiga o'tish ham «leave» beradi — faqat xonadan chiqqanda.
+        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDropping(false);
+      }}
+      onDrop={(event) => {
+        if (!isFileDrag(event)) return;
+        event.preventDefault();
+        setDropping(false);
+        if (acceptsDrop) sendFiles(Array.from(event.dataTransfer.files));
+      }}
+    >
+      {dropping ? (
+        <div
+          aria-hidden
+          className="bg-surface/85 pointer-events-none absolute inset-2 z-20 flex flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-brand backdrop-blur-sm"
+        >
+          <FileUp className="text-brand size-8" />
+          <p className="text-ink text-body font-semibold">Faylni shu yerga tashlang</p>
+          <p className="text-ink-faint text-meta">Rasm, hujjat yoki ovoz — darhol yuboriladi</p>
+        </div>
+      ) : null}
       <header className="border-line bg-surface flex shrink-0 items-center gap-3 border-b px-3 py-3 sm:px-5">
         <button
           type="button"
@@ -271,6 +316,7 @@ export function ChatRoom({
             onCancelEdit={() => setEditing(null)}
             onSubmit={send}
             onFiles={sendFiles}
+            onVoice={sendVoice}
             onEditSave={(text) => {
               if (!editing) return;
               room.edit.mutate({ id: editing.id, text }, { onSuccess: () => setEditing(null) });

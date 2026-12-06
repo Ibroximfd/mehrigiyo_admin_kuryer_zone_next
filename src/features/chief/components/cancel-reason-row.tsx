@@ -5,22 +5,21 @@ import { LoaderCircle, PackageX } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 
-import { Field, inputClass } from "@/components/kit/field";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { updateChiefCancelReason } from "@/features/chief/api";
 import { canEditCancelReason, cancelFixErrors, cancelFixFailure, initialCancelReason } from "@/features/chief/cancel-fix";
 import type { CancelFixField } from "@/features/chief/cancel-fix";
-import { FIX_NOTE_MAX } from "@/features/chief/closed-fix";
 import { hasErrors } from "@/features/chief/order-action-rules";
 import type { FieldErrors } from "@/features/chief/order-action-rules";
 import { storeOrderDetail } from "@/features/chief/order-cache";
-import { CANCEL_REASONS, CANCEL_REASON_NEEDS_NOTE, cancelReasonLabel } from "@/features/orders/cancel-reasons";
+import { cancelActorLabel, cancelReasonLabel } from "@/features/orders/cancel-reasons";
 import type { CancelReason } from "@/features/orders/cancel-reasons";
 import type { LogistOrder } from "@/features/orders/types";
 import { useSalesCenters } from "@/features/sales-centers/use-sales-centers";
 import { queryKeys } from "@/lib/query-keys";
-import { cn } from "@/lib/utils";
+
+import { CancelReasonFields } from "./cancel-reason-fields";
 
 /**
  * «Atkaz sababi» — atkaz zakazda sabab va izoh. Logistsiz (`auto_confirm`)
@@ -33,6 +32,9 @@ export function CancelReasonRow({ order }: { order: LogistOrder }) {
   if (order.status !== "cancelled") return null;
   const label = cancelReasonLabel(order.cancel?.reason);
   const note = order.cancel?.note?.trim() ?? "";
+  // 201 B1: kim bekor qildi — ism va rol; ro'yxatdan kelgan nusxada bo'sh bo'lishi mumkin.
+  const byName = order.cancel?.by?.trim() ?? "";
+  const byRole = cancelActorLabel(order.cancel?.byType);
   const editable = canEditCancelReason(order, centers);
   if (!label && !note && !editable) return null;
 
@@ -52,6 +54,14 @@ export function CancelReasonRow({ order }: { order: LogistOrder }) {
         {note ? (
           <span className="text-ink-faint text-meta" data-no-translit>
             {note}
+          </span>
+        ) : null}
+        {byName || byRole ? (
+          <span className="text-ink-faint text-meta">
+            {"Bekor qildi: "}
+            {byName ? <span data-no-translit>{byName}</span> : null}
+            {byName && byRole ? " · " : null}
+            {byRole ? <span>{byRole}</span> : null}
           </span>
         ) : null}
       </dd>
@@ -103,74 +113,38 @@ function CancelReasonDialog({ order, onClose }: { order: LogistOrder; onClose: (
             if (valid && !save.isPending) save.mutate();
           }}
         >
-          <DialogTitle className="flex items-center gap-2">
-            <PackageX className="text-brand size-4" aria-hidden />
-            Atkaz sababi
-          </DialogTitle>
-          <DialogDescription>
-            <span data-no-translit>{order.orderNumber}</span>
-            {" · zakaz logistsiz yopilgan, sababni siz tuzatasiz."}
-          </DialogDescription>
-
-          <fieldset className="mt-4" disabled={save.isPending}>
-            <legend className="text-ink mb-2 text-dense font-medium">Sabab</legend>
-            {currentLabel ? (
-              <p className="text-ink-faint text-meta mb-2">
-                {"Hozirgi: "}
-                <span className="text-ink-muted">{currentLabel}</span>
-              </p>
-            ) : null}
-            <div className="flex flex-col gap-1.5">
-              {CANCEL_REASONS.map((option) => (
-                <label
-                  key={option.value}
-                  className={cn(
-                    "flex cursor-pointer items-center gap-3 rounded-xl border px-3 py-2.5 text-dense",
-                    reason === option.value ? "border-brand bg-brand-soft text-ink" : "border-line text-ink-muted hover:bg-subtle",
-                  )}
-                >
-                  <input
-                    type="radio"
-                    name="cancel-reason"
-                    checked={reason === option.value}
-                    onChange={() => {
-                      setReason(option.value);
-                      setServerErrors((errors) => ({ ...errors, cancel_reason: undefined }));
-                      setServerMessage(null);
-                    }}
-                    className="accent-brand"
-                  />
-                  <span className="min-w-0 flex-1">{option.label}</span>
-                </label>
-              ))}
+          <div className="flex gap-3 pr-6">
+            <span aria-hidden className="bg-brand-soft mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-lg">
+              <PackageX className="text-brand size-4.5" />
+            </span>
+            <div className="min-w-0 flex-1">
+              <DialogTitle className="text-ink text-title">Atkaz sababi</DialogTitle>
+              <DialogDescription className="text-ink-muted text-dense mt-1">
+                <span className="tabular" data-no-translit>
+                  {order.orderNumber}
+                </span>
+                {" · zakaz logistsiz yopilgan, sababni siz tuzatasiz."}
+              </DialogDescription>
             </div>
-            {errorOf("cancel_reason") ? (
-              <p role="alert" className="text-danger text-meta mt-1.5 font-medium">
-                {errorOf("cancel_reason")}
-              </p>
-            ) : null}
-          </fieldset>
+          </div>
 
-          <Field
-            label="Izoh"
-            htmlFor="cancel-reason-note"
-            className="mt-3"
-            error={errorOf("cancel_note")}
-            hint={reason === CANCEL_REASON_NEEDS_NOTE ? "Majburiy — «Boshqa sabab» uchun" : "Ixtiyoriy"}
-          >
-            <input
-              id="cancel-reason-note"
-              value={note}
-              maxLength={FIX_NOTE_MAX}
-              disabled={save.isPending}
-              aria-invalid={Boolean(errorOf("cancel_note"))}
-              onChange={(event) => {
-                setNote(event.target.value);
-                setServerErrors((errors) => ({ ...errors, cancel_note: undefined }));
-              }}
-              className={inputClass}
-            />
-          </Field>
+          <CancelReasonFields
+            idPrefix="cancel-reason"
+            reason={reason}
+            note={note}
+            currentLabel={currentLabel}
+            disabled={save.isPending}
+            errors={{ cancel_reason: errorOf("cancel_reason"), cancel_note: errorOf("cancel_note") }}
+            onReasonChange={(next) => {
+              setReason(next);
+              setServerErrors((errors) => ({ ...errors, cancel_reason: undefined }));
+              setServerMessage(null);
+            }}
+            onNoteChange={(next) => {
+              setNote(next);
+              setServerErrors((errors) => ({ ...errors, cancel_note: undefined }));
+            }}
+          />
 
           <p className="text-ink-faint text-meta mt-3">Manzil sonini bu yerda o&apos;zgartirib bo&apos;lmaydi — uni logist tuzatadi.</p>
 
@@ -180,11 +154,11 @@ function CancelReasonDialog({ order, onClose }: { order: LogistOrder; onClose: (
             </p>
           ) : null}
 
-          <div className="mt-5 flex justify-end gap-2">
-            <Button type="button" variant="ghost" disabled={save.isPending} onClick={onClose}>
+          <div className="mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+            <Button type="button" variant="ghost" size="lg" disabled={save.isPending} onClick={onClose}>
               Bekor qilish
             </Button>
-            <Button type="submit" disabled={save.isPending || (touched && !valid)}>
+            <Button type="submit" size="lg" disabled={save.isPending || (touched && !valid)}>
               {save.isPending ? <LoaderCircle className="animate-spin" /> : null}
               Saqlash
             </Button>

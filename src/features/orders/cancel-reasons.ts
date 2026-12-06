@@ -45,3 +45,16 @@ export function cancelReasonLabel(reason: string | null | undefined): string {
   if (!key) return "";
   return CANCEL_REASONS.find((item) => item.value === key)?.label ?? EXTRA_LABELS[key] ?? key;
 }
+
+/** Kim bekor qilgani — rol so'zi (`cancel.by_kind`, 201 B1); notanish yoki bo'sh — `""`. */
+const CANCEL_ACTOR_LABELS: Readonly<Record<string, string>> = {
+  logist: "Logist",
+  chief_courier: "Bosh kuryer",
+  operator: "Operator",
+  system: "Tizim",
+  client: "Mijoz",
+};
+
+export function cancelActorLabel(kind: string | null | undefined): string {
+  return CANCEL_ACTOR_LABELS[(kind ?? "").trim()] ?? "";
+}

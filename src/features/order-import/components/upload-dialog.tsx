@@ -191,7 +191,7 @@ export function UploadDialog({
               />
             </Field>
             <p className="text-ink-faint text-meta -mt-1">
-              «Avto» — AI ishlasa AI, ishlamasa shablon bo&apos;yicha. Shablonga aynan mos fayl AI&apos;siz, bir necha soniyada o&apos;qiladi.
+              «Avto» — AI ishlasa AI, ishlamasa shablon bo&apos;yicha. Fayl odatda bir necha soniyada o&apos;qiladi, shablonga aynan mos fayl — AI&apos;siz.
             </p>
 
             <Field label="Izoh" htmlFor="import-note" error={errorOf("note")} hint="Ixtiyoriy">

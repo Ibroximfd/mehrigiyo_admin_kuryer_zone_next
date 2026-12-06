@@ -179,6 +179,79 @@ describe("ko'rinish yordamchilari", () => {
   });
 });
 
+describe("javob 197: yuklashlar, bekor qilingan «Topshirdim», shoshilinch", () => {
+  const IMPORT_JSON = {
+    id: 31,
+    file_name: " dec.xlsx ",
+    rows_total: 12,
+    created: 10,
+    skipped: 2,
+    total_amount: 4_200_000,
+    at: "2026-12-05T08:00:00Z",
+    by: { id: 4, full_name: "Bosh kuryer" },
+    committed_at: "2026-12-05T08:05:00Z",
+    delivery_date: "2026-12-06",
+    undone: true,
+  };
+
+  it("A11: `last_import` va `imports[]` to'liq shakli; idsiz element tashlanadi", () => {
+    const report = mapFilialReport({ filials: [{ filial: OWN, last_import: IMPORT_JSON }] });
+    expect(report.filials[0]!.lastImport).toMatchObject({
+      id: 31,
+      fileName: "dec.xlsx",
+      rowsTotal: 12,
+      created: 10,
+      skipped: 2,
+      totalAmount: 4_200_000,
+      by: { id: 4, fullName: "Bosh kuryer" },
+      deliveryDate: "2026-12-06",
+      undone: true,
+    });
+    expect(report.filials[0]!.lastImport?.committedAt).toBeInstanceOf(Date);
+    const detail = mapFilialDetail({ filial: OWN, imports: [IMPORT_JSON, { file_name: "idsiz.xlsx" }] });
+    expect(detail?.imports.map((item) => item.id)).toEqual([31]);
+  });
+
+  it("A11: eski shakl (`id, file_name, created, at`) — yangi kalitlar `null`/`false`", () => {
+    const old = mapFilialReport({ filials: [{ filial: OWN, last_import: { id: 3, file_name: "a.xlsx", created: 1, at: null } }] });
+    expect(old.filials[0]!.lastImport).toEqual({
+      id: 3,
+      fileName: "a.xlsx",
+      rowsTotal: null,
+      created: 1,
+      skipped: null,
+      totalAmount: null,
+      at: null,
+      by: null,
+      committedAt: null,
+      deliveryDate: null,
+      undone: false,
+    });
+  });
+
+  it("B5: bekor qilingan yozuv qoladi, bekor qilish tugmasi yo'q", () => {
+    const detail = mapFilialDetail({
+      filial: OWN,
+      handovers: [
+        { id: 4, date: "2026-12-02", amount: 50_000, can_delete: true, cancelled: true, cancelled_at: "2026-12-02T10:00:00Z" },
+        { id: 5, date: "2026-12-02", amount: 70_000, can_delete: true },
+      ],
+    });
+    expect(detail?.handovers[0]).toMatchObject({ id: 4, cancelled: true, canDelete: false });
+    expect(detail?.handovers[0]?.cancelledAt).toBeInstanceOf(Date);
+    expect(detail?.handovers[1]).toMatchObject({ id: 5, cancelled: false, cancelledAt: null, canDelete: true });
+  });
+
+  it("H8: `orders.urgent` — kartada va jamida; kalit kelmasa `null`", () => {
+    const report = mapFilialReport({
+      filials: [{ filial: OWN, orders: { urgent: 2 } }, { filial: HUB, orders: {} }],
+      totals: { orders: { urgent: 2 } },
+    });
+    expect(report.filials.map((card) => card.orders.urgent)).toEqual([2, null]);
+    expect(report.totals.orders.urgent).toBe(2);
+  });
+});
+
 describe("hujjat 190: «Yo'lda qolganlar» va zakazlar Excel'i", () => {
   it("`orders.undelivered` — server soni; kalit kelmasa `null`", () => {
     const report = mapFilialReport({

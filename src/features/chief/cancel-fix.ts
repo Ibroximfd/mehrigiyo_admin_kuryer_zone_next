@@ -67,6 +67,11 @@ function fieldHasCode(error: unknown, key: string, code: string): boolean {
   return list.some((item) => item.trim() === code);
 }
 
+/** `403 forbidden` + `fields.reason: not_auto_confirm` — filialda logist bor, amalni logist qiladi. */
+export function isNotAutoConfirmError(error: unknown): boolean {
+  return fieldHasCode(error, "reason", "not_auto_confirm");
+}
+
 /**
  * Server xatosi → matn. `403 forbidden` + `not_auto_confirm` — filialda logist
  * bor (sozlama o'zgargan): tuzatishni logist qiladi. `permission_denied` —
@@ -74,7 +79,7 @@ function fieldHasCode(error: unknown, key: string, code: string): boolean {
  */
 export function cancelFixFailure(error: unknown, fallback: string): CancelFixFailure {
   const code = errorCode(error);
-  if (fieldHasCode(error, "reason", "not_auto_confirm")) {
+  if (isNotAutoConfirmError(error)) {
     return {
       kind: "not_auto_confirm",
       message: "Bu filialda zakazni logist tasdiqlaydi — atkaz sababini logist tuzatadi",

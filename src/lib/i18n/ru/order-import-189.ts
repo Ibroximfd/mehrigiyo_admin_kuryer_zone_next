@@ -56,8 +56,8 @@ export const ORDER_IMPORT_189: Dictionary = {
   ".xlsx yoki .csv, 10 MB gacha, 2000 qatorgacha": "XLSX или CSV, до 10 МБ, до 2000 строк",
   "Faylni tanlang yoki shu yerga tashlang": "Выберите файл или перетащите сюда",
   "O'qish yo'li": "Способ чтения",
-  "«Avto» — AI ishlasa AI, ishlamasa shablon bo'yicha. Shablonga aynan mos fayl AI'siz, bir necha soniyada o'qiladi.":
-    "«Авто» — через AI, если он работает, иначе по шаблону. Файл, точно совпадающий с шаблоном, читается без AI за несколько секунд.",
+  "«Avto» — AI ishlasa AI, ishlamasa shablon bo'yicha. Fayl odatda bir necha soniyada o'qiladi, shablonga aynan mos fayl — AI'siz.":
+    "«Авто» — через AI, если он работает, иначе по шаблону. Файл обычно читается за несколько секунд, файл точно по шаблону — без AI.",
   "Shablonni yuklab olish": "Скачать шаблон",
   "Shablon yuklab olindi": "Шаблон скачан",
   "Shablonni yuklab bo'lmadi": "Не удалось скачать шаблон",
@@ -170,8 +170,8 @@ export const ORDER_IMPORT_189: Dictionary = {
   "Bo'laklar": "Части",
   Qatorlar: "Строки",
   Yuklash: "Загрузить",
-  "Odatda 1–2 daqiqa; shablon fayl bir necha soniyada. Sahifani yopsangiz ham o'qish davom etadi — tarixdan qaytib ochasiz.":
-    "Обычно 1–2 минуты; файл по шаблону — несколько секунд. Если закроете страницу, чтение продолжится — откроете из истории.",
+  "Odatda bir necha soniya. Sahifani yopsangiz ham o'qish davom etadi — tarixdan qaytib ochasiz.":
+    "Обычно несколько секунд. Если закроете страницу, чтение продолжится — откроете из истории.",
   "Ko'p qatorli yuklash fonda yaratiladi. Sahifani yopsangiz ham davom etadi — natija shu yerda chiqadi.":
     "Большая загрузка создаётся в фоне. Если закроете страницу, процесс продолжится — результат появится здесь.",
 
@@ -347,4 +347,19 @@ export const ORDER_IMPORT_189: Dictionary = {
 
   // ── Mosliklar: kim saqlagan (E2E 2026-12-06, 40) ─────────────────────────
   Saqladi: "Сохранил",
+
+  // ── Javob 197: tez o'qish, tashlangan qatorlar, takrorlar ──────────────────
+  "AI ustunlarni aniqladi, qatorlarni dastur o'qidi": "AI определил столбцы, строки прочитала программа",
+  "{n} soniyada o'qildi": "прочитано за {n} сек",
+  "Faylda {n} qator tashlab yuborildi — zakaz emas": "Пропущено строк в файле: {n} — это не заказы",
+  Sarlavha: "Заголовок",
+  "Ustun nomlari": "Названия столбцов",
+  "Jami qatori": "Строка итога",
+  "Bo'sh qator": "Пустая строка",
+  "Fayldagi {n}-qator bilan bir xil": "Совпадает со строкой {n} файла",
+  "Boshqa bosh kuryerda shu mijozga shu mahsulotlar bilan zakaz bor":
+    "У другого главного курьера уже есть заказ этого клиента с этими товарами",
+  "Boshqa bosh kuryerda shu mijozga shu mahsulotlar bilan zakaz bor.":
+    "У другого главного курьера уже есть заказ этого клиента с этими товарами.",
+  "Bu mijozda boshqa bosh kuryerda ochiq zakaz bor": "У этого клиента есть открытый заказ у другого главного курьера",
 };

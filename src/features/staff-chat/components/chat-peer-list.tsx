@@ -1,11 +1,12 @@
 "use client";
 
-import { BellOff, LoaderCircle, MessagesSquare, Pin, RefreshCw, SearchX, WifiOff } from "lucide-react";
+import { BellOff, LoaderCircle, MessagesSquare, Pin, RefreshCw, SearchX, SquarePen, WifiOff } from "lucide-react";
 import { memo, useMemo } from "react";
 
 import { InitialsAvatar } from "@/components/kit/initials-avatar";
 import { SearchInput } from "@/components/kit/search-input";
 import { EmptyView, ErrorView } from "@/components/kit/state-views";
+import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { parseDate } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -13,18 +14,21 @@ import { cn } from "@/lib/utils";
 import { groupPeerRows, peerScopeText } from "../chief-chat";
 import type { ChiefPeerRow, PeerRowGroup } from "../chief-chat";
 import { kindLabel, listTime } from "../display";
+import { PeerPickRow } from "./peer-pick-row";
 
 export type PeerListState = "loading" | "error" | "ready";
 
 /**
- * «Logistlar» — hamma filialning faol logistlari, yozishmasi yo'qlari ham
- * (185 §3.3, Telegram kontaktlari kabi). Tartib serverda (qadalgan → oxirgi
- * xabar → ism); qator logist saytidagi «Bosh kuryerlar» qatori bilan bir xil.
+ * Chatlar — faqat yozishmasi bor logistlar (egasi, 2026-12-06: hamma logist
+ * oldindan ochiq turmaydi). Yangi suhbat — sarlavhadagi «Yangi chat» yoki
+ * qidiruvdagi «Yangi chat boshlash» bo'limidan. Tartib serverda (qadalgan →
+ * oxirgi xabar); qator logist saytidagi «Bosh kuryerlar» qatori bilan bir xil.
  * Onlayn holat yo'q (185 B.10). Bir nechta filial kelsa (192 §2.3) — filial
  * sarlavhalari bilan, o'z hubimiz tepada; bitta filial — avvalgidek tekis.
  */
 export function ChatPeerList({
   rows,
+  suggestions,
   total,
   ownFilialId,
   state,
@@ -36,10 +40,14 @@ export function ChatPeerList({
   pendingKey,
   onSelect,
   onRetry,
+  onCompose,
   isRefreshing,
 }: {
+  /** Qidiruvga mos yozishmalar. */
   rows: ChiefPeerRow[];
-  /** Qidiruvsiz qatorlar soni — «topilmadi» va «hali yo'q» ajratiladi. */
+  /** Qidiruvda yozishmasi yo'q mos logistlar — «Yangi chat boshlash». */
+  suggestions: ChiefPeerRow[];
+  /** Qidiruvsiz yozishmalar soni — «topilmadi» va «hali yo'q» ajratiladi. */
   total: number;
   /** O'z hubimiz (`chief/me.filial`) — guruhlar boshida; noma'lum — `null`. */
   ownFilialId: number | null;
@@ -52,6 +60,8 @@ export function ChatPeerList({
   pendingKey: string | null;
   onSelect: (row: ChiefPeerRow) => void;
   onRetry: () => void;
+  /** «Yangi chat» — logist tanlash paneli. */
+  onCompose: () => void;
   isRefreshing: boolean;
 }) {
   const groups = useMemo(() => groupPeerRows(rows, ownFilialId), [rows, ownFilialId]);
@@ -61,6 +71,16 @@ export function ChatPeerList({
     <div className="flex h-full min-h-0 flex-col">
       <div className="border-line flex shrink-0 items-center gap-2 border-b px-3 py-3">
         <h1 className="text-ink text-title min-w-0 flex-1 truncate font-bold">Chat</h1>
+        <button
+          type="button"
+          aria-label="Yangi chat"
+          title="Yangi chat"
+          disabled={state !== "ready"}
+          onClick={onCompose}
+          className="text-brand hover:bg-brand-soft focus-visible:ring-brand/40 rounded-lg p-2 outline-none transition-colors focus-visible:ring-2 disabled:opacity-60"
+        >
+          <SquarePen className="size-4.5" />
+        </button>
         <button
           type="button"
           aria-label="Ro'yxatni yangilash"
@@ -84,7 +104,9 @@ export function ChatPeerList({
       ) : null}
 
       <div className="scrollbar-thin min-h-0 flex-1 overflow-y-auto px-2 pb-3">
-        {grouped ? null : <p className="text-ink-faint px-2 pt-1 pb-1.5 text-micro uppercase">Logistlar</p>}
+        {grouped || state !== "ready" || rows.length === 0 ? null : (
+          <p className="text-ink-faint px-2 pt-1 pb-1.5 text-micro uppercase">Chatlar</p>
+        )}
         {state === "loading" ? (
           <div className="space-y-1 px-1" aria-hidden>
             {[0, 1, 2, 3, 4].map((index) => (
@@ -99,13 +121,19 @@ export function ChatPeerList({
           </div>
         ) : state === "error" ? (
           <ErrorView message={errorText ?? "Logistlar ro'yxatini yuklab bo'lmadi"} onRetry={onRetry} />
-        ) : total === 0 ? (
+        ) : total === 0 && suggestions.length === 0 && !search.trim() ? (
           <EmptyView
             Icon={MessagesSquare}
-            title="Faol logist yo'q"
-            description="Logistlar faollashtirilgach, ular shu ro'yxatda chiqadi."
+            title="Hali yozishma yo'q"
+            description="Logistga birinchi bo'lib yozing — chat shu yerda paydo bo'ladi."
+            action={
+              <Button onClick={onCompose}>
+                <SquarePen />
+                Yangi chat
+              </Button>
+            }
           />
-        ) : rows.length === 0 ? (
+        ) : rows.length === 0 && suggestions.length === 0 ? (
           <EmptyView Icon={SearchX} title="Logist topilmadi" description="Ism yoki filial nomini boshqacha yozib ko'ring." />
         ) : (
           groups.map((group) => (
@@ -125,6 +153,22 @@ export function ChatPeerList({
             </section>
           ))
         )}
+        {state === "ready" && suggestions.length > 0 ? (
+          <section aria-label="Yangi chat boshlash" className="pt-1">
+            <h2 className="text-ink-faint px-2 pt-2 pb-1.5 text-micro uppercase">Yangi chat boshlash</h2>
+            <ul className="flex flex-col gap-0.5">
+              {suggestions.map((row) => (
+                <PeerPickRow
+                  key={row.key}
+                  row={row}
+                  pending={pendingKey === row.key}
+                  disabled={pendingKey !== null}
+                  onPick={onSelect}
+                />
+              ))}
+            </ul>
+          </section>
+        ) : null}
       </div>
     </div>
   );

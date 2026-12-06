@@ -146,4 +146,12 @@ export const FILIAL_REPORT_187: Dictionary = {
   // ── Kassa: ayirilgan karta (190 §2) ─────────────────────────────────────
   "karta sotuv ichida": "карта внутри продаж",
   "Ayirilgan karta": "Вычтенная карта",
+
+  // ── Javob 197: shoshilinch, bekor qilingan «Topshirdim», yuklashlar ──────
+  "Shoshilinch (hozir)": "Срочные (сейчас)",
+  "Bekor qilingan — summaga kirmaydi": "Отменено — не входит в сумму",
+  "Fayldan yuklashlar": "Загрузки из файла",
+  "Fayl nomini bossangiz — yuklash ochiladi.": "Нажмите на имя файла — откроется загрузка.",
+  Yuklandi: "Загружено",
+  Yaratildi: "Создано",
 };

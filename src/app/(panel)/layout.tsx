@@ -7,6 +7,7 @@ import { MainScrollMemory } from "@/components/panel/main-scroll-memory";
 import { PanelShell } from "@/components/panel/panel-shell";
 import { RequireAuth } from "@/components/require-auth";
 import { ChiefSiteGate } from "@/features/chief/components/chief-site-gate";
+import { CourierTransferLive } from "@/features/courier-transfer/components/courier-transfer-live";
 import { ChatLive } from "@/features/staff-chat/components/chat-live";
 
 /**
@@ -34,6 +35,8 @@ export default function PanelLayout({
           <ChiefSiteGate>{children}</ChiefSiteGate>
           {/* Logistlar chati soketi va menyudagi son (hujjat 179/185) — butun panelda. */}
           <ChatLive />
+          {/* Kuryer almashish hodisalari (hujjat 203 §7.3) — menyudagi son, ro'yxat va zakaz belgisi. */}
+          <CourierTransferLive />
         </Suspense>
       </PanelShell>
     </RequireAuth>

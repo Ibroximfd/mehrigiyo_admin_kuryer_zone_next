@@ -94,12 +94,25 @@ export function OrderOverview({
           {NOW_CHIPS.map((chip) => (
             <NowChipView key={chip.kind} chip={chip} value={orders[chip.key]} onDrill={onDrill} />
           ))}
-          {/* Yo'lda qolganlar (190 §3) — server soni; ro'yxati «Zakazlar Excel» da. Kalit kelmasa — chizilmaydi. */}
-          {orders.undelivered !== null ? (
-            <p className="text-ink-muted ml-auto flex items-baseline gap-1.5 text-meta">
-              <span>Yo&apos;lda qolganlar</span>
-              <span className="text-ink tabular text-dense font-semibold">{countText(orders.undelivered)}</span>
-            </p>
+          {orders.urgent !== null || orders.undelivered !== null ? (
+            <div className="ml-auto flex flex-wrap items-baseline gap-x-4 gap-y-1">
+              {/* Shoshilinch (197 H8) — hozir faol shoshilinchlar, server soni. Kalit kelmasa — chizilmaydi. */}
+              {orders.urgent !== null ? (
+                <p className="text-ink-muted flex items-baseline gap-1.5 text-meta">
+                  <span>Shoshilinch (hozir)</span>
+                  <span className={cn("tabular text-dense font-semibold", orders.urgent > 0 ? "text-danger" : "text-ink")}>
+                    {countText(orders.urgent)}
+                  </span>
+                </p>
+              ) : null}
+              {/* Yo'lda qolganlar (190 §3) — server soni; ro'yxati «Zakazlar Excel» da. Kalit kelmasa — chizilmaydi. */}
+              {orders.undelivered !== null ? (
+                <p className="text-ink-muted flex items-baseline gap-1.5 text-meta">
+                  <span>Yo&apos;lda qolganlar</span>
+                  <span className="text-ink tabular text-dense font-semibold">{countText(orders.undelivered)}</span>
+                </p>
+              ) : null}
+            </div>
           ) : null}
         </div>
       </div>

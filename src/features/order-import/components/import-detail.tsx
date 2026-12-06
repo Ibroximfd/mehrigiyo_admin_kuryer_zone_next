@@ -14,8 +14,8 @@ import { formatDateTime } from "@/lib/format";
 import { dayTitle } from "@/lib/iso-day";
 
 import { cancelImport, downloadImportFile, downloadTemplate } from "../api";
-import { STATUS_COLOR, STATUS_LABEL, failureHelp } from "../codes";
-import { count } from "../display";
+import { STATUS_COLOR, STATUS_LABEL, failureHelp, readModeText } from "../codes";
+import { count, secondsText } from "../display";
 import { importErrorText } from "../failure";
 import type { ImportDetail } from "../types";
 import { useImportDetail, useRefreshImport } from "../use-import";
@@ -83,6 +83,7 @@ function DetailHeader({ detail }: { detail: ImportDetail }) {
     onError: (error) => toast.error(importErrorText(error, "Asl faylni yuklab bo'lmadi")),
   });
   const before = detail.sameFileImport;
+  const readText = readModeText(detail.parser, detail.readMode);
 
   return (
     <section className={`${BOX} flex flex-col gap-3 px-4 py-4 sm:px-5`}>
@@ -118,10 +119,14 @@ function DetailHeader({ detail }: { detail: ImportDetail }) {
         </div>
       </div>
 
-      {detail.parser ? (
+      {readText ? (
         <p className="text-ink-muted text-meta flex flex-wrap items-center gap-2">
           {detail.parser === "ai" ? <Sparkles className="size-3.5" aria-hidden /> : null}
-          <span>{detail.parser === "ai" ? "AI o'qidi" : "Shablon bo'yicha o'qildi"}</span>
+          <span>{readText}</span>
+          {/* 197 §2: o'qish vaqti — faqat server bergan bo'lsa. */}
+          {detail.parseSeconds !== null ? (
+            <span className="tabular">{`· ${secondsText(detail.parseSeconds)} soniyada o'qildi`}</span>
+          ) : null}
           {detail.aiFallback ? (
             <span className="text-warn font-medium">AI ishlamadi — shablon ishlatildi</span>
           ) : null}
@@ -222,7 +227,7 @@ function BusyPanel({ detail }: { detail: ImportDetail }) {
       ) : null}
       <p className="text-ink-faint text-meta">
         {parsing
-          ? "Odatda 1–2 daqiqa; shablon fayl bir necha soniyada. Sahifani yopsangiz ham o'qish davom etadi — tarixdan qaytib ochasiz."
+          ? "Odatda bir necha soniya. Sahifani yopsangiz ham o'qish davom etadi — tarixdan qaytib ochasiz."
           : "Ko'p qatorli yuklash fonda yaratiladi. Sahifani yopsangiz ham davom etadi — natija shu yerda chiqadi."}
       </p>
     </section>

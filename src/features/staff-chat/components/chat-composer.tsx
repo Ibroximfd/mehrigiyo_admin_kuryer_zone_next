@@ -1,13 +1,14 @@
 "use client";
 
-import { LoaderCircle, Paperclip, Pencil, SendHorizontal, X } from "lucide-react";
+import { LoaderCircle, Mic, Paperclip, Pencil, SendHorizontal, Trash2, X } from "lucide-react";
 import { useRef, useState } from "react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
+import { useVoiceRecorder } from "@/hooks/use-voice-recorder";
 import { cn } from "@/lib/utils";
 
-import { kindLabel } from "../display";
+import { formatDuration, kindLabel } from "../display";
 import { insertAtCaret } from "../emoji";
 import { TEXT_TOO_LONG_TEXT } from "../error-hints";
 import { sendChatCommand } from "../live";
@@ -26,6 +27,10 @@ const COUNTER_FROM = STAFF_TEXT_LIMIT - 300;
  * Shift+Enter — yangi qator, emoji, bir nechta fayl (har biri alohida xabar),
  * nusxalangan rasmni joylash, javob va tahrir qatori. Tahrirda fayl ostidagi
  * izoh bo'shatilishi mumkin. Matn chegarasi 4096 (185 §3.7).
+ *
+ * Ovozli xabar (egasi, 2026-12-06 — Telegram'dagidek): maydon bo'sh bo'lsa
+ * yuborish tugmasi o'rnida mikrofon; yozilayotganda — bekor qilish, vaqt va
+ * yuborish. Ovoz oddiy audio fayl bo'lib davomiyligi bilan ketadi (audio ≤ 15 MB).
  */
 export function ChatComposer({
   channelId,
@@ -36,6 +41,7 @@ export function ChatComposer({
   onCancelEdit,
   onSubmit,
   onFiles,
+  onVoice,
   onEditSave,
 }: {
   channelId: number;
@@ -46,6 +52,8 @@ export function ChatComposer({
   onCancelEdit: () => void;
   onSubmit: (text: string) => void;
   onFiles: (files: File[]) => void;
+  /** Yozib olingan ovoz — davomiyligi soniyada. */
+  onVoice: (file: File, seconds: number) => void;
   onEditSave: (text: string) => void;
 }) {
   const [draft, setDraft] = useState("");
@@ -54,6 +62,9 @@ export function ChatComposer({
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const typingAt = useRef(0);
+  const recorder = useVoiceRecorder();
+  /** Ovozni to'xtatish bir marta — tez ikki bosish ikki xabar yubormasin. */
+  const [stoppingVoice, setStoppingVoice] = useState(false);
 
   const currentEditId = editing?.id ?? null;
   if (currentEditId !== editingId) {
@@ -94,6 +105,25 @@ export function ChatComposer({
     textareaRef.current?.focus();
   };
 
+  const startVoice = () => {
+    void recorder.start().catch(() => toast.error("Mikrofonga ruxsat berilmadi — brauzer sozlamalarida ruxsat bering"));
+  };
+
+  const sendVoice = async () => {
+    if (stoppingVoice) return;
+    setStoppingVoice(true);
+    try {
+      const seconds = recorder.seconds;
+      const file = await recorder.stop();
+      if (file) onVoice(file, seconds);
+    } finally {
+      setStoppingVoice(false);
+    }
+  };
+
+  // Matn yo'q va tahrir emas — Telegram'dagidek yuborish o'rnida mikrofon.
+  const showMic = !editing && !draft.trim() && recorder.isSupported;
+
   const applyEmoji = (emoji: string) => {
     const node = textareaRef.current;
     const next = insertAtCaret(draft, node?.selectionStart ?? draft.length, node?.selectionEnd ?? draft.length, emoji);
@@ -116,6 +146,38 @@ export function ChatComposer({
         />
       ) : null}
 
+      {recorder.isRecording ? (
+        <div className="flex items-center gap-2 px-3 py-2.5 sm:px-4">
+          <button
+            type="button"
+            aria-label="Yozishni bekor qilish"
+            title="Yozishni bekor qilish"
+            onClick={recorder.cancel}
+            disabled={stoppingVoice}
+            className="text-danger hover:bg-danger-soft shrink-0 rounded-lg p-2.5 transition-colors disabled:pointer-events-none disabled:opacity-50"
+          >
+            <Trash2 className="size-5" />
+          </button>
+          <div
+            role="status"
+            className="bg-danger-soft text-danger flex h-10 min-w-0 flex-1 items-center gap-2.5 rounded-xl px-3.5 text-body font-medium"
+          >
+            <span className="bg-danger size-2 shrink-0 animate-pulse rounded-full" aria-hidden />
+            <span className="truncate">Ovoz yozilmoqda</span>
+            <span className="tabular ml-auto shrink-0">{formatDuration(recorder.seconds)}</span>
+          </div>
+          <Button
+            size="icon-lg"
+            aria-label="Ovozli xabarni yuborish"
+            title="Ovozli xabarni yuborish"
+            className="shrink-0"
+            disabled={stoppingVoice}
+            onClick={() => void sendVoice()}
+          >
+            {stoppingVoice ? <LoaderCircle className="size-4 animate-spin" /> : <SendHorizontal className="size-4" />}
+          </Button>
+        </div>
+      ) : (
       <div className="flex items-end gap-2 px-3 py-2.5 sm:px-4">
         <input
           ref={fileInputRef}
@@ -193,22 +255,36 @@ export function ChatComposer({
 
         <EmojiPicker onPick={applyEmoji} />
 
-        <Button
-          size="icon-lg"
-          aria-label={editing ? "Saqlash" : "Yuborish"}
-          disabled={(!draft.trim() && !captionEdit) || isSaving}
-          onClick={submit}
-          className="shrink-0"
-        >
-          {isSaving ? (
-            <LoaderCircle className="size-4 animate-spin" />
-          ) : editing ? (
-            <Pencil className="size-4" />
-          ) : (
-            <SendHorizontal className="size-4" />
-          )}
-        </Button>
+        {showMic ? (
+          <Button
+            size="icon-lg"
+            variant="outline"
+            aria-label="Ovozli xabar yozish"
+            title="Ovozli xabar yozish"
+            onClick={startVoice}
+            className="shrink-0"
+          >
+            <Mic className="size-4" />
+          </Button>
+        ) : (
+          <Button
+            size="icon-lg"
+            aria-label={editing ? "Saqlash" : "Yuborish"}
+            disabled={(!draft.trim() && !captionEdit) || isSaving}
+            onClick={submit}
+            className="shrink-0"
+          >
+            {isSaving ? (
+              <LoaderCircle className="size-4 animate-spin" />
+            ) : editing ? (
+              <Pencil className="size-4" />
+            ) : (
+              <SendHorizontal className="size-4" />
+            )}
+          </Button>
+        )}
       </div>
+      )}
     </div>
   );
 }

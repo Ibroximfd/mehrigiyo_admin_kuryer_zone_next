@@ -13,6 +13,9 @@ import {
   isRecord,
 } from "@/lib/parse";
 
+import { mapReactions } from "./reactions";
+import type { MessageReaction } from "./reactions";
+
 /**
  * Logistlar bilan chat (hujjat 179, backend javobi 185) — model va `fromJson`.
  *
@@ -152,6 +155,8 @@ export type StaffMessage = {
   canEdit: boolean | null;
   canDelete: boolean | null;
   editableUntil: string | null;
+  /** Reaksiyalar (157 §5) — tartib serverniki; yo'q — `[]`. */
+  reactions: MessageReaction[];
   /** Mahalliy nusxa: yuborilmoqda / yuborilmadi. */
   pending?: boolean;
   failed?: boolean;
@@ -354,6 +359,7 @@ export function mapStaffMessage(raw: unknown, self: ChatSelf = NO_CHAT_SELF): St
     canEdit: asKnownBool(json.can_edit),
     canDelete: asKnownBool(json.can_delete),
     editableUntil: asOptionalString(json.editable_until),
+    reactions: deleted ? [] : mapReactions(json.reactions),
   };
 }
 
@@ -544,6 +550,7 @@ export function createPendingStaffMessage(input: PendingStaffInput): StaffMessag
     canEdit: null,
     canDelete: null,
     editableUntil: null,
+    reactions: [],
     pending: true,
     outbox: {
       clientId,

@@ -1,13 +1,14 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { MessagesSquare, ServerCog } from "lucide-react";
+import { MessagesSquare, ServerCog, SquarePen } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { parseAsInteger, parseAsString, useQueryStates } from "nuqs";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 
 import { EmptyView, ErrorView } from "@/components/kit/state-views";
+import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useChiefMe } from "@/features/chief/use-chief-me";
 import { useOnlineStatus } from "@/hooks/use-online-status";
@@ -18,12 +19,13 @@ import { ROUTES } from "@/lib/routes";
 import { cn } from "@/lib/utils";
 
 import { fetchChatPeers, fetchStaffChannel, openDirectChannel } from "../api";
-import { chiefPeerRows, filterPeerRows, staffPeerOf } from "../chief-chat";
+import { chiefPeerRows, conversationRows, filterPeerRows, newChatMatches, staffPeerOf } from "../chief-chat";
 import type { ChatPeer, ChiefPeerRow } from "../chief-chat";
 import { staffChatErrorMessage } from "../error-hints";
 import type { StaffChannel } from "../types";
 import { ChatPeerList } from "./chat-peer-list";
 import { ChatRoom } from "./chat-room";
+import { NewChatPanel } from "./new-chat-panel";
 
 /** Ro'yxatdagi suhbatdoshdan — kanal javobi kelguncha xona sarlavhasi uchun. */
 function channelFromPeer(peer: ChatPeer, channelId: number): StaffChannel {
@@ -62,6 +64,8 @@ export function ChatScreen() {
   const router = useRouter();
   const online = useOnlineStatus();
   const [search, setSearch] = useState("");
+  // «Yangi chat» — ro'yxat o'rnida hamma logistlar (Telegram'dagi kontaktlar kabi).
+  const [composing, setComposing] = useState(false);
   const [params, setParams] = useQueryStates({
     channel: parseAsInteger,
     attach: parseAsString,
@@ -79,7 +83,10 @@ export function ChatScreen() {
   // O'z hubimiz logistlari tepada (192 §2.3); `chief/me` ChiefGate'da allaqachon keshda.
   const ownFilialId = useChiefMe().me?.filial?.id ?? null;
   const allRows = useMemo(() => chiefPeerRows(peers.data ?? [], [], ownFilialId), [peers.data, ownFilialId]);
-  const rows = useMemo(() => filterPeerRows(allRows, search), [allRows, search]);
+  // Ro'yxatda faqat yozishmalar (egasi, 2026-12-06); ochiq bo'sh lichka birinchi xabargacha qoladi.
+  const conversations = useMemo(() => conversationRows(allRows, channelId), [allRows, channelId]);
+  const rows = useMemo(() => filterPeerRows(conversations, search), [conversations, search]);
+  const suggestions = useMemo(() => newChatMatches(allRows, conversations, search), [allRows, conversations, search]);
   const activeRow = channelId === null ? null : (allRows.find((row) => row.channelId === channelId) ?? null);
 
   const channel = useQuery({
@@ -97,6 +104,9 @@ export function ChatScreen() {
     onSuccess: (opened) => {
       queryClient.setQueryData(queryKeys.staffChatChannel(opened.id), opened);
       void queryClient.invalidateQueries({ queryKey: queryKeys.staffChatPeers });
+      // Panel chat ochilgandan keyin yopiladi — kutish belgisi ko'rinadi, xatoda tanlov joyida qoladi.
+      setComposing(false);
+      setSearch("");
       void setParams({ channel: opened.id });
     },
     onError: (error) => toast.error(staffChatErrorMessage(error, "Chatni ochib bo'lmadi")),
@@ -105,9 +115,12 @@ export function ChatScreen() {
 
   const select = (row: ChiefPeerRow) => {
     if (row.channelId !== null) {
+      setComposing(false);
+      setSearch("");
       void setParams({ channel: row.channelId });
       return;
     }
+    if (open.isPending) return;
     open.mutate(row);
   };
 
@@ -149,21 +162,36 @@ export function ChatScreen() {
           roomOpen ? "hidden" : "flex",
         )}
       >
-        <ChatPeerList
-          rows={rows}
-          total={allRows.length}
-          ownFilialId={ownFilialId}
-          state={listState}
-          errorText={peers.isError ? staffChatErrorMessage(peers.error, "Logistlar ro'yxatini yuklab bo'lmadi") : null}
-          offline={!online}
-          search={search}
-          onSearchChange={setSearch}
-          activeChannelId={channelId}
-          pendingKey={pendingKey}
-          onSelect={select}
-          onRetry={() => void peers.refetch()}
-          isRefreshing={peers.isRefetching}
-        />
+        {composing ? (
+          <NewChatPanel
+            rows={allRows}
+            ownFilialId={ownFilialId}
+            state={listState}
+            errorText={peers.isError ? staffChatErrorMessage(peers.error, "Logistlar ro'yxatini yuklab bo'lmadi") : null}
+            pendingKey={pendingKey}
+            onPick={select}
+            onBack={() => setComposing(false)}
+            onRetry={() => void peers.refetch()}
+          />
+        ) : (
+          <ChatPeerList
+            rows={rows}
+            suggestions={suggestions}
+            total={conversations.length}
+            ownFilialId={ownFilialId}
+            state={listState}
+            errorText={peers.isError ? staffChatErrorMessage(peers.error, "Logistlar ro'yxatini yuklab bo'lmadi") : null}
+            offline={!online}
+            search={search}
+            onSearchChange={setSearch}
+            activeChannelId={channelId}
+            pendingKey={pendingKey}
+            onSelect={select}
+            onRetry={() => void peers.refetch()}
+            onCompose={() => setComposing(true)}
+            isRefreshing={peers.isRefetching}
+          />
+        )}
       </aside>
 
       <section className={cn("h-full min-w-0 flex-1 flex-col", roomOpen ? "flex" : "hidden md:flex")}>
@@ -195,8 +223,14 @@ export function ChatScreen() {
         ) : (
           <EmptyView
             Icon={MessagesSquare}
-            title="Logistni tanlang"
+            title="Chatni tanlang yoki yangisini boshlang"
             description="Zakaz bo'yicha savol bo'lsa, zakaz oynasidagi «Logistga yozish» tugmasi zakaz kartasini xabarga biriktiradi."
+            action={
+              <Button variant="outline" onClick={() => setComposing(true)} disabled={listState !== "ready"}>
+                <SquarePen />
+                Yangi chat
+              </Button>
+            }
             className="h-full"
           />
         )}

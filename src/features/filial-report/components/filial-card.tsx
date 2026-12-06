@@ -118,7 +118,10 @@ export function OwnChainNote({ filial }: { filial: FilialCard["filial"] }) {
   );
 }
 
-/** Oxirgi fayldan yuklash (178 B) — bosilsa o'sha yuklash ochiladi; server `null` bersa hech narsa chizilmaydi. */
+/**
+ * Oxirgi fayldan yuklash (178 B, 197 A11) — bosilsa o'sha yuklash ochiladi;
+ * server `null` bersa hech narsa chizilmaydi. Bekor qilingan yuklash — belgi bilan.
+ */
 export function LastImport({ value }: { value: FilialImport | null }) {
   if (!value) return null;
   return (
@@ -133,6 +136,7 @@ export function LastImport({ value }: { value: FilialImport | null }) {
       </span>
       {value.created !== null ? <span className="tabular shrink-0">{`· ${groupThousands(value.created)} zakaz`}</span> : null}
       {value.at ? <span className="tabular shrink-0">{`· ${formatDateTime(value.at)}`}</span> : null}
+      {value.undone ? <span className="text-warn shrink-0">· bekor qilingan</span> : null}
     </Link>
   );
 }
