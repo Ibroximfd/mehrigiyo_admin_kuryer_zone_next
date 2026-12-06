@@ -55,4 +55,9 @@ describe("dispatchFilters", () => {
   it("filtr yo'q — bo'sh obyekt (bosh kuryerda bu «hamma kuryersiz zakaz»)", () => {
     expect(dispatchFilters({})).toEqual({});
   });
+
+  it("192 §3.3: «Shu mijoz» filtri ham `filters` ga ketadi", () => {
+    expect(dispatchFilters({ sameClient: "true", zoneId: 2 })).toEqual({ same_client_open: "true", zone_id: 2 });
+    expect(dispatchFilters({ sameClient: "false" })).toEqual({ same_client_open: "false" });
+  });
 });

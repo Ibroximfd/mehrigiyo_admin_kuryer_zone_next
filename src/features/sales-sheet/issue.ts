@@ -55,6 +55,7 @@ export function idleCourierSheet(courier: CourierRef): CourierSheet {
     closing: {},
     salesAmount: 0,
     cashAmount: 0,
+    cardAmount: null,
     onlineAmount: 0,
     discountAmount: 0,
     addresses: 0,

@@ -5,7 +5,7 @@ import type { Zone } from "@/features/zones/types";
 import { mapLogistOrder } from "@/features/orders/types";
 import type { LogistOrder } from "@/features/orders/types";
 import { parseDate } from "@/lib/format";
-import { asArray, asBool, asInt, asOptionalString, asRecord, asString, isRecord } from "@/lib/parse";
+import { asArray, asBool, asInt, asOptionalInt, asOptionalString, asRecord, asString, isRecord } from "@/lib/parse";
 
 /**
  * Bosh kuryer (backend K1, 2026-10-30 §C; `21_TUZILMA_V2` §4.5). Bosh
@@ -14,26 +14,10 @@ import { asArray, asBool, asInt, asOptionalString, asRecord, asString, isRecord 
  * taqsimlaydi, kuryerlardan pul oladi va filiallarga topshiradi. Yakunlash
  * (yetkazildi / atkaz) — faqat logist.
  */
-export type ChiefPermission =
-  | "orders.dispatch"
-  | "couriers.manage"
-  | "zones.manage"
-  | "cash.accept"
-  | "warehouse.view_courier_stores"
-  | "view.analytics";
-
-/**
- * Dopusk kaliti javobda umuman bo'lmasa: `view.analytics` — ochiq (eski
- * javoblarda kalit yo'q, moliya bosh kuryerning o'z hisobi), qolganlari — yopiq.
- * Kalit `false` kelsa — har doim yopiq.
- */
-const OPEN_WHEN_MISSING: ReadonlySet<ChiefPermission> = new Set(["view.analytics"]);
-
 export type ChiefMe = {
   seat: { id: number; fullName: string; username: string };
   filial: { id: number; name: string } | null;
   regions: string[];
-  permissions: Record<string, boolean>;
   summary: {
     incoming: number;
     active: number;
@@ -47,6 +31,8 @@ export type ChiefMe = {
  * `GET chief/me/` — ikki shakl o'qiladi: K1 (`seat {id, full_name, username}`)
  * va v2 javobi (`seat_id`, `full_name` yuqori darajada). `regions: null` —
  * hamma viloyat (`scope=all`); sayt viloyat ro'yxatini bo'sh deb oladi.
+ * Dopusklar (`permissions`) o'qilmaydi: bosh kuryer saytida hamma bo'lim va amal
+ * har bir bosh kuryerga ochiq (egasi, 2026-12-06).
  */
 export function mapChiefMe(raw: unknown): ChiefMe {
   const json = asRecord(raw);
@@ -60,7 +46,6 @@ export function mapChiefMe(raw: unknown): ChiefMe {
     },
     filial: mapFilial(json.filial),
     regions: asArray(json.regions).map((code) => asString(code)).filter(Boolean),
-    permissions: mapPermissions(json),
     summary: {
       incoming: asInt(summary.incoming),
       active: asInt(summary.active),
@@ -70,41 +55,6 @@ export function mapChiefMe(raw: unknown): ChiefMe {
     },
   };
 }
-
-const CHIEF_PERMISSIONS: readonly ChiefPermission[] = [
-  "orders.dispatch",
-  "couriers.manage",
-  "zones.manage",
-  "cash.accept",
-  "warehouse.view_courier_stores",
-  "view.analytics",
-];
-
-/**
- * Dopusk — SAQLANGAN samarali to'plam (`DOPUSK_D_M` D-1): sukut runtime'da qo'shilmaydi,
- * B.L olib qo'ysa kaskad bilan bosh kuryerdan ham olinadi (D-2a). Ikki shakl o'qiladi:
- * lug'at `{kalit: bool}` (asosiy) va ro'yxat (`permissions` massiv yoki `permissions_list`) —
- * ro'yxat TO'LIQ to'plam, unda yo'q bosh kuryer kaliti yopiq (`view.analytics` ham).
- */
-function mapPermissions(json: Record<string, unknown>): Record<string, boolean> {
-  const permissions: Record<string, boolean> = {};
-  if (isRecord(json.permissions)) {
-    for (const [key, value] of Object.entries(json.permissions)) permissions[key] = value === true;
-    return permissions;
-  }
-  const list = Array.isArray(json.permissions) ? json.permissions : Array.isArray(json.permissions_list) ? json.permissions_list : null;
-  if (!list) return permissions;
-  for (const key of CHIEF_PERMISSIONS) permissions[key] = false;
-  for (const key of list) if (typeof key === "string") permissions[key] = true;
-  return permissions;
-}
-
-export function chiefCan(me: ChiefMe | null, permission: ChiefPermission): boolean {
-  if (!me) return false;
-  const value = me.permissions[permission];
-  return value === undefined ? OPEN_WHEN_MISSING.has(permission) : value;
-}
-
 
 export type ChiefOrderScope = "incoming" | "active" | "delivered" | "all";
 
@@ -122,7 +72,32 @@ export type OrderHistoryEntry = {
   text: string | null;
 };
 
-export type ChiefOrderDetail = { order: LogistOrder; history: OrderHistoryEntry[] };
+/**
+ * Zakazni shu bosh kuryerga bergan oxirgi logist (javob 192 §2.1) — faqat
+ * tafsilotda. `null`: kuryer orqali bog'langan, fayldan, juda eski yoki
+ * logist o'rni o'chirilgan — unda logist ro'yxatdan tanlanadi.
+ */
+export type DispatchedBy = { seatId: number | null; userId: number | null; fullName: string; at: Date | null };
+
+export type ChiefOrderDetail = { order: LogistOrder; history: OrderHistoryEntry[]; dispatchedBy: DispatchedBy | null };
+
+export function mapDispatchedBy(raw: unknown): DispatchedBy | null {
+  if (!isRecord(raw)) return null;
+  const userId = asOptionalInt(raw.user_id);
+  const seatId = asOptionalInt(raw.seat_id);
+  if (userId === null && seatId === null) return null;
+  return { seatId, userId, fullName: asString(raw.full_name).trim(), at: parseDate(raw.at) };
+}
+
+/**
+ * «Logistga yozish» uchun oldindan tanlangan suhbatdosh: lichka
+ * `POST channels/direct/ {peer_kind: "staff", peer_id: user_id}`. `user_id`
+ * yo'q — `null` (eski oqim: ro'yxatdan tanlash).
+ */
+export function dispatcherChatPeer(dispatchedBy: DispatchedBy | null): { id: number; fullName: string } | null {
+  if (dispatchedBy?.userId == null) return null;
+  return { id: dispatchedBy.userId, fullName: dispatchedBy.fullName };
+}
 
 /** Tarixdagi shaxs — satr yoki `{full_name}`; seed qatorlarida `actor: null` (N-5). */
 function personName(value: unknown): string | null {
@@ -131,8 +106,11 @@ function personName(value: unknown): string | null {
 
 export function mapChiefOrderDetail(raw: unknown): ChiefOrderDetail {
   const json = asRecord(raw);
+  const order = isRecord(json.order) ? json.order : asRecord(raw);
   return {
-    order: mapLogistOrder(isRecord(json.order) ? json.order : raw),
+    order: mapLogistOrder(order),
+    // Zakaz obyekti ichida yoki javob ildizida (192 §2.1) — ikkalasi ham o'qiladi.
+    dispatchedBy: mapDispatchedBy(order.dispatched_by ?? json.dispatched_by),
     history: asArray(json.history).map((item) => {
       const row = asRecord(item);
       return {
@@ -161,6 +139,15 @@ export type AutoAssignPreviewRow = {
    * Server bermasa `null`: karta `chief/orders/` dan alohida olinadi.
    */
   order: LogistOrder | null;
+  /** Zakaz turgan birlashtirilgan manzil (188 §3); yo'q — `null`. */
+  stopId: number | null;
+  /**
+   * Bitta kuryerga birga taklif qilingan guruh (to'xtash yoki bir mijozning bir
+   * manzildagi zakazlari, 188 §3) — zakazning o'zi ham ichida. Guruhsiz — `[]`.
+   */
+  groupOrderIds: string[];
+  /** Satrlar (`same_client_open` …) — bloklamaydi, faqat aytiladi. */
+  warnings: string[];
 };
 
 function asReason(value: unknown): AutoAssignReason {
@@ -178,6 +165,13 @@ export function mapAutoAssignPreview(raw: unknown): AutoAssignPreviewRow[] {
       courier: isRecord(row.courier) ? { id: asInt(courier.id), fullName: asString(courier.full_name) } : null,
       reason: asReason(row.reason),
       order: isRecord(row.order) ? mapLogistOrder(row.order) : null,
+      stopId: asOptionalInt(row.stop_id),
+      groupOrderIds: asArray(row.group_order_ids)
+        .map((id) => asString(id))
+        .filter(Boolean),
+      warnings: asArray(row.warnings)
+        .map((code) => asString(code))
+        .filter(Boolean),
     };
   });
 }
@@ -259,6 +253,8 @@ export const HISTORY_LABELS: Record<string, string> = {
   status_changed: "Holat o'zgardi",
   reopened_by_chief: "Bosh kuryer yo'lga qaytardi",
   report_date_changed: "Hisobot kuni o'zgartirildi",
+  // Fayldan yuklangan zakaz (javob 189 §2): odatda server matni (`payload.text`) ko'rinadi.
+  imported: "Fayldan yuklandi",
 };
 
 /** Tarix yorlig'i. Kod `order.` prefiksi bilan kelsa ham (lenta turi) — bir xil; notanish kod o'z holicha. */

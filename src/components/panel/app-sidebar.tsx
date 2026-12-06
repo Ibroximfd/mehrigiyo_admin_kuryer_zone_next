@@ -10,7 +10,9 @@ import { isNavActive, type NavItem } from "@/components/panel/nav";
 import { useNavItems } from "@/components/panel/use-nav-items";
 import { UserMenu } from "@/components/panel/user-menu";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { AcademyNavBadge } from "@/features/academy/components/academy-nav-badge";
 import { UrgentNavBadge } from "@/features/chief/components/urgent-nav-badge";
+import { ChatNavBadge } from "@/features/staff-chat/components/chat-nav-badge";
 import { SERVER_NAME } from "@/lib/api-constants";
 import { DEMO_MODE } from "@/lib/demo/mode";
 import { cn } from "@/lib/utils";
@@ -66,7 +68,7 @@ export function AppSidebar({
               <SidebarLink
                 key={item.href}
                 item={item}
-                active={isNavActive(pathname, item.href)}
+                active={isNavActive(pathname, item)}
                 collapsed={collapsed}
                 onNavigate={onNavigate}
               />
@@ -184,6 +186,12 @@ function SidebarLink({
           <span className={collapsed ? "sr-only" : "min-w-0 flex-1 truncate"}>{item.label}</span>
           {item.badge === "urgent" ? (
             <UrgentNavBadge surface="rail" className={collapsed ? "absolute top-0 right-0 h-4 min-w-4 px-1" : undefined} />
+          ) : null}
+          {item.badge === "chat" ? (
+            <ChatNavBadge surface="rail" className={collapsed ? "absolute top-0 right-0 h-4 min-w-4 px-1" : undefined} />
+          ) : null}
+          {item.badge === "academy" ? (
+            <AcademyNavBadge surface="rail" className={collapsed ? "absolute top-0 right-0 h-4 min-w-4 px-1" : undefined} />
           ) : null}
         </Link>
       </TooltipTrigger>

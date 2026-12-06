@@ -122,12 +122,12 @@ describe("sotuv jadvali — `mapSalesSheet` (hujjat 83 §2)", () => {
 
   it("tasdiqlanmagan sotuv (97 §3): `totals.pending_*`; yo'q yoki 0 — `null`", () => {
     const withPending = mapSalesSheet({ totals: { pending_sales_amount: 1_250_000, pending_cash_amount: 400_000 } });
-    expect(withPending.pending).toEqual({ salesAmount: 1_250_000, cashAmount: 400_000, moneyIncluded: false, addresses: 0, addressesIncluded: false, refusedAddresses: 0 });
+    expect(withPending.pending).toEqual({ salesAmount: 1_250_000, cashAmount: 400_000, cardAmount: 0, moneyIncluded: false, addresses: 0, addressesIncluded: false, refusedAddresses: 0 });
     // Hujjat 101 §6: pul darhol hisoblangan, manzillar tasdiqni kutmoqda.
     const included = mapSalesSheet({
       totals: { pending_sales_amount: 900_000, pending_cash_amount: 900_000, pending_in_cash: true, pending_addresses: 2, pending_refused_addresses: 1 },
     });
-    expect(included.pending).toEqual({ salesAmount: 900_000, cashAmount: 900_000, moneyIncluded: true, addresses: 2, addressesIncluded: false, refusedAddresses: 1 });
+    expect(included.pending).toEqual({ salesAmount: 900_000, cashAmount: 900_000, cardAmount: 0, moneyIncluded: true, addresses: 2, addressesIncluded: false, refusedAddresses: 1 });
     // Faqat atkaz kutilayotgan bo'lsa ham izoh chiqadi.
     expect(mapSalesSheet({ totals: { pending_refused_addresses: 1 } }).pending).toMatchObject({ salesAmount: 0, refusedAddresses: 1 });
     expect(mapSalesSheet({ totals: { pending_sales_amount: 0, pending_cash_amount: 0 } }).pending).toBeNull();

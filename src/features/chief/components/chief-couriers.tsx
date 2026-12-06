@@ -22,7 +22,6 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { createChiefCourier, fetchChiefCouriers, fetchChiefZones, updateChiefCourier } from "@/features/chief/api";
 import type { ChiefCourierPatch } from "@/features/chief/api";
 import { CourierCredentialsDialog } from "@/features/chief/components/courier-credentials-dialog";
-import { chiefCan } from "@/features/chief/types";
 import type { ChiefMe } from "@/features/chief/types";
 import { PasswordRevealDialog } from "@/features/couriers/components/courier-account";
 import type { Courier } from "@/features/couriers/types";
@@ -56,7 +55,6 @@ function statusOf(courier: Courier): Exclude<CourierStatus, "all"> {
  */
 export function ChiefCouriers({ me }: { me: ChiefMe }) {
   const queryClient = useQueryClient();
-  const canManage = chiefCan(me, "couriers.manage");
   const [filter, setFilter] = useQueryStates({
     q: parseAsString,
     status: parseAsStringLiteral(STATUSES),
@@ -126,12 +124,10 @@ export function ChiefCouriers({ me }: { me: ChiefMe }) {
           placeholder="Ism yoki telefon"
           className="w-full sm:ml-auto sm:w-64"
         />
-        {canManage ? (
-          <Button onClick={() => setEditing("new")} className="w-full sm:w-auto">
-            <Plus />
-            Kuryer qo&apos;shish
-          </Button>
-        ) : null}
+        <Button onClick={() => setEditing("new")} className="w-full sm:w-auto">
+          <Plus />
+          Kuryer qo&apos;shish
+        </Button>
       </div>
 
       {list.length > 0 ? <TeamFigures couriers={list} /> : null}
@@ -150,12 +146,10 @@ export function ChiefCouriers({ me }: { me: ChiefMe }) {
           title="Jamoangizda kuryer yo'q"
           description="Birinchi kuryerni qo'shing va uni zonaga biriktiring — zakazlar unga zona bo'yicha tushadi."
           action={
-            canManage ? (
-              <Button onClick={() => setEditing("new")}>
-                <Plus />
-                Kuryer qo&apos;shish
-              </Button>
-            ) : undefined
+            <Button onClick={() => setEditing("new")}>
+              <Plus />
+              Kuryer qo&apos;shish
+            </Button>
           }
           className="border-line bg-surface rounded-2xl border"
         />
@@ -179,7 +173,6 @@ export function ChiefCouriers({ me }: { me: ChiefMe }) {
               courier={courier}
               rating={ratingOf.get(courier.id) ?? null}
               zones={zoneList}
-              canManage={canManage}
               busy={update.isPending && update.variables?.courier.id === courier.id}
               onMove={(zoneId) => moveTo(courier, zoneId)}
               onEdit={() => setEditing(courier)}
@@ -241,7 +234,6 @@ function CourierRow({
   courier,
   rating,
   zones,
-  canManage,
   busy,
   onMove,
   onEdit,
@@ -253,7 +245,6 @@ function CourierRow({
   /** `null` — baho yo'q yoki reytinglar yuklanmagan. */
   rating: CourierRating | null;
   zones: Zone[];
-  canManage: boolean;
   busy: boolean;
   onMove: (zoneId: string) => void;
   onEdit: () => void;
@@ -297,7 +288,7 @@ function CourierRow({
 
       {courier.isActive ? <CourierLoad courier={courier} /> : null}
 
-      {courier.isActive && canManage ? (
+      {courier.isActive ? (
         <Select value={zoneId !== undefined ? String(zoneId) : NO_ZONE} onValueChange={onMove} disabled={busy}>
           <SelectTrigger aria-label={`${courier.fullName}: zona`} className="w-full sm:w-52">
             <SelectValue placeholder="Zona tanlang" />
@@ -317,34 +308,32 @@ function CourierRow({
         </span>
       )}
 
-      {canManage ? (
-        <span className="flex shrink-0 items-center gap-1">
-          {busy ? <LoaderCircle className="text-ink-faint size-4 animate-spin" aria-label="Saqlanmoqda" /> : null}
-          <Button size="icon-sm" variant="ghost" aria-label={`${courier.fullName}: tahrirlash`} onClick={onEdit}>
-            <Pencil />
+      <span className="flex shrink-0 items-center gap-1">
+        {busy ? <LoaderCircle className="text-ink-faint size-4 animate-spin" aria-label="Saqlanmoqda" /> : null}
+        <Button size="icon-sm" variant="ghost" aria-label={`${courier.fullName}: tahrirlash`} onClick={onEdit}>
+          <Pencil />
+        </Button>
+        <Button
+          size="icon-sm"
+          variant="ghost"
+          aria-label={`${courier.fullName}: login va parol`}
+          title="Login va parol"
+          onClick={onCredentials}
+        >
+          <KeyRound />
+        </Button>
+        {courier.isActive ? (
+          <Button size="sm" variant="ghost" onClick={onBlock} disabled={busy}>
+            <Ban />
+            Bloklash
           </Button>
-          <Button
-            size="icon-sm"
-            variant="ghost"
-            aria-label={`${courier.fullName}: login va parol`}
-            title="Login va parol"
-            onClick={onCredentials}
-          >
-            <KeyRound />
+        ) : (
+          <Button size="sm" variant="outline" onClick={onUnblock} disabled={busy}>
+            <ShieldCheck />
+            Blokdan chiqarish
           </Button>
-          {courier.isActive ? (
-            <Button size="sm" variant="ghost" onClick={onBlock} disabled={busy}>
-              <Ban />
-              Bloklash
-            </Button>
-          ) : (
-            <Button size="sm" variant="outline" onClick={onUnblock} disabled={busy}>
-              <ShieldCheck />
-              Blokdan chiqarish
-            </Button>
-          )}
-        </span>
-      ) : null}
+        )}
+      </span>
     </li>
   );
 }

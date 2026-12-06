@@ -5,6 +5,8 @@ import type { Courier } from "@/features/couriers/types";
 import { patchWarningCodes } from "@/features/orders/assign-warnings";
 import { mapLogistOrder } from "@/features/orders/types";
 import type { LogistOrder } from "@/features/orders/types";
+import { mapStopRef } from "@/features/stops/types";
+import type { StopRef } from "@/features/stops/types";
 import { mapZone } from "@/features/zones/types";
 import type { Zone } from "@/features/zones/types";
 import { api, ApiError } from "@/lib/api-client";
@@ -173,10 +175,14 @@ export function fetchChiefCandidates(orderId: string, signal?: AbortSignal): Pro
 }
 
 /** `courierId: null` — kuryerdan olib, zakazni yana «kelganlar» ga. */
+/**
+ * Bitta zakazni berish / kuryerdan olish. Zakaz birlashtirilgan manzilda bo'lsa
+ * butun manzil ko'chadi — javobda `stop: {id, order_ids}` (188 §3); `null` — oddiy berish.
+ */
 export function assignChiefOrder(
   orderId: string,
   courierId: number | null,
-): Promise<{ order: LogistOrder; warnings: string[] }> {
+): Promise<{ order: LogistOrder; warnings: string[]; stop: StopRef | null }> {
   return call(async () => {
     const raw = await api.post<unknown>(ENDPOINTS.chiefOrderAssign(orderId), {
       json: { courier_id: courierId },
@@ -186,6 +192,7 @@ export function assignChiefOrder(
     return {
       order: mapLogistOrder(isRecord(json.order) ? json.order : raw),
       warnings: patchWarningCodes(json),
+      stop: mapStopRef(json.stop),
     };
   });
 }
@@ -332,7 +339,8 @@ export function previewAutoAssign(filters: DispatchFilters, signal?: AbortSignal
 /** Ommaviy amallar serverda 120 soniyagacha ishlaydi (hujjat 68 §3). */
 const BULK_TIMEOUT_MS = 120_000;
 
-export type BulkAssignResult = AutoAssignResult & { matched: number | null };
+/** `warnings` — satrlar (188 §3: `same_client_open` — birlashmagan «shu mijoz» juftlari bor). */
+export type BulkAssignResult = AutoAssignResult & { matched: number | null; warnings: string[] };
 
 /**
  * Filtrdagi hamma kuryersiz zakazni bitta kuryerga beradi (hujjat 68 §2.1).
@@ -345,7 +353,11 @@ export function bulkAssignToCourier(courierId: number, filters: DispatchFilters)
       timeout: BULK_TIMEOUT_MS,
       fallbackError: "Kuryerga berishda xatolik",
     });
-    return { ...mapAutoAssignResult(raw), matched: asOptionalInt(asRecord(raw).matched) };
+    return {
+      ...mapAutoAssignResult(raw),
+      matched: asOptionalInt(asRecord(raw).matched),
+      warnings: patchWarningCodes(asRecord(raw)),
+    };
   });
 }
 
@@ -473,6 +485,22 @@ export async function updateChiefReportDate(
   if (input.note.trim()) json.note = input.note.trim();
   return mapChiefOrderDetail(
     await api.patch<unknown>(ENDPOINTS.chiefOrder(orderId), { json, fallbackError: "Hisobot kunini o'zgartirishda xatolik" }),
+  );
+}
+
+/**
+ * Atkaz sababini tuzatish (hujjat 187 §7) — faqat `auto_confirm` filial
+ * zakazida; boshqasida server `403 forbidden` (`fields.reason: not_auto_confirm`)
+ * qaytaradi. Qulflar hisobot kuni bilan bir xil. Javob — yangi detal.
+ */
+export async function updateChiefCancelReason(
+  orderId: string,
+  input: { reason: string; note: string },
+): Promise<ChiefOrderDetail> {
+  const json: Record<string, unknown> = { cancel_reason: input.reason };
+  if (input.note.trim()) json.cancel_note = input.note.trim();
+  return mapChiefOrderDetail(
+    await api.patch<unknown>(ENDPOINTS.chiefOrder(orderId), { json, fallbackError: "Atkaz sababini o'zgartirishda xatolik" }),
   );
 }
 

@@ -174,7 +174,6 @@ describe("demo rejim: backend v2 shakllari", () => {
       status: 409,
       data: { code: "order_closed" },
     });
-    expect(mapChiefMe((await get("/operator/chief/me/")).data).permissions["view.analytics"]).toBe(true);
   });
 
   it("logistga qaytarish: zakaz ro'yxatlardan chiqadi, qayta qaytarib bo'lmaydi", async () => {

@@ -10,12 +10,13 @@ import { useNowTick } from "@/hooks/use-now-tick";
 import { formatSom } from "@/lib/format";
 
 import { isOpenOrder, shortOrderNumber } from "../order-view";
-import { URGENT_STAGE_LABELS, urgentAgo, urgentStage } from "../urgent";
+import { URGENT_STAGE_LABELS, urgentAgo, urgentStage, urgentWording } from "../urgent";
 import type { UrgentOrder, UrgentStage } from "../urgent";
 import { useAckUrgent, useUrgentOrders } from "../use-urgent-orders";
 
 const STAGE_COLORS: Record<UrgentStage, string> = {
   unacked: "var(--danger)",
+  unseen: "var(--danger)",
   acked: "var(--warn)",
   with_courier: "var(--ok)",
 };
@@ -24,7 +25,8 @@ const STAGE_COLORS: Record<UrgentStage, string> = {
  * «Zakazlar» tepasidagi shoshilinch bo'lim (hujjat 123 §4): logist shoshilinch
  * qilib bergan HAMMA faol zakaz — oddiy ro'yxat filtri va sahifalashidan
  * mustaqil. Har birida bosqich: qabul qilinmagan → kuryerga bering → kuryerda.
- * Zakaz yo'q yoki server funksiyani bilmasa bo'lim chizilmaydi.
+ * Logist kuryerni o'zi tanlagan zakaz (hujjat 177) ham shu yerda: «Ko'rdim» va
+ * xohlasa «Almashtirish». Zakaz yo'q yoki server funksiyani bilmasa bo'lim chizilmaydi.
  */
 export function UrgentSection({
   canDispatch,
@@ -90,6 +92,7 @@ function UrgentRow({
 }) {
   const stage = urgentStage(order);
   const { urgent } = order;
+  const awaiting = stage === "unacked" || stage === "unseen";
 
   return (
     <li className="hover:bg-subtle flex flex-wrap items-center gap-x-4 gap-y-2.5 px-4 py-3.5 transition-colors sm:py-3">
@@ -128,6 +131,18 @@ function UrgentRow({
           <MapPin className="size-3 shrink-0" aria-hidden />
           <span className="truncate" data-no-translit>{formatDeliveryAddress(order) ?? "Manzil yo'q"}</span>
         </span>
+        {urgent.direct ? (
+          <span className="text-ink mt-1 flex flex-wrap gap-x-1.5 text-meta font-medium">
+            {urgent.directCourier?.fullName ? (
+              <>
+                <span>{"Logist to'g'ridan-to'g'ri kuryerga berdi: "}</span>
+                <span data-no-translit>{urgent.directCourier.fullName}</span>
+              </>
+            ) : (
+              <span>Logist to&apos;g&apos;ridan-to&apos;g&apos;ri kuryerga berdi</span>
+            )}
+          </span>
+        ) : null}
         <span className="text-ink-faint mt-1 flex flex-wrap gap-x-1.5 text-meta">
           {urgent.setBy?.fullName ? (
             <>
@@ -143,12 +158,17 @@ function UrgentRow({
             {`${reminderAfterMinutes} daqiqada qabul qilinmasa logistga xabar boradi`}
           </span>
         ) : null}
+        {stage === "unseen" ? (
+          <span className="text-ink-muted mt-1 block text-meta">
+            Zakaz allaqachon kuryerda. Kerak bo&apos;lsa kuryerni almashtiring.
+          </span>
+        ) : null}
       </button>
       <span className="grid w-full shrink-0 auto-cols-fr grid-flow-col gap-2 sm:flex sm:w-auto sm:justify-end sm:gap-1.5">
-        {stage === "unacked" ? (
+        {awaiting ? (
           <Button disabled={acking} onClick={onAck} className="sm:h-8 sm:px-3 sm:text-meta">
             {acking ? <LoaderCircle className="animate-spin" /> : <Check />}
-            Qabul qildim
+            {urgentWording(stage === "unseen").ack}
           </Button>
         ) : null}
         {canDispatch && isOpenOrder(order) ? (

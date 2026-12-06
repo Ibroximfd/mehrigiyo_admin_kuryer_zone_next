@@ -4,17 +4,17 @@ import { mapLogistOrder } from "@/features/orders/types";
 import { ApiError } from "@/lib/api-client";
 
 import {
-  URGENT_ALARM_MS,
-  alarmDue,
   awaitsAck,
   freshUnacked,
   isAckGone,
   isActiveUrgent,
+  isDirectNotice,
   isUrgentUnsupported,
   mapUrgentBoard,
   urgentAgo,
   urgentCounts,
   urgentStage,
+  urgentWording,
   withAck,
   withOrder,
   withoutAck,
@@ -112,6 +112,53 @@ describe("faol shoshilinchlar ro'yxati (§4.1)", () => {
   });
 });
 
+describe("logist kuryerni o'zi tanlagan zakaz (hujjat 177)", () => {
+  const courier = { id: 57, full_name: "Aziz Karimov" };
+  const direct = (extra: Record<string, unknown> = {}) =>
+    active("2026-12-05T10:00:00+05:00", { direct: true, direct_courier: courier, ...extra });
+
+  it("`direct` va `direct_courier` o'qiladi; eski serverda — `false` va `null`", () => {
+    const fresh = mapLogistOrder(raw("a", direct(), { courier }));
+    expect(fresh.urgent).toMatchObject({ direct: true, directCourier: { id: 57, fullName: "Aziz Karimov" } });
+    const old = mapLogistOrder(raw("b", active("2026-12-05T10:00:00+05:00")));
+    expect(old.urgent).toMatchObject({ direct: false, directCourier: null });
+  });
+
+  it("kuryerda va ko'rilmagan — «unseen»: tasdiq kutadi, lekin qabul qilish so'ralmaydi", () => {
+    const [order] = board([raw("a", direct(), { courier })]).orders;
+    expect(isDirectNotice(order)).toBe(true);
+    expect(awaitsAck(order)).toBe(true);
+    expect(urgentStage(order)).toBe("unseen");
+    expect(urgentCounts([order])).toEqual({ total: 1, unacked: 1 });
+    expect(urgentWording(true)).toMatchObject({ ack: "Ko'rdim", title: "Shoshilinch zakaz kuryerga berildi" });
+  });
+
+  it("«Ko'rdim» bosilgach — kuryerda; kuryer almashsa ham `direct` tarixi qoladi", () => {
+    const acked = direct({ acked_at: "2026-12-05T10:02:00+05:00" });
+    const [seen] = board([raw("a", acked, { courier })]).orders;
+    expect(urgentStage(seen)).toBe("with_courier");
+    const [swapped] = board([raw("b", acked, { courier: { id: 9, full_name: "Boshqa kuryer" } })]).orders;
+    expect(urgentStage(swapped)).toBe("with_courier");
+    expect(swapped.urgent.directCourier?.fullName).toBe("Aziz Karimov");
+  });
+
+  it("kuryerdan qaytarib olingan yoki yashirin o'rinda — oddiy shoshilinchdek qabul qilinadi", () => {
+    const [takenBack] = board([raw("a", direct(), { courier: null })]).orders;
+    expect(isDirectNotice(takenBack)).toBe(false);
+    expect(urgentStage(takenBack)).toBe("unacked");
+    const [hiddenSeat] = board([raw("b", direct(), { courier: { ...courier, is_virtual: true } })]).orders;
+    expect(isDirectNotice(hiddenSeat)).toBe(false);
+    expect(urgentStage(hiddenSeat)).toBe("unacked");
+    expect(urgentWording(false)).toMatchObject({ ack: "Qabul qildim", title: "Shoshilinch zakaz" });
+  });
+
+  it("to'g'ridan-to'g'ri bo'lmagan zakaz kuryerda tursa ham — «unseen» emas", () => {
+    const [order] = board([raw("a", active("2026-12-05T10:00:00+05:00"), { courier })]).orders;
+    expect(isDirectNotice(order)).toBe(false);
+    expect(urgentStage(order)).toBe("unacked");
+  });
+});
+
 describe("«necha vaqt oldin» yozuvi", () => {
   const now = new Date("2026-11-24T12:00:00+05:00");
   it("hozirgina / daqiqa / soat", () => {
@@ -188,13 +235,6 @@ describe("signal", () => {
   it("yangi tasdiqlanmagan zakaz — bir marta; tasdiqlangani hech qachon", () => {
     expect(freshUnacked(new Set(), orders).map((order) => order.id)).toEqual(["a"]);
     expect(freshUnacked(new Set(["a"]), orders)).toEqual([]);
-  });
-
-  it("tasdiqlanmagan bor ekan har 20 soniyada; yo'q bo'lsa jim", () => {
-    expect(alarmDue(1, null, 1_000)).toBe(true);
-    expect(alarmDue(1, 1_000, 1_000 + URGENT_ALARM_MS - 1)).toBe(false);
-    expect(alarmDue(1, 1_000, 1_000 + URGENT_ALARM_MS)).toBe(true);
-    expect(alarmDue(0, null, 1_000)).toBe(false);
   });
 });
 

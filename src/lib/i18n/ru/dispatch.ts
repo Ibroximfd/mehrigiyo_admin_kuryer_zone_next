@@ -36,9 +36,11 @@ export const DISPATCH: Dictionary = {
   "Jami zakaz": "Всего заказов",
   "Hech qaysi zonada emas · {x} tuman": "Не в зоне · районов: {x}",
   Viloyatsiz: "Без области",
-  "{x} kuryer": "курьеров: {x}",
+  // Faqat son (`{n}`): `{x}` «Mehrigiyo Bosh kuryer», «FLUTTER Kuryer» kabi
+  // nomlarni ham ushlab, «курьеров: Mehrigiyo Bosh» qilib qo'yardi.
+  "{n} kuryer": "{n} {n|курьер|курьера|курьеров}",
   // Zona kartasi: tumandagi kuryerga berilmagan zakazlar (egasi, 2026-11-23).
-  "{x} kuryersiz": "без курьера: {x}",
+  "{n} kuryersiz": "без курьера: {n}",
   // Zonalar — davrsiz «hozir ochiq» rejimi (118 §5).
   "Hozir ochiq zakazlar: kuryersiz va kuryerda — sanasidan qat'i nazar.": "Открытые сейчас заказы: без курьера и у курьера — независимо от даты.",
   "{x} o'chirildi": "{x} удалена",

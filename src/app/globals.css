@@ -1826,3 +1826,8 @@ html[data-i18n-pending] body > * {
 @utility pb-bottom-nav {
   padding-bottom: calc(4rem + env(safe-area-inset-bottom));
 }
+
+/* To'liq balandlikdagi sahifa (chat) telefonda pastki panel ustida to'xtaydi. */
+@utility bottom-bottom-nav {
+  bottom: calc(4rem + env(safe-area-inset-bottom));
+}

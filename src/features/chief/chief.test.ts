@@ -7,13 +7,13 @@ import { mapCourier } from "@/features/couriers/types";
 import { mapLogistOrder } from "@/features/orders/types";
 
 import { pickCourier, planFromPreview, previewHasOrders, readyRows } from "./auto-plan";
-import { chiefCan, mapAutoAssignPreview, mapAutoAssignResult, mapChiefMe, mapChiefOrderDetail } from "./types";
+import { mapAutoAssignPreview, mapAutoAssignResult, mapChiefMe, mapChiefOrderDetail } from "./types";
 import { addressScope, codesByRegion, districtMoves, splitRegions } from "./zones";
 import { addressChangedBy } from "./order-view";
 import { formatMoneyInput, parseMoneyInput } from "@/lib/format";
 
 describe("bosh kuryer bo'limi (§C 2)", () => {
-  it("men: ruxsatlar va qisqacha", () => {
+  it("men: o'rin va qisqacha", () => {
     const me = mapChiefMe({
       seat: { id: 17, full_name: "B", username: "chief" },
       regions: ["fargona"],
@@ -22,13 +22,6 @@ describe("bosh kuryer bo'limi (§C 2)", () => {
     });
     expect(me.seat).toEqual({ id: 17, fullName: "B", username: "chief" });
     expect(me.summary).toEqual({ incoming: 4, active: 12, couriers: 5, couriersOnShift: 3, finalizedToday: 9 });
-    expect(chiefCan(me, "orders.dispatch")).toBe(true);
-    expect(chiefCan(me, "cash.accept")).toBe(false);
-    expect(chiefCan(me, "zones.manage")).toBe(false);
-    expect(chiefCan(null, "orders.dispatch")).toBe(false);
-    // `view.analytics` backendda hali yo'q — kalit kelmaguncha ochiq, `false` kelsa yopiladi.
-    expect(chiefCan(me, "view.analytics")).toBe(true);
-    expect(chiefCan({ ...me, permissions: { "view.analytics": false } }, "view.analytics")).toBe(false);
   });
 });
 
@@ -169,24 +162,11 @@ describe("summa maydoni", () => {
   });
 });
 
-describe("chief/me dopusklari — saqlangan to'plam (DOPUSK_D_M D-1, D-2a)", () => {
-  it("lug'at: `false` — yopiq (sukut qaytib kelmaydi)", () => {
-    const me = mapChiefMe({ seat: { id: 5 }, permissions: { "view.analytics": false, "cash.accept": true } });
-    expect(chiefCan(me, "view.analytics")).toBe(false);
-    expect(chiefCan(me, "cash.accept")).toBe(true);
-  });
-
-  it("ro'yxat shakli — TO'LIQ to'plam: ro'yxatda yo'q kalit (`view.analytics` ham) yopiq", () => {
-    const me = mapChiefMe({ seat: { id: 5 }, permissions_list: ["orders.dispatch"] });
-    expect(chiefCan(me, "orders.dispatch")).toBe(true);
-    expect(chiefCan(me, "view.analytics")).toBe(false);
-    expect(chiefCan(mapChiefMe({ seat: { id: 5 }, permissions: ["view.analytics"] }), "view.analytics")).toBe(true);
-  });
-
-  it("dopusk umuman yo'q (eski javob) — `view.analytics` ochiq, qolgani yopiq", () => {
-    const me = mapChiefMe({ seat: { id: 5 } });
-    expect(chiefCan(me, "view.analytics")).toBe(true);
-    expect(chiefCan(me, "zones.manage")).toBe(false);
+describe("chief/me dopusklari o'qilmaydi (egasi, 2026-12-06)", () => {
+  it("bosh kuryer saytida hamma bo'lim ochiq — `permissions` modelga kirmaydi", () => {
+    const me = mapChiefMe({ seat: { id: 5 }, permissions: { "view.analytics": false, "orders.import_filial": false } });
+    expect(me.seat.id).toBe(5);
+    expect(me).not.toHaveProperty("permissions");
   });
 });
 

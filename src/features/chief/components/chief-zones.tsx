@@ -12,7 +12,6 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
 import { fetchChiefCouriers, fetchChiefZones, fetchChiefZoneStats } from "@/features/chief/api";
-import { chiefCan } from "@/features/chief/types";
 import type { ChiefMe } from "@/features/chief/types";
 import { districtName } from "@/features/zones/types";
 import type { Zone } from "@/features/zones/types";
@@ -43,7 +42,6 @@ import { ZoneForm } from "./zone-form";
  */
 export function ChiefZones({ me }: { me: ChiefMe }) {
   const locale = useLocaleStore((state) => state.locale);
-  const canManage = chiefCan(me, "zones.manage");
   const period = useDayRange();
   const [editing, setEditing] = useState<{ zone: Zone | null } | null>(null);
   const [deleting, setDeleting] = useState<Zone | null>(null);
@@ -113,18 +111,16 @@ export function ChiefZones({ me }: { me: ChiefMe }) {
         ) : (
           <PeriodPicker period={period} className="min-w-0 flex-1" />
         )}
-        {/* Tumanlar — har bosh kuryerga o'z viloyatida (51-javob Q13); zona qo'shish — dopusk bilan. */}
+        {/* Tumanlar — har bosh kuryerga o'z viloyatida (51-javob Q13); zona qo'shish ham. */}
         <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto">
           <Button variant="outline" onClick={() => setDistrictsOpen(true)}>
             <ListTree />
             Tumanlar
           </Button>
-          {canManage ? (
-            <Button onClick={() => setEditing({ zone: null })}>
-              <Plus />
-              Zona qo&apos;shish
-            </Button>
-          ) : null}
+          <Button onClick={() => setEditing({ zone: null })}>
+            <Plus />
+            Zona qo&apos;shish
+          </Button>
         </div>
       </div>
 
@@ -149,12 +145,10 @@ export function ChiefZones({ me }: { me: ChiefMe }) {
           title="Hali zona yo'q"
           description="Tuman va shaharlarni zonalarga bo'ling — zakaz manzili qaysi zonada bo'lsa, o'sha zona kuryeriga tushadi. Bir zonaga bir nechta viloyat tumanlari ham sig'adi."
           action={
-            canManage ? (
-              <Button onClick={() => setEditing({ zone: null })}>
-                <Plus />
-                Zona qo&apos;shish
-              </Button>
-            ) : undefined
+            <Button onClick={() => setEditing({ zone: null })}>
+              <Plus />
+              Zona qo&apos;shish
+            </Button>
           }
           className="border-line bg-surface rounded-2xl border"
         />
@@ -168,7 +162,6 @@ export function ChiefZones({ me }: { me: ChiefMe }) {
               couriers={couriersIn(zone.id)}
               ownRegions={me.regions}
               districtLabel={nameOf}
-              canManage={canManage}
               onEdit={() => setEditing({ zone })}
               onDelete={() => setDeleting(zone)}
             />

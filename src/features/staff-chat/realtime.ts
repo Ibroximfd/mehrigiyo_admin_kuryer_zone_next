@@ -1,0 +1,160 @@
+import type { QueryClient } from "@tanstack/react-query";
+
+import { asOptionalInt, asOptionalString, asRecord, asString, isRecord } from "@/lib/parse";
+import { queryKeys } from "@/lib/query-keys";
+import type { SocketEvent } from "@/lib/reconnecting-socket";
+
+import {
+  clearPeerUnread,
+  markDeletedIn,
+  markReadUpTo,
+  patchMessage,
+  updateMessages,
+  upsertServerMessage,
+} from "./cache";
+import { currentChatSelf } from "./self";
+import { mapStaffMessage } from "./types";
+import type { StaffMessage } from "./types";
+
+/**
+ * Chat hodisalari (`/ws/operator/`, 185 §3.4) → TanStack kesh. Bosh kuryerga
+ * faqat `staff_*` va `channel_updated` keladi; qolgani bu yerda e'tiborsiz.
+ *
+ * Sonlar o'zimizda qo'shilmaydi — ro'yxat (`peers/`) va menyudagi son serverdan
+ * qayta so'raladi (bir xabarga `staff_message` va `staff_badge` ikkalasi kelishi
+ * mumkin, mahalliy qo'shish ikki marta sanardi). Lenta esa darhol yangilanadi.
+ */
+
+/** Hodisalar to'lqini — oxirgisidan keyin bitta qayta so'rov. */
+const REFRESH_MS = 400;
+
+const timers = new Map<string, ReturnType<typeof setTimeout>>();
+
+function scheduleRefresh(queryClient: QueryClient, queryKey: readonly unknown[]): void {
+  const id = JSON.stringify(queryKey);
+  const current = timers.get(id);
+  if (current) clearTimeout(current);
+  timers.set(
+    id,
+    setTimeout(() => {
+      timers.delete(id);
+      void queryClient.invalidateQueries({ queryKey });
+    }, REFRESH_MS),
+  );
+}
+
+/** Ro'yxat va menyudagi son — ikkalasi ham serverdan. */
+export function refreshChatCounts(queryClient: QueryClient): void {
+  scheduleRefresh(queryClient, queryKeys.staffChatPeers);
+  scheduleRefresh(queryClient, queryKeys.staffChatUnread);
+}
+
+/** `{type, channel_id, message}` yoki xabarning o'zi; kanal id si tashqarida bo'lishi mumkin. */
+export function readEventMessage(event: SocketEvent): StaffMessage | null {
+  const raw = isRecord(event.message) ? event.message : event;
+  if (!isRecord(raw) || raw.id === undefined) return null;
+  const message = mapStaffMessage(raw, currentChatSelf());
+  if (message.id <= 0) return null;
+  const outer = asOptionalInt(event.channel_id);
+  const withChannel = message.channelId <= 0 && outer !== null ? { ...message, channelId: outer } : message;
+  return withChannel.channelId > 0 ? withChannel : null;
+}
+
+/**
+ * O'qigan kim: lichkada ikki kishi — bosh kuryer (men) va logist. `kind: chief`
+ * — boshqa oynam; turi kelmagan eski hodisada login bilan solishtiriladi.
+ */
+export function isOwnRead(event: SocketEvent, username: string | null): boolean {
+  const by = asRecord(event.by ?? event.user ?? event.reader);
+  const kind = asString(by.kind).toLowerCase();
+  if (kind === "chief") return true;
+  if (kind) return false;
+  const login = asOptionalString(by.username);
+  return Boolean(login && username && login === username);
+}
+
+/** Tahrir hodisasida ✓✓ belgisi bizdagi nusxadan qoladi (u kamaymaydi). */
+function withKnownRead(data: { pages: { messages: StaffMessage[] }[] }, message: StaffMessage): StaffMessage {
+  for (const page of data.pages) {
+    const known = page.messages.find((item) => item.id === message.id);
+    if (known) return { ...message, isRead: known.isRead || message.isRead };
+  }
+  return message;
+}
+
+export type ChatEventContext = {
+  /** Sessiyadagi login — eski `staff_read` hodisasi uchun. */
+  username: string | null;
+};
+
+/** `true` — hodisa chatniki va qabul qilindi. */
+export function applyChatEvent(queryClient: QueryClient, event: SocketEvent, context: ChatEventContext): boolean {
+  const type = asString(event.type);
+  switch (type) {
+    case "staff_message":
+    case "direct_message": {
+      const message = readEventMessage(event);
+      if (!message) return false;
+      updateMessages(queryClient, message.channelId, (data) => upsertServerMessage(data, message));
+      refreshChatCounts(queryClient);
+      return true;
+    }
+    case "staff_message_updated": {
+      const message = readEventMessage(event);
+      if (!message) return false;
+      updateMessages(queryClient, message.channelId, (data) =>
+        patchMessage(data, message.id, () => withKnownRead(data, message)),
+      );
+      scheduleRefresh(queryClient, queryKeys.staffChatPeers);
+      return true;
+    }
+    case "staff_message_deleted": {
+      const channelId = asOptionalInt(event.channel_id);
+      const messageId = asOptionalInt(event.message_id ?? event.id ?? asRecord(event.message).id);
+      if (channelId === null || messageId === null) return false;
+      updateMessages(queryClient, channelId, (data) => markDeletedIn(data, messageId));
+      refreshChatCounts(queryClient);
+      return true;
+    }
+    case "staff_read":
+    case "staff_channel_read": {
+      const channelId = asOptionalInt(event.channel_id);
+      const lastRead = asOptionalInt(event.last_message_id ?? event.last_read_message_id ?? event.message_id);
+      if (channelId === null) return false;
+      if (isOwnRead(event, context.username)) {
+        clearPeerUnread(queryClient, channelId);
+        refreshChatCounts(queryClient);
+        return true;
+      }
+      if (lastRead !== null) updateMessages(queryClient, channelId, (data) => markReadUpTo(data, lastRead));
+      scheduleRefresh(queryClient, queryKeys.staffChatPeers);
+      return true;
+    }
+    case "staff_badge":
+    case "staff_channel_unread":
+    case "staff_channel_me":
+      refreshChatCounts(queryClient);
+      return true;
+    case "channel_updated":
+    case "staff_profile_updated": {
+      const channelId = asOptionalInt(event.channel_id ?? event.id);
+      if (type === "channel_updated" && channelId !== null) {
+        scheduleRefresh(queryClient, queryKeys.staffChatChannel(channelId));
+      } else if (type === "staff_profile_updated") {
+        scheduleRefresh(queryClient, ["staff-chat", "channel"]);
+      }
+      scheduleRefresh(queryClient, queryKeys.staffChatPeers);
+      return true;
+    }
+    // Reaksiya, «yozmoqda», obuna javoblari — bosh kuryer UI sida yo'q.
+    case "staff_reaction":
+    case "staff_typing":
+    case "staff_subscribed":
+    case "staff_subscribe_denied":
+    case "staff_unsubscribed":
+    case "pong":
+      return true;
+    default:
+      return false;
+  }
+}

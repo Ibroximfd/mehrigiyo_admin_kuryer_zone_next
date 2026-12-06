@@ -60,6 +60,9 @@ const IGNORE = new Set([
   "Command Palette",
   "Search for a command to run...",
   "Close",
+  // «Qo'llanma» pleyeri: kadrlar varag'idagi katak (`seek-bar.tsx`, CSS qiymati).
+  "-{x}px -{x}px",
+  'url("{x}")',
 ]);
 
 /** Rus matnida lotincha qolishi to'g'ri bo'lgan so'zlar. */
@@ -112,6 +115,14 @@ const ALLOWED_LATIN = new Set([
   "Enter",
   "Esc",
   "Ctrl",
+  // «Qo'llanma» pleyeri tugmalari (184 §4): «Субтитры (C)», «Следующий урок (Shift+N)».
+  "Shift",
+  "N",
+  "P",
+  "M",
+  "C",
+  "T",
+  "F",
 ]);
 
 const root = fileURLToPath(new URL("../../..", import.meta.url));

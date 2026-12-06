@@ -1,0 +1,220 @@
+"use client";
+
+import { useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { toast } from "sonner";
+
+import { queryKeys } from "@/lib/query-keys";
+
+import {
+  deleteStaffMessage,
+  editStaffMessage,
+  fetchStaffMessages,
+  markStaffChannelRead,
+  sendStaffFile,
+  sendStaffMessage,
+} from "./api";
+import { clearPeerUnread, flattenMessages, markDeletedIn, patchMessage, updateMessages, upsertServerMessage } from "./cache";
+import type { MessagesData } from "./cache";
+import { lastServerMessageId, mergeTimeline } from "./display";
+import { isFileTooLargeError, staffChatErrorMessage, staffFileProblem } from "./error-hints";
+import { isViewingChannel, setOpenChannelId } from "./live";
+import { refreshChatCounts } from "./realtime";
+import { createPendingStaffMessage } from "./types";
+import type { StaffMessage, StaffOrderRef } from "./types";
+
+function revokePreview(message: StaffMessage): void {
+  if (message.file?.url.startsWith("blob:")) URL.revokeObjectURL(message.file.url);
+}
+
+/**
+ * Bitta lichka: tarix (sahifalab, `before_id`), yuborish navbati, tahrir,
+ * o'chirish va o'qildi kursori. Server lentasi — TanStack keshi (soket uni
+ * joyida yangilaydi); yuborilayotgan nusxalar — shu xonaning holati: kesh
+ * qayta so'ralsa ham ular yo'qolmaydi.
+ */
+export function useChatRoom(channelId: number) {
+  const queryClient = useQueryClient();
+  const [outbox, setOutbox] = useState<StaffMessage[]>([]);
+  const outboxRef = useRef(outbox);
+  const lastMarked = useRef(0);
+
+  useEffect(() => {
+    outboxRef.current = outbox;
+  }, [outbox]);
+
+  const messages = useInfiniteQuery({
+    queryKey: queryKeys.staffChatMessages(channelId),
+    queryFn: ({ pageParam, signal }) => fetchStaffMessages(channelId, { beforeId: pageParam, signal }),
+    initialPageParam: null as number | null,
+    getNextPageParam: (last) => (last.hasMore && last.oldestId ? last.oldestId : undefined),
+    // Lenta soket bilan yangilanadi; qayta ulanishda kesh butunlay yangilanadi.
+    staleTime: 60_000,
+  });
+
+  const server = useMemo(() => flattenMessages(messages.data as MessagesData | undefined), [messages.data]);
+  const timeline = useMemo(() => mergeTimeline(server, outbox), [server, outbox]);
+  const lastId = useMemo(() => lastServerMessageId(server), [server]);
+
+  // Soket shu kanalga obuna bo'ladi; xona yopilsa — obuna ham yopiladi.
+  useEffect(() => {
+    setOpenChannelId(channelId);
+    return () => setOpenChannelId(null);
+  }, [channelId]);
+
+  // Chiqib ketganda yuborilmay qolgan nusxalarning `blob:` manzillari bo'shatiladi.
+  useEffect(
+    () => () => {
+      outboxRef.current.forEach(revokePreview);
+    },
+    [],
+  );
+
+  /** O'qildi: lentadagi oxirgi xabargacha — faqat ko'rinib turganda, faqat oldinga. */
+  const markRead = useCallback(() => {
+    if (lastId === null || lastId <= lastMarked.current || !isViewingChannel(channelId)) return;
+    lastMarked.current = lastId;
+    clearPeerUnread(queryClient, channelId);
+    markStaffChannelRead(channelId, lastId)
+      .then(() => refreshChatCounts(queryClient))
+      .catch(() => {
+        // Keyingi xabarda yoki tabga qaytganda qayta uriniladi.
+        lastMarked.current = 0;
+      });
+  }, [channelId, lastId, queryClient]);
+
+  useEffect(() => {
+    markRead();
+    const onVisible = () => {
+      if (document.visibilityState === "visible") markRead();
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => document.removeEventListener("visibilitychange", onVisible);
+  }, [markRead]);
+
+  const patchOutbox = useCallback((id: number, patch: (message: StaffMessage) => StaffMessage | null) => {
+    setOutbox((current) =>
+      current.flatMap((message) => {
+        if (message.id !== id) return [message];
+        const next = patch(message);
+        return next ? [next] : [];
+      }),
+    );
+  }, []);
+
+  /** Navbatdagi nusxani serverga yuboradi; o'sha `client_id` — takror yuborishda yangi xabar yo'q. */
+  const deliver = useCallback(
+    async (pending: StaffMessage) => {
+      const box = pending.outbox;
+      if (!box) return;
+      try {
+        const saved = box.file
+          ? await sendStaffFile({
+              channelId,
+              file: box.file,
+              fileName: box.fileName ?? "fayl",
+              clientId: box.clientId,
+              text: pending.text,
+              duration: box.duration,
+              replyToId: box.replyToId,
+              orderId: box.orderId,
+            })
+          : await sendStaffMessage({
+              channelId,
+              text: pending.text,
+              clientId: box.clientId,
+              replyToId: box.replyToId,
+              orderId: box.orderId,
+            });
+        // Kanal id si javobda bo'lmasa — biznikidan.
+        const message = saved.channelId > 0 ? saved : { ...saved, channelId };
+        if (!updateMessages(queryClient, channelId, (data) => upsertServerMessage(data, message))) {
+          void queryClient.invalidateQueries({ queryKey: queryKeys.staffChatMessages(channelId) });
+        }
+        revokePreview(pending);
+        patchOutbox(pending.id, () => null);
+        refreshChatCounts(queryClient);
+      } catch (error) {
+        const text = staffChatErrorMessage(error, box.file ? "Fayl yuborishda xatolik" : "Xabar yuborilmadi");
+        // Hajm xatosi qayta urinish bilan hal bo'lmaydi — darhol aytiladi.
+        if (isFileTooLargeError(error)) toast.error(text);
+        patchOutbox(pending.id, (message) => ({
+          ...message,
+          pending: false,
+          failed: true,
+          outbox: message.outbox ? { ...message.outbox, error: text } : message.outbox,
+        }));
+      }
+    },
+    [channelId, patchOutbox, queryClient],
+  );
+
+  const enqueue = useCallback(
+    (input: { text: string; file?: File | null; replyTo?: StaffMessage | null; order?: StaffOrderRef | null }) => {
+      const file = input.file ?? null;
+      if (file) {
+        const problem = staffFileProblem(file);
+        if (problem) {
+          toast.error(problem);
+          return false;
+        }
+      }
+      const pending = createPendingStaffMessage({
+        channelId,
+        text: input.text,
+        file,
+        duration: null,
+        replyTo: input.replyTo ?? null,
+        order: input.order ?? null,
+      });
+      setOutbox((current) => [...current, pending]);
+      void deliver(pending);
+      return true;
+    },
+    [channelId, deliver],
+  );
+
+  const retry = useCallback(
+    (message: StaffMessage) => {
+      const next: StaffMessage = {
+        ...message,
+        pending: true,
+        failed: false,
+        outbox: message.outbox ? { ...message.outbox, error: null } : message.outbox,
+      };
+      patchOutbox(message.id, () => next);
+      void deliver(next);
+    },
+    [deliver, patchOutbox],
+  );
+
+  const discard = useCallback(
+    (message: StaffMessage) => {
+      revokePreview(message);
+      patchOutbox(message.id, () => null);
+    },
+    [patchOutbox],
+  );
+
+  const edit = useMutation({
+    mutationFn: ({ id, text }: { id: number; text: string }) => editStaffMessage(id, text),
+    onSuccess: (saved, { id }) => {
+      updateMessages(queryClient, channelId, (data) =>
+        patchMessage(data, id, (current) => ({ ...saved, channelId, isRead: current.isRead || saved.isRead })),
+      );
+      refreshChatCounts(queryClient);
+    },
+    onError: (error) => toast.error(staffChatErrorMessage(error, "Xabarni tahrirlashda xatolik")),
+  });
+
+  const remove = useMutation({
+    mutationFn: (message: StaffMessage) => deleteStaffMessage(message.id),
+    onSuccess: (_, message) => {
+      updateMessages(queryClient, channelId, (data) => markDeletedIn(data, message.id));
+      refreshChatCounts(queryClient);
+    },
+    onError: (error) => toast.error(staffChatErrorMessage(error, "Xabarni o'chirishda xatolik")),
+  });
+
+  return { messages, timeline, enqueue, retry, discard, edit, remove };
+}

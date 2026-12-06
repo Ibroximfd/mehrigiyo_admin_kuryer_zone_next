@@ -15,7 +15,7 @@ export type BulkSummary = {
   reasons: Array<{ code: string; label: string; count: number }>;
 };
 
-export function summarizeBulk(result: BulkAssignResult): BulkSummary {
+export function summarizeBulk(result: Pick<BulkAssignResult, "matched" | "assigned" | "failed">): BulkSummary {
   const counts = new Map<string, number>();
   for (const row of result.failed) counts.set(row.code, (counts.get(row.code) ?? 0) + 1);
   return {

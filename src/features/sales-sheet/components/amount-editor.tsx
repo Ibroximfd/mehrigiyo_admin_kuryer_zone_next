@@ -5,6 +5,7 @@ import { Check, LoaderCircle } from "lucide-react";
 import { useId, useState } from "react";
 import { toast } from "sonner";
 
+import { ConfirmDialog } from "@/components/kit/confirm-dialog";
 import { inputClass } from "@/components/kit/field";
 import { Button } from "@/components/ui/button";
 import { formatMoneyInput } from "@/lib/format";
@@ -29,6 +30,8 @@ export function AmountEditor<TInput>({
   errorText,
   hint,
   hintIsUserText = false,
+  warning = null,
+  confirmBefore,
 }: {
   /** Ekran o'quvchi yorlig'i (kuryer nomi bilan). */
   label: string;
@@ -43,10 +46,16 @@ export function AmountEditor<TInput>({
   hint: string;
   /** Izoh bosh kuryer yozgan matn — tarjima qilinmaydi, uzuni qisqartiriladi. */
   hintIsUserText?: boolean;
+  /** Tahrir paytida izoh o'rnida turadigan ogohlantirish (masalan 193 §7.3); `null` — yo'q. */
+  warning?: string | null;
+  /** Saqlashdan oldin tasdiq kerakmi; matn — tasdiq oynasidagi oqibat, `null` — darhol saqlanadi. */
+  confirmBefore?: (amount: number | null) => string | null;
 }) {
   const id = useId();
   /** `null` — tahrir yo'q: serverdagi qiymat ko'rinadi. */
   const [edited, setEdited] = useState<string | null>(null);
+  /** Tasdiq oynasidagi oqibat matni; `null` — oyna yopiq. */
+  const [confirming, setConfirming] = useState<string | null>(null);
 
   const draft = edited ?? (saved === null ? "" : formatMoneyInput(saved));
   const amount = feeAmountOf(draft);
@@ -58,8 +67,8 @@ export function AmountEditor<TInput>({
     mutation.reset();
   };
 
-  const submit = () => {
-    if (!dirty || mutation.isPending) return;
+  const save = () => {
+    setConfirming(null);
     mutation.mutate(toInput(amount), {
       onSuccess: () => {
         setEdited(null);
@@ -67,6 +76,18 @@ export function AmountEditor<TInput>({
       },
     });
   };
+
+  const submit = () => {
+    if (!dirty || mutation.isPending) return;
+    const consequence = confirmBefore?.(amount) ?? null;
+    if (consequence) {
+      setConfirming(consequence);
+      return;
+    }
+    save();
+  };
+
+  const showWarning = warning !== null && edited !== null && !error;
 
   return (
     <form
@@ -103,6 +124,10 @@ export function AmountEditor<TInput>({
         <p id={`${id}-note`} role="alert" className="text-danger text-right text-fine font-medium">
           {error}
         </p>
+      ) : showWarning ? (
+        <p id={`${id}-note`} role="status" className="bg-warn-soft text-warn rounded-md px-1.5 py-1 text-right text-fine font-medium">
+          {warning}
+        </p>
       ) : hintIsUserText ? (
         <p id={`${id}-note`} className="text-ink-faint truncate text-right text-fine" title={hint} data-no-translit>
           {hint}
@@ -117,6 +142,17 @@ export function AmountEditor<TInput>({
           {mutation.isPending ? <LoaderCircle className="animate-spin" /> : <Check />}
           Saqlash
         </Button>
+      ) : null}
+      {confirmBefore ? (
+        <ConfirmDialog
+          open={confirming !== null}
+          onOpenChange={(next) => (next ? null : setConfirming(null))}
+          title="Summa tizimdagi QR ga teng yoki katta"
+          consequence={confirming ?? undefined}
+          confirmLabel="Baribir saqlash"
+          isPending={mutation.isPending}
+          onConfirm={save}
+        />
       ) : null}
     </form>
   );

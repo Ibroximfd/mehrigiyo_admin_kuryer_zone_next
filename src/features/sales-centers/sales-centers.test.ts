@@ -23,7 +23,9 @@ describe("markazlar (136-javob)", () => {
       [3, false],
       [6, false],
     ]);
-    expect(mapSalesCenters([{ id: 3 }, { id: 3 }, { id: -1 }, "x"])).toEqual([{ id: 3, name: "#3", code: "", isHub: false }]);
+    expect(mapSalesCenters([{ id: 3 }, { id: 3 }, { id: -1 }, "x"])).toEqual([
+      { id: 3, name: "#3", code: "", isHub: false, ordersSource: null, settlement: null, autoConfirm: false, since: null },
+    ]);
     expect(hasCenterChoice(CENTERS)).toBe(true);
     expect(hasCenterChoice(CENTERS.slice(0, 1))).toBe(false);
   });
@@ -76,6 +78,7 @@ describe("Telegram matni — markaz bilan", () => {
     onlineAmount: 0,
     onlineSystem: null,
     onlineManual: null,
+    cardAmount: null,
     discountAmount: 0,
     discountSystem: null,
     discountManual: 0,

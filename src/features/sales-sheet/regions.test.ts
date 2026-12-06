@@ -146,6 +146,7 @@ describe("yig'indi qoidalari", () => {
     onlineAmount: 10,
     onlineSystem: null,
     onlineManual: null,
+    cardAmount: null,
     discountAmount: 5,
     discountSystem: null,
     discountManual: 5,

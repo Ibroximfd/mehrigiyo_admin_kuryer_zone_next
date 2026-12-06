@@ -7,6 +7,8 @@ import type { Json } from "@/lib/parse";
  */
 export const WARNING_ZONE_MISMATCH = "zone_mismatch";
 export const WARNING_OFF_SHIFT = "courier_off_shift";
+/** Shu mijozning boshqa ochiq zakazi bor, birlashtirilmagan (hujjat 188 §3). */
+export const WARNING_SAME_CLIENT_OPEN = "same_client_open";
 
 /**
  * PATCH javobidan kodlar: `warnings: ["..."]` (yangi) yoki `warning: "..."`

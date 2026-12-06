@@ -1,13 +1,15 @@
 "use client";
 
-import { chiefCan } from "@/features/chief/types";
-import { useChiefMe } from "@/features/chief/use-chief-me";
+import { useAcademyHome } from "@/features/academy/use-academy";
 
 import { NAV } from "./nav";
 import type { NavItem } from "./nav";
 
-/** Menyu — dopuski yo'q bo'lim ko'rinmaydi; `me` kelguncha hammasi (sahifaning o'zi ham tekshiradi). */
+/**
+ * Menyu — hamma bo'lim ko'rinadi (dopusk bo'yicha yashirilmaydi). «Qo'llanma» —
+ * server bo'limni bilgandagina (184 §7: eski serverda band chizilmaydi).
+ */
 export function useNavItems(): NavItem[] {
-  const { me } = useChiefMe();
-  return NAV.filter((item) => !item.permission || !me || chiefCan(me, item.permission));
+  const academy = useAcademyHome();
+  return NAV.filter((item) => item.badge !== "academy" || Boolean(academy.data));
 }

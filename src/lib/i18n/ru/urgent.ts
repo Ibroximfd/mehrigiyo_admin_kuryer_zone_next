@@ -20,6 +20,17 @@ export const URGENT: Dictionary = {
   "Qabul qilindi — kuryerga bering": "Принят — передайте курьеру",
   "Qabul qilishda xatolik": "Ошибка при принятии",
   "Zakaz endi shoshilinch emas yoki sizda emas": "Заказ больше не срочный или уже не у вас",
+  // ── Logist kuryerni o'zi tanlagan (hujjat 177) ──────────────────────────
+  "Shoshilinch zakaz kuryerga berildi": "Срочный заказ передан курьеру",
+  "Kuryerda — ko'rilmagan": "У курьера — не просмотрен",
+  "Ko'rdim": "Ознакомлен",
+  "Hali ko'rilmagan": "Ещё не просмотрен",
+  "Ko'rildi:": "Просмотрен:",
+  "Ko'rildi deb belgilashda xatolik": "Не удалось отметить как просмотренный",
+  "Logist to'g'ridan-to'g'ri kuryerga berdi": "Логист передал напрямую курьеру",
+  "Logist to'g'ridan-to'g'ri kuryerga berdi:": "Логист передал напрямую курьеру:",
+  "Zakaz allaqachon kuryerda. Kerak bo'lsa kuryerni almashtiring.":
+    "Заказ уже у курьера. При необходимости замените курьера.",
   // ── Tarix (§8) ──────────────────────────────────────────────────────────
   "Shoshilinch qilindi": "Отмечен срочным",
   "Shoshilinch — qabul qilindi": "Срочный — принят",

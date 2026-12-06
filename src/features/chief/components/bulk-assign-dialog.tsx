@@ -9,6 +9,7 @@ import { ADAPTIVE_DIALOG } from "@/components/kit/adaptive-dialog";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { bulkAssignToCourier, fetchChiefCouriers } from "@/features/chief/api";
+import { assignWarningToasts } from "@/features/chief/assign-toasts";
 import { summarizeBulk } from "@/features/chief/bulk-result";
 import type { BulkSummary } from "@/features/chief/bulk-result";
 import type { DispatchFilters } from "@/features/chief/order-params";
@@ -80,7 +81,10 @@ function Body({
 
   const assign = useMutation({
     mutationFn: (courier: Courier) => bulkAssignToCourier(courier.id, filters),
-    onSuccess: (result) => setSummary(summarizeBulk(result)),
+    onSuccess: (result) => {
+      setSummary(summarizeBulk(result));
+      assignWarningToasts(result.warnings);
+    },
     onError: (error) => {
       // Javob kelmagan bo'lsa ham qayta bosish xavfsiz: server faqat hali berilmaganlarni oladi.
       const answered = error instanceof ApiError && error.status !== undefined;

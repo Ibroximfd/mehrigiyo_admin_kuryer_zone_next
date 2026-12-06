@@ -2,6 +2,7 @@ import { DEMO_ADDRESS_RATE, DEMO_FILIALS, DEMO_PRODUCTS, DEMO_SKLADS, demoDelay,
 import type { FilialCode } from "@/lib/demo/mock/dataset";
 import { toIsoDay } from "@/lib/format";
 
+import { CHAT_ROUTES } from "./chat";
 import { DEMO_CREDENTIALS, isDemoPhone } from "./credentials";
 import {
   allDistricts,
@@ -1275,6 +1276,8 @@ const ROUTES: Route[] = [
   ["get", /^\/sklad\/couriers\/$/, skladCouriers],
   // Sotuv jadvali, Berish rejasi, Pul olish, Kassa va Sklad jadvali — demo ma'lumot ATAYLAB yo'q (haqiqiy hisob, egasi 2026-11-18).
   // Kuryer zakazlari Excel'i (`report/courier-orders/export/`, hujjat 149) ham — boshqa eksportlar kabi.
+  // Logistlar bilan chat (hujjat 179/185) — alohida modulda.
+  ...CHAT_ROUTES,
 ];
 
 /** Demo javob — haqiqiy so'rovdek biroz kechikadi (skelet ko'rinsin). */

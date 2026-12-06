@@ -13,7 +13,7 @@ import { cn } from "@/lib/utils";
 
 import { addressColumnCount, addressLayoutOf, addressSplitOf, countText, extraShareHint, LEGACY_ADDRESS_LAYOUT, refusedWithExtra } from "../addresses";
 import type { AddressLayout } from "../addresses";
-import { cashAction, cashWritable, sheetMoney } from "../cash-view";
+import { cashAction, cashWritable, hasCardColumn, sheetMoney } from "../cash-view";
 import type { SheetMoney } from "../cash-view";
 import { cellText, fullDate, moneyText, shortDate, signedCellText } from "../display";
 import { netGiven } from "../given";
@@ -129,8 +129,14 @@ function storeIssueRow(plan: IssuePlan | null): ExtraRow | null {
   };
 }
 
-/** O'ngdagi pul ustunlari soni (`MoneyCells`, manzillarsiz) — guruh sarlavhasi butun qatorga cho'zilishi uchun. */
-const MONEY_COLUMNS = 6;
+/**
+ * O'ngdagi pul ustunlari soni (`MoneyCells`, manzillarsiz) — guruh sarlavhasi
+ * butun qatorga cho'zilishi uchun; «Karta» (hujjat 175) server bersagina.
+ */
+const moneyColumnCount = (withCard: boolean) => (withCard ? 7 : 6);
+
+/** «Karta» ustuni butun jadvalda bir xil (`hasCardColumn`) — har qator shu bilan. */
+const CardColumnContext = createContext(false);
 
 /**
  * Manzil ustunlari butun jadvalda bir xil (149-javob Q2: to'rtga bo'linish
@@ -184,7 +190,8 @@ export function SalesSheetGrid({
 }) {
   const single = isSingleDay(range);
   const addressLayout = addressLayoutOf(sheet.totals);
-  const columns = 2 + sheet.products.length + MONEY_COLUMNS + addressColumnCount(addressLayout);
+  const withCard = hasCardColumn(sheet.totals);
+  const columns = 2 + sheet.products.length + moneyColumnCount(withCard) + addressColumnCount(addressLayout);
   const plan = actions?.today?.plan ?? null;
   const idle = actions?.today ? idleCouriers(plan, sheet, actions.today.couriers) : [];
   // Davr almashsa blok yangidan quriladi — tahrirdagi summa boshqa kunga o'tib ketmaydi.
@@ -202,92 +209,99 @@ export function SalesSheetGrid({
   );
   return (
     <AddressLayoutContext value={addressLayout}>
-      <SheetScroll label="Sotuv jadvali">
-        <thead>
-          <tr>
-            <LeadHeads lead={regions && !single ? "Viloyat" : "Kuryer"} label="Qator" />
-            <ProductHeads products={sheet.products} />
-            <HeadCell align="right" className="min-w-28">
-              Umumiy summa
-            </HeadCell>
-            {/* Bitta kunda — qo'lda yoziladi (maydon), oraliqda — faqat yig'indi. */}
-            <HeadCell align="right" className="min-w-32">
-              {single ? "Click / onlayn (qo'lda)" : "Click / onlayn"}
-            </HeadCell>
-            <HeadCell align="right" className="min-w-32">
-              {single ? "Skidka (qo'lda)" : "Skidka"}
-            </HeadCell>
-            <HeadCell align="right" className="min-w-36">
-              {single ? "Kuryer xizmati (qo'lda)" : "Kuryer xizmati"}
-            </HeadCell>
-            <HeadCell align="right" className="min-w-32">
-              Topshirishi kerak
-            </HeadCell>
-            <HeadCell align="right" className="min-w-32">
-              Topshirdi
-            </HeadCell>
-            <AddressHeads layout={addressLayout} />
-          </tr>
-        </thead>
-        {regions === null
-          ? sheet.couriers.map((courier) => courierBlock(courier))
-          : regions.map((region) =>
-              single ? (
-                <Fragment key={region.code ?? ""}>
-                  <GroupHead title={region.name} couriers={region.couriers.length} columns={columns} />
-                  {region.couriers.map((courier) => courierBlock(courier))}
-                  <tbody>
+      <CardColumnContext value={withCard}>
+        <SheetScroll label="Sotuv jadvali">
+          <thead>
+            <tr>
+              <LeadHeads lead={regions && !single ? "Viloyat" : "Kuryer"} label="Qator" />
+              <ProductHeads products={sheet.products} />
+              <HeadCell align="right" className="min-w-28">
+                Umumiy summa
+              </HeadCell>
+              {/* Bitta kunda — qo'lda yoziladi (maydon), oraliqda — faqat yig'indi. */}
+              <HeadCell align="right" className="min-w-32">
+                {single ? "Click / onlayn (qo'lda)" : "Click / onlayn"}
+              </HeadCell>
+              {withCard ? (
+                <HeadCell align="right" className="min-w-28">
+                  Karta
+                </HeadCell>
+              ) : null}
+              <HeadCell align="right" className="min-w-32">
+                {single ? "Skidka (qo'lda)" : "Skidka"}
+              </HeadCell>
+              <HeadCell align="right" className="min-w-36">
+                {single ? "Kuryer xizmati (qo'lda)" : "Kuryer xizmati"}
+              </HeadCell>
+              <HeadCell align="right" className="min-w-32">
+                Topshirishi kerak
+              </HeadCell>
+              <HeadCell align="right" className="min-w-32">
+                Topshirdi
+              </HeadCell>
+              <AddressHeads layout={addressLayout} />
+            </tr>
+          </thead>
+          {regions === null
+            ? sheet.couriers.map((courier) => courierBlock(courier))
+            : regions.map((region) =>
+                single ? (
+                  <Fragment key={region.code ?? ""}>
+                    <GroupHead title={region.name} couriers={region.couriers.length} columns={columns} />
+                    {region.couriers.map((courier) => courierBlock(courier))}
+                    <tbody>
+                      <FigureRows
+                        figures={region.totals}
+                        products={sheet.products}
+                        variant="region"
+                        lead={<RegionLead title={`${region.name} jami`} couriers={region.couriers.length} />}
+                        fee={<FeeSum fee={region.totals.fee} hint="qo'lda yozilgan" />}
+                      />
+                    </tbody>
+                  </Fragment>
+                ) : (
+                  <tbody key={region.code ?? ""}>
                     <FigureRows
                       figures={region.totals}
                       products={sheet.products}
-                      variant="region"
-                      lead={<RegionLead title={`${region.name} jami`} couriers={region.couriers.length} />}
-                      fee={<FeeSum fee={region.totals.fee} hint="qo'lda yozilgan" />}
+                      lead={<RegionLead title={region.name} couriers={region.couriers.length} />}
+                      fee={<FeeSum fee={region.totals.fee} hint="kunma-kun yoziladi" />}
                     />
                   </tbody>
-                </Fragment>
-              ) : (
-                <tbody key={region.code ?? ""}>
-                  <FigureRows
-                    figures={region.totals}
-                    products={sheet.products}
-                    lead={<RegionLead title={region.name} couriers={region.couriers.length} />}
-                    fee={<FeeSum fee={region.totals.fee} hint="kunma-kun yoziladi" />}
-                  />
-                </tbody>
-              ),
-            )}
-        {idle.length > 0 ? (
-          <>
-            <GroupHead title="Bugun harakati yo'q kuryerlar" couriers={idle.length} columns={columns} />
-            {idle.map((courier) => courierBlock(idleCourierSheet(courier), true))}
-          </>
-        ) : null}
-        {sheet.courierless && hasCourierlessActivity(sheet.courierless) ? (
-          <CourierlessBlock
-            key={`courierless:${range.dateFrom}:${range.dateTo}`}
-            block={sheet.courierless}
-            products={sheet.products}
-            columns={columns}
-            onOpenDay={onOpenDay}
-          />
-        ) : null}
-        <tfoot>
-          <FigureRows
-            figures={sheet.totals}
-            products={sheet.products}
-            variant="total"
-            extra={storeIssueRow(plan)}
-            lead={
-              <>
-                <span className="text-ink block text-title">JAMI</span>
-                <span className="text-ink-muted block text-fine">{`${sheet.couriers.length} ta kuryer`}</span>
-              </>
-            }
-            fee={<FeeSum fee={sheet.totals.fee} hint="qo'lda yozilgan" />}
-          />
-        </tfoot>
-      </SheetScroll>
+                ),
+              )}
+          {idle.length > 0 ? (
+            <>
+              <GroupHead title="Bugun harakati yo'q kuryerlar" couriers={idle.length} columns={columns} />
+              {idle.map((courier) => courierBlock(idleCourierSheet(courier), true))}
+            </>
+          ) : null}
+          {sheet.courierless && hasCourierlessActivity(sheet.courierless) ? (
+            <CourierlessBlock
+              key={`courierless:${range.dateFrom}:${range.dateTo}`}
+              block={sheet.courierless}
+              products={sheet.products}
+              columns={columns}
+              onOpenDay={onOpenDay}
+            />
+          ) : null}
+          <tfoot>
+            <FigureRows
+              figures={sheet.totals}
+              products={sheet.products}
+              variant="total"
+              extra={storeIssueRow(plan)}
+              lead={
+                <>
+                  <span className="text-ink block text-title">JAMI</span>
+                  <span className="text-ink-muted block text-fine">{`${sheet.couriers.length} ta kuryer`}</span>
+                </>
+              }
+              fee={<FeeSum fee={sheet.totals.fee} hint="qo'lda yozilgan" />}
+            />
+          </tfoot>
+        </SheetScroll>
+      </CardColumnContext>
     </AddressLayoutContext>
   );
 }
@@ -585,6 +599,7 @@ function MoneyCells({
   const money = sheetMoney(figures);
   const cash = figures.cash;
   const editing = edit !== null && cash !== null;
+  const withCard = useContext(CardColumnContext);
   return (
     <>
       <td rowSpan={rowSpan} className={cn(MONEY, surface, "text-right")}>
@@ -593,6 +608,12 @@ function MoneyCells({
       <td rowSpan={rowSpan} className={cn(MONEY, editing ? "bg-subtle" : surface, "text-right")}>
         {editing ? <CourierOnlineEditor courier={edit.courier} date={edit.date} cash={cash} /> : <Amount value={money.online} hint="Click · Payme" />}
       </td>
+      {withCard ? (
+        // Kuryer eshikda belgilaydi (javob 176) — qo'lda yozilmaydi, pul bosh kuryer kartasida, topshiradigan pulga kirmaydi.
+        <td rowSpan={rowSpan} className={cn(MONEY, surface, "text-right")}>
+          <Amount value={money.card} hint="kuryer belgilagan" />
+        </td>
+      ) : null}
       <td rowSpan={rowSpan} className={cn(MONEY, editing ? "bg-subtle" : surface, "text-right")}>
         {editing ? <CourierDiscountEditor courier={edit.courier} date={edit.date} cash={cash} /> : <Amount value={money.discount} hint="ball + qo'lda" />}
       </td>
@@ -766,6 +787,7 @@ const DAY_CELL = cn(CELL, "bg-surface text-ink-muted tabular whitespace-nowrap")
  */
 function DayRow({ day, products, onOpen }: { day: SheetDay; products: readonly SheetProduct[]; onOpen: () => void }) {
   const money = sheetMoney(day);
+  const withCard = useContext(CardColumnContext);
   return (
     <tr>
       <th scope="row" className="border-line bg-surface sticky left-0 z-10 border-r border-b px-3 py-2 text-left font-normal">
@@ -782,6 +804,7 @@ function DayRow({ day, products, onOpen }: { day: SheetDay; products: readonly S
       <QtyCells cells={day.sold} products={products} tone="ok" />
       <td className={cn(DAY_CELL, "text-right")}>{moneyText(money.sales)}</td>
       <td className={cn(DAY_CELL, "text-right")}>{moneyText(money.online)}</td>
+      {withCard ? <td className={cn(DAY_CELL, "text-right")}>{moneyText(money.card)}</td> : null}
       <td className={cn(DAY_CELL, "text-right")}>{moneyText(money.discount)}</td>
       <td className={cn(DAY_CELL, "text-right")}>{moneyText(money.fee)}</td>
       <td className={cn(DAY_CELL, "text-brand text-right font-semibold")}>{moneyText(money.due)}</td>

@@ -17,6 +17,15 @@ import { CENTERS_136 } from "./centers-136";
 import { REOPEN_166 } from "./reopen-166";
 import { URGENT } from "./urgent";
 import { ZONES } from "./zones";
+import { FILIAL_REPORT_187 } from "./filial-report-187";
+import { STOPS_188 } from "./stops-188";
+import { CARD_176 } from "./card-176";
+import { CHAT_185 } from "./chat-185";
+import { ORDER_IMPORT_189 } from "./order-import-189";
+import { ANSWERS_192_CHAT } from "./answers-192-chat";
+import { ANSWERS_192_CHIEF } from "./answers-192-chief";
+import { QR_193 } from "./qr-193";
+import { QOLLANMA_183 } from "./qollanma-183";
 
 /**
  * Rus lug'ati — bo'limlar bo'yicha bo'lingan. Bir xil kalit ikki joyda
@@ -40,4 +49,13 @@ export const RU_DICTIONARY: Dictionary = {
   ...SELECTION,
   ...REOPEN_166,
   ...TRACKED_PRODUCTS,
+  ...FILIAL_REPORT_187,
+  ...STOPS_188,
+  ...CARD_176,
+  ...CHAT_185,
+  ...ORDER_IMPORT_189,
+  ...ANSWERS_192_CHAT,
+  ...ANSWERS_192_CHIEF,
+  ...QR_193,
+  ...QOLLANMA_183,
 };

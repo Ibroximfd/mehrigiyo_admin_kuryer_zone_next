@@ -7,6 +7,7 @@ import { MainScrollMemory } from "@/components/panel/main-scroll-memory";
 import { PanelShell } from "@/components/panel/panel-shell";
 import { RequireAuth } from "@/components/require-auth";
 import { ChiefSiteGate } from "@/features/chief/components/chief-site-gate";
+import { ChatLive } from "@/features/staff-chat/components/chat-live";
 
 /**
  * Panel ichidagi barcha sahifalar uchun umumiy karkas.
@@ -31,6 +32,8 @@ export default function PanelLayout({
           {/* Har sahifa filtri xodim bo'yicha saqlanadi — chiqib kirsa ham qaytadi (52-hujjat). */}
           <FilterMemory />
           <ChiefSiteGate>{children}</ChiefSiteGate>
+          {/* Logistlar chati soketi va menyudagi son (hujjat 179/185) — butun panelda. */}
+          <ChatLive />
         </Suspense>
       </PanelShell>
     </RequireAuth>

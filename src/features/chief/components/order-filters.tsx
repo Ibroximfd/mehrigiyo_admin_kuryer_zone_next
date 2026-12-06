@@ -19,6 +19,7 @@ import { useTrackedProducts } from "@/features/catalog/use-tracked-products";
 import { fetchChiefCouriers, fetchChiefFilials, fetchChiefZones, fetchProductOptions } from "@/features/chief/api";
 import type { ProductOption } from "@/features/chief/api";
 import { DEFAULT_ORDER_SORT, DISTRICT_FILTER_LABELS, DISTRICT_FILTERS, ORDER_SORT_LABELS, ORDER_SORTS } from "@/features/chief/order-sort";
+import { SAME_CLIENT_FILTER_LABELS, SAME_CLIENT_FILTERS } from "@/features/chief/order-params";
 import type { ChiefMe } from "@/features/chief/types";
 import type { OrderFilterControls } from "@/features/chief/use-order-filters";
 import { regionLabel } from "@/features/orders/regions";
@@ -143,6 +144,9 @@ export function OrderFilters({
             </PanelGroup>
             <PanelGroup title="Tuman holati">
               <DistrictStateChips controls={controls} />
+            </PanelGroup>
+            <PanelGroup title="Shu mijoz">
+              <SameClientChips controls={controls} />
             </PanelGroup>
             <PanelGroup title="Joy va jamoa">
               <div className="grid gap-2 sm:grid-cols-2">
@@ -496,6 +500,23 @@ function DistrictStateChips({ controls }: { controls: OrderFilterControls }) {
   );
 }
 
+/**
+ * Mijozning boshqa ochiq zakazi bor-yo'qligi (188 §1) — ikki filialdan kelgan
+ * zakazlarni topib, bitta kuryerga birlashtirib berish uchun.
+ */
+function SameClientChips({ controls }: { controls: OrderFilterControls }) {
+  const value = controls.state.mijoz;
+  return (
+    <div role="group" aria-label="Shu mijoz" className="flex flex-wrap gap-1.5">
+      {SAME_CLIENT_FILTERS.map((option) => (
+        <DayChip key={option} active={value === option} onClick={() => controls.set({ mijoz: value === option ? null : option })}>
+          {SAME_CLIENT_FILTER_LABELS[option]}
+        </DayChip>
+      ))}
+    </div>
+  );
+}
+
 function AmountInput({
   id,
   label,
@@ -584,6 +605,9 @@ function activeChips(controls: OrderFilterControls, options: FilterOptions): Chi
   }
   if (state.min !== null || state.max !== null) {
     chips.push({ key: "amount", label: amountLabel(state.min, state.max), clear: () => set({ min: null, max: null }), translate: true });
+  }
+  if (state.mijoz) {
+    chips.push({ key: "mijoz", label: SAME_CLIENT_FILTER_LABELS[state.mijoz], clear: () => set({ mijoz: null }), translate: true });
   }
   if (state.tuman) {
     chips.push({ key: "tuman", label: DISTRICT_FILTER_LABELS[state.tuman], clear: () => set({ tuman: null }), translate: true });

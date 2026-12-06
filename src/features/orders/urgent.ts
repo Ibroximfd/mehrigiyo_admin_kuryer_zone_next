@@ -23,6 +23,13 @@ export type OrderUrgent = {
   ackedBy: UrgentPerson | null;
   /** Tasdiqlanmagani uchun server yuborgan takror ogohlantirishlar (§6.2). */
   reminders: number;
+  /**
+   * Kuryerni logist o'zi tanlagan (hujjat 177). Bosh kuryer keyin kuryerni
+   * almashtirsa ham `true` qoladi — bu zakaz qanday berilgani tarixi.
+   */
+  direct: boolean;
+  /** Logist tanlagan kuryer; hozirgisi — zakazning `courier` maydonida. */
+  directCourier: UrgentPerson | null;
 };
 
 function mapPerson(raw: unknown): UrgentPerson | null {
@@ -43,6 +50,8 @@ export function mapOrderUrgent(raw: unknown): OrderUrgent | null {
     ackedAt: parseDate(raw.acked_at),
     ackedBy: mapPerson(raw.acked_by),
     reminders: asInt(raw.reminders),
+    direct: asBool(raw.direct),
+    directCourier: mapPerson(raw.direct_courier),
   };
 }
 

@@ -13,7 +13,9 @@ import {
   URGENT_POLL_MS,
   URGENT_RETRY_MS,
   isAckGone,
+  isDirectNotice,
   urgentCounts,
+  urgentWording,
   withAck,
   withOrder,
   withoutAck,
@@ -89,7 +91,8 @@ export function useAckUrgent() {
         return;
       }
       patchBoard((board) => withoutAck(board, orderId));
-      toast.error(errorMessage(error, "Qabul qilishda xatolik"));
+      const order = queryClient.getQueryData<CachedBoard>(queryKeys.chiefUrgent)?.orders.find((item) => item.id === orderId);
+      toast.error(errorMessage(error, urgentWording(order ? isDirectNotice(order) : false).ackError));
     },
     onSettled: (_order, _error, orderId) => {
       void queryClient.invalidateQueries({ queryKey: queryKeys.chiefUrgent });

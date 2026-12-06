@@ -108,6 +108,26 @@ export const ENDPOINTS = {
   /** «Oldim» ni bekor qilish — faqat o'sha kuni, o'zi yozgan. */
   chiefSalesSheetReceipt: (id: number) => `/operator/chief/report/sales-sheet/receipts/${id}/`,
   /**
+   * «Filiallar hisoboti» (hujjat 187): kartalar (hub birinchi), filial sahifasi,
+   * Excel va «Topshirdim» (faqat `settlement: own`; bekor qilish — o'sha kuni, o'zi yozgan).
+   */
+  chiefFilialReport: "/operator/chief/filial-report/",
+  chiefFilialReportDetail: (filialId: number) => `/operator/chief/filial-report/${filialId}/`,
+  chiefFilialReportExport: (filialId: number) => `/operator/chief/filial-report/${filialId}/export/`,
+  chiefFilialHandovers: (filialId: number) => `/operator/chief/filial-report/${filialId}/handovers/`,
+  chiefFilialHandover: (filialId: number, handoverId: number) =>
+    `/operator/chief/filial-report/${filialId}/handovers/${handoverId}/`,
+  /** Filial zakazlari Excel'i (hujjat 190 §3): `?kind=received|undelivered&sales_filial=2,3`. */
+  chiefFilialOrdersExport: "/operator/chief/filial-report/orders/export/",
+  /**
+   * Birlashtirish (hujjat 188): bir mijozning zakazlari bitta manzil (`stop`) —
+   * kuryer bir marta boradi. Ro'yxat, takliflar, yaratish (`courier_id` bilan
+   * «Birlashtirib berish») va zakazni ajratish.
+   */
+  chiefStops: "/operator/chief/stops/",
+  chiefStopSuggestions: "/operator/chief/stops/suggestions/",
+  chiefStopOrder: (stopId: number, orderId: string) => `/operator/chief/stops/${stopId}/orders/${orderId}/`,
+  /**
    * Sklad (bosh kuryerga faqat o'qish, V7/V8): `sklads/` — faqat o'z skladi,
    * `stock/` — o'z skladi omborlari va kuryerlari ombori, `couriers/` — o'z kuryerlari.
    */
@@ -145,6 +165,25 @@ export const ENDPOINTS = {
   chiefPlaces: "/operator/chief/places/",
   /** Tumanni tahrirlash (hujjat 51). Kodda `/` bor (`fargona/qoqon_sh`) — server `<path:code>` bilan oladi. */
   chiefPlace: (code: string) => `/operator/chief/places/${code.split("/").map(encodeURIComponent).join("/")}/`,
+  /**
+   * Filial zakazlarini fayldan yuklash (hujjat 178-B, javob 189): yuklash (multipart),
+   * tarix, ko'rib chiqish, qator tuzatish, commit (`Idempotency-Key`), bekor qilish,
+   * undo va fayllar. Dopusk `orders.import_filial`; boshqa bosh kuryer yuklashi — `404`.
+   */
+  chiefImports: "/operator/chief/order-imports/",
+  chiefImportTemplate: "/operator/chief/order-imports/template/",
+  chiefImportParserStatus: "/operator/chief/order-imports/parser-status/",
+  chiefImport: (id: number) => `/operator/chief/order-imports/${id}/`,
+  chiefImportRow: (id: number, row: number) => `/operator/chief/order-imports/${id}/rows/${row}/`,
+  chiefImportRowsBulk: (id: number) => `/operator/chief/order-imports/${id}/rows/bulk/`,
+  chiefImportCommit: (id: number) => `/operator/chief/order-imports/${id}/commit/`,
+  chiefImportCancel: (id: number) => `/operator/chief/order-imports/${id}/cancel/`,
+  chiefImportUndo: (id: number) => `/operator/chief/order-imports/${id}/undo/`,
+  chiefImportFile: (id: number) => `/operator/chief/order-imports/${id}/file/`,
+  chiefImportErrors: (id: number) => `/operator/chief/order-imports/${id}/errors/`,
+  /** Mahsulot mosliklari (javob 192 §4.5): `GET ?filial_id=` (majburiy), `DELETE {id}/` → `204`. */
+  chiefImportProductMap: "/operator/chief/order-imports/product-map/",
+  chiefImportProductMapItem: (id: number) => `/operator/chief/order-imports/product-map/${id}/`,
 
   // ── Xodim sozlamalari ────────────────────────────────────────────────────
   /** Sahifa filtrlari va saqlangan to'plamlar (52-hujjat): sayt tokendan aniqlanadi (`chief`). */
@@ -153,6 +192,33 @@ export const ENDPOINTS = {
   myCredentials: "/operator/me/credentials/",
   /** Mahsulotlar katalogi (filtr uchun) — do'kon ro'yxati, sahifalangan. */
   shopMedicines: "/shop/medicines/",
+
+  // ── Logistlar bilan chat (hujjat 179, backend javobi 185) ───────────────
+  // Logist saytidagi o'sha `staff-chat`: bosh kuryerga faqat o'z lichkalari ochiq (185 §3.2).
+  staffChatPeers: "/staff-chat/peers/",
+  staffChatLookup: "/staff-chat/lookup/",
+  staffChannels: "/staff-chat/channels/",
+  staffDirectChannel: "/staff-chat/channels/direct/",
+  staffChannel: (channelId: number) => `/staff-chat/channels/${channelId}/`,
+  staffChannelMessages: (channelId: number) => `/staff-chat/channels/${channelId}/messages/`,
+  staffChannelRead: (channelId: number) => `/staff-chat/channels/${channelId}/read/`,
+  /** Lichkaning shaxsiy holati — `PATCH {pinned, muted, hidden, marked_unread}`. */
+  staffChannelMe: (channelId: number) => `/staff-chat/channels/${channelId}/me/`,
+  staffMessage: (messageId: number) => `/staff-chat/messages/${messageId}/`,
+  staffMessageForward: (messageId: number) => `/staff-chat/messages/${messageId}/forward/`,
+  staffUnreadCount: "/staff-chat/unread-count/",
+  /** Chat soketi (185 §3.4, variant a) — logist saytidagidek; nginx `/ws` ni butunlay uzatadi. */
+  operatorSocket: "/ws/operator/",
+
+  // ── «Qo'llanma» — video darsliklar (hujjat 183/184, javob 194 §3) ─────────
+  // Bitta umumiy yo'l, operator tokeni bilan; kim nimani ko'rishini server hal qiladi.
+  academyHome: "/academy/",
+  academyLessons: "/academy/lessons/",
+  academyLesson: (id: number) => `/academy/lessons/${id}/`,
+  academyProgress: (id: number) => `/academy/lessons/${id}/progress/`,
+  academyFeedback: (id: number) => `/academy/lessons/${id}/feedback/`,
+  /** Bo'lim ochildi — menyudagi «yangi» soni nolga. */
+  academySeen: "/academy/seen/",
 } as const;
 
 /**

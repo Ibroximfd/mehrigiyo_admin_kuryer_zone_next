@@ -6,7 +6,7 @@ import { asArray, asInt, asRecord } from "@/lib/parse";
 
 /**
  * Bosh kuryerning shoshilinch zakazlari (hujjat 123 §4) — sof mantiq: javobni
- * o'qish, kim tasdiq kutyapti, bosqich yorlig'i, signal qachon chalinadi.
+ * o'qish, kim tasdiq kutyapti, bosqich yorlig'i, qaysi zakaz yangi kelgan.
  * Tarmoq — `api.ts`, so'rov va kesh — `use-urgent-orders.ts`.
  */
 
@@ -14,8 +14,6 @@ import { asArray, asInt, asRecord } from "@/lib/parse";
 export const URGENT_POLL_MS = 15_000;
 /** Hali bir marta ham javob olinmagan va server xato beryapti — sekinroq qayta uriniladi. */
 export const URGENT_RETRY_MS = 60_000;
-/** Tasdiqlanmagan zakaz bor ekan signal shu oraliqda takrorlanadi. */
-export const URGENT_ALARM_MS = 20_000;
 /** Server `reminder_after_minutes` ni bermasa (§6.2 sukuti). */
 const DEFAULT_REMINDER_MINUTES = 10;
 
@@ -36,6 +34,17 @@ export function isActiveUrgent(order: LogistOrder): order is UrgentOrder {
 /** Bosh kuryer hali «Qabul qildim» bosmagan. */
 export function awaitsAck(order: UrgentOrder): boolean {
   return order.urgent.ackedAt === null;
+}
+
+/**
+ * Logist kuryerni o'zi tanlagan va zakaz hali kuryerda (hujjat 177 §B.2): bosh
+ * kuryerdan harakat kutilmaydi — u xabardor bo'ladi («Ko'rdim») va xohlasa
+ * kuryerni almashtiradi. Kuryerdan qaytarib olinsa zakaz yana oddiy
+ * shoshilinchdek: kuryer tanlanishi kerak. Yashirin o'rin — haqiqiy kuryer emas.
+ */
+export function isDirectNotice(order: Pick<LogistOrder, "urgent" | "courier">): boolean {
+  const { urgent, courier } = order;
+  return urgent !== null && urgent.direct && courier !== null && courier.isVirtual !== true;
 }
 
 function setTime(order: UrgentOrder): number {
@@ -69,20 +78,60 @@ export function urgentCounts(orders: readonly UrgentOrder[]): UrgentCounts {
   return { total: orders.length, unacked: orders.filter(awaitsAck).length };
 }
 
-/** Zakaz qaysi bosqichda: tasdiq kutyapti → kuryer kutyapti → kuryerda. */
-export type UrgentStage = "unacked" | "acked" | "with_courier";
+/**
+ * Zakaz qaysi bosqichda: tasdiq kutyapti → kuryer kutyapti → kuryerda.
+ * `unseen` — logist to'g'ridan-to'g'ri kuryerga bergan, bosh kuryer hali ko'rmagan (177).
+ */
+export type UrgentStage = "unacked" | "unseen" | "acked" | "with_courier";
 
 export function urgentStage(order: UrgentOrder): UrgentStage {
-  if (awaitsAck(order)) return "unacked";
+  if (awaitsAck(order)) return isDirectNotice(order) ? "unseen" : "unacked";
   return order.courier ? "with_courier" : "acked";
 }
 
 /** Kartadagi holat yozuvi. Kuryer ismi alohida chiziladi (tarjima qilinmaydi). */
 export const URGENT_STAGE_LABELS: Record<UrgentStage, string> = {
   unacked: "Qabul qilinmagan",
+  unseen: "Kuryerda — ko'rilmagan",
   acked: "Qabul qilindi — kuryerga bering",
   with_courier: "Kuryerda",
 };
+
+/**
+ * Bosh kuryerga ko'rinadigan so'zlar. Oddiy shoshilinch zakazni u «qabul qiladi»
+ * va kuryerga beradi; to'g'ridan-to'g'ri berilganida esa faqat «ko'radi» (177).
+ */
+export type UrgentWording = {
+  /** Banner va bildirishnoma sarlavhasi. */
+  title: string;
+  /** Tasdiq tugmasi. */
+  ack: string;
+  /** Detalda: hali bosilmagan. */
+  waiting: string;
+  /** Detalda: kim va qachon bosgani oldidagi yozuv. */
+  acked: string;
+  ackError: string;
+};
+
+const ACCEPT_WORDING: UrgentWording = {
+  title: "Shoshilinch zakaz",
+  ack: "Qabul qildim",
+  waiting: "Hali qabul qilinmagan",
+  acked: "Qabul qilindi:",
+  ackError: "Qabul qilishda xatolik",
+};
+
+const NOTICE_WORDING: UrgentWording = {
+  title: "Shoshilinch zakaz kuryerga berildi",
+  ack: "Ko'rdim",
+  waiting: "Hali ko'rilmagan",
+  acked: "Ko'rildi:",
+  ackError: "Ko'rildi deb belgilashda xatolik",
+};
+
+export function urgentWording(directNotice: boolean): UrgentWording {
+  return directNotice ? NOTICE_WORDING : ACCEPT_WORDING;
+}
 
 /** Necha vaqt oldin shoshilinch qilingan — banner va karta uchun. */
 export function urgentAgo(setAt: Date | null, now: Date): string {
@@ -137,15 +186,9 @@ export function withoutOrder(board: UrgentBoard, orderId: string): UrgentBoard {
 
 // ── Signal ───────────────────────────────────────────────────────────────────
 
-/** Tasdiq kutayotganlardan hali ko'rilmaganlari — yangi kelganda darhol signal va bildirishnoma. */
+/** Tasdiq kutayotganlardan hali ko'rilmaganlari — yangi kelganda bir marta bildirishnoma. */
 export function freshUnacked(known: ReadonlySet<string>, orders: readonly UrgentOrder[]): UrgentOrder[] {
   return orders.filter((order) => awaitsAck(order) && !known.has(order.id));
-}
-
-/** Tasdiqlanmagan zakaz bor ekan signal `URGENT_ALARM_MS` da bir chalinadi. */
-export function alarmDue(unacked: number, lastRangAt: number | null, now: number): boolean {
-  if (unacked === 0) return false;
-  return lastRangAt === null || now - lastRangAt >= URGENT_ALARM_MS;
 }
 
 // ── Server funksiyani biladimi ───────────────────────────────────────────────

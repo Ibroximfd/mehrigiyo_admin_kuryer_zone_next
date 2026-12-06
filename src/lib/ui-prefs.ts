@@ -50,14 +50,21 @@ export function fitsUiPrefsLimit(filters: UiFilterMap): boolean {
 export const PRESET_KEY_PREFIX = "presets:";
 
 /**
+ * Xodim qo'lda yozgan boshqa sozlamalar — sahifa filtri emas: filiallarning
+ * o'z ekranidagi nomi (hujjat 178 G.1 A4). Hajm oshganda ham tashlanmaydi.
+ */
+export const MANUAL_PREF_KEYS: ReadonlySet<string> = new Set(["filial_report.names"]);
+
+/**
  * `preference_too_large` — joriy sahifadan boshqa sahifalarning oxirgi
- * filtri tashlanadi. Xodim nom berib saqlagan to'plamlar qoladi: ular
+ * filtri tashlanadi. Xodim nom berib saqlagan to'plamlar (va qo'lda yozilgan
+ * sozlamalar, `MANUAL_PREF_KEYS`) qoladi: ular
  * qo'lda yaratilgan, oxirgi filtr esa o'zi qayta yig'iladi.
  */
 export function keepOnlyPage(filters: UiFilterMap, pathname: string): UiFilterMap {
   const kept: UiFilterMap = {};
   for (const [key, value] of Object.entries(filters)) {
-    if (key === pathname || key.startsWith(PRESET_KEY_PREFIX)) kept[key] = value;
+    if (key === pathname || key.startsWith(PRESET_KEY_PREFIX) || MANUAL_PREF_KEYS.has(key)) kept[key] = value;
   }
   return kept;
 }

@@ -112,8 +112,16 @@ export type CourierFee = { amount: number; note: string };
 /** Bitta kuryer, bitta kun yoki jami — kalitlar bir xil (§2, `totals`). */
 export type SheetFigures = Record<SheetFlow, CellMap> & {
   salesAmount: number;
-  /** Kuryer qo'liga olgan pul: eshikda naqd + kartaga o'tkazma. */
+  /**
+   * Kuryer qo'liga olgan naqd. Javob 176 §5: `SPLIT_PAYMENT_FROM` kunidan faqat
+   * naqd (karta `cardAmount` da); undan oldingi kunlarda karta ham shu ichida.
+   */
   cashAmount: number;
+  /**
+   * Kartaga o'tkazma — kuryer eshikda belgilagan (javob 176 §5), pul bosh
+   * kuryer kartasiga tushadi, kuryer qarziga kirmaydi. Kalit kelmasa `null`.
+   */
+  cardAmount: number | null;
   /** Ilovada oldindan va eshikda Click/Payme. */
   onlineAmount: number;
   discountAmount: number;
@@ -299,6 +307,8 @@ export type SalesSheet = {
 export type SheetPending = {
   salesAmount: number;
   cashAmount: number;
+  /** Shundan karta (javob 176 §5, `pending_card_amount`); kalit kelmasa 0. */
+  cardAmount: number;
   /**
    * Pul allaqachon hisoblangan (egasi, 2026-11-20; hujjat 101 §6): bosh kuryerda
    * hech narsa logist tasdig'ini kutmaydi — server `pending_in_cash: true` bersa,
@@ -335,6 +345,7 @@ function mapFigures(raw: unknown): SheetFigures {
     closing: mapCells(json.closing),
     salesAmount: asNumber(json.sales_amount),
     cashAmount: asNumber(json.cash_amount),
+    cardAmount: asOptionalNumber(json.card_amount),
     onlineAmount: asNumber(json.online_amount),
     discountAmount: asNumber(json.discount_amount),
     addresses: asInt(json.addresses),
@@ -456,12 +467,14 @@ function mapPending(raw: unknown): SheetPending | null {
   const json = asRecord(raw);
   const salesAmount = asOptionalNumber(json.pending_sales_amount) ?? 0;
   const cashAmount = asOptionalNumber(json.pending_cash_amount) ?? 0;
+  const cardAmount = asOptionalNumber(json.pending_card_amount) ?? 0;
   const addresses = asOptionalInt(json.pending_addresses) ?? 0;
   const refusedAddresses = asOptionalInt(json.pending_refused_addresses) ?? 0;
-  if (salesAmount <= 0 && cashAmount <= 0 && addresses <= 0 && refusedAddresses <= 0) return null;
+  if (salesAmount <= 0 && cashAmount <= 0 && cardAmount <= 0 && addresses <= 0 && refusedAddresses <= 0) return null;
   return {
     salesAmount,
     cashAmount,
+    cardAmount,
     moneyIncluded: json.pending_in_cash === true,
     addresses,
     addressesIncluded: json.pending_in_addresses === true,

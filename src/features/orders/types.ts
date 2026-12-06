@@ -37,6 +37,8 @@ import { asAddressChangedBy } from "./address";
 import type { AddressChangedBy } from "./address";
 import { mapOrderReview } from "./review";
 import type { OrderReview } from "./review";
+import { mapSameClientOpen } from "./same-client";
+import type { SameClientOpen } from "./same-client";
 import { hasUrgentKey, mapOrderUrgent } from "./urgent";
 import type { OrderUrgent } from "./urgent";
 import { mapOrderZoning } from "./zoning";
@@ -236,6 +238,21 @@ export type LogistOrder = {
   changeRequest: ChangeRequest | null;
   /** Buyurtma qaysi yetkazish to'xtashida; alohida — `null`. */
   stopId: number | null;
+  /**
+   * Shu mijozning boshqa ochiq zakazlari (hujjat 188 §1) — bosh kuryer qamrovida;
+   * yo'q yoki eski server — `null`.
+   */
+  sameClientOpen: SameClientOpen | null;
+  /**
+   * Zakaz markazi (`sales_filial`, 136 qoidasi; hujjat 187/188) — «Filiallar
+   * hisoboti» va `?sales_filial=` bilan bir xil. Kalit kelmasa `null`.
+   */
+  salesFilial: FilialRef | null;
+  /**
+   * Fayldan yuklangan zakaz (javob 189 §2): yuklash, fayl va qator. Faqat
+   * `chief/orders/` ro'yxati va tafsilotida; boshqa zakazda yoki eski serverda `null`.
+   */
+  importRef: OrderImportRef | null;
   /** Kuryer/operator natijasi va logist yakuni (`review.ts`, 2026-10-30). */
   review: OrderReview;
   /**
@@ -443,6 +460,9 @@ export type OrderTransferInfo = {
 };
 
 export type FilialRef = { id: number; name: string };
+
+/** `import: {id, file_name, row}` — zakaz qaysi yuklashning qaysi qatoridan (javob 189 §2). */
+export type OrderImportRef = { id: number; fileName: string; row: number | null };
 
 /**
  * Buyurtma statuslari — ranglar mavzu tokenlariga bog'langan.
@@ -949,6 +969,13 @@ export function mapFilialRef(raw: unknown): FilialRef | null {
   return { id, name: asString(raw.name) };
 }
 
+export function mapOrderImportRef(raw: unknown): OrderImportRef | null {
+  if (!isRecord(raw)) return null;
+  const id = asOptionalInt(raw.id);
+  if (id === null || id <= 0) return null;
+  return { id, fileName: asString(raw.file_name).trim(), row: asOptionalInt(raw.row) };
+}
+
 function mapDeliveryAttempt(raw: unknown): DeliveryAttempt {
   const json = asRecord(raw);
   return {
@@ -1171,6 +1198,9 @@ export function mapLogistOrder(raw: unknown): LogistOrder {
     zoning: mapOrderZoning(json),
     changeRequest: mapChangeRequest(json.change_request),
     stopId: asOptionalInt(json.stop_id),
+    sameClientOpen: mapSameClientOpen(json.same_client_open),
+    salesFilial: mapFilialRef(json.sales_filial),
+    importRef: mapOrderImportRef(json.import),
     review: mapOrderReview(json),
     chiefCourier: mapCourierRef(json.chief_courier),
     // Yo'lga qaytarish va hisobot kuni ruxsatlari — faqat server kalitlari (javob 166 §3).

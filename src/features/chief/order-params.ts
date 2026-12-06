@@ -21,6 +21,17 @@ export type ChiefOrderFilters = {
   amountMax?: number | null;
   ordering?: string | null;
   districtFilter?: DistrictFilter | null;
+  /** Shu mijozning boshqa ochiq zakazi bor/yo'q (188 §1, `same_client_open`). */
+  sameClient?: SameClientFilter | null;
+};
+
+/** «Shu mijoz» filtri qiymatlari — server `same_client_open=true|false`. */
+export const SAME_CLIENT_FILTERS = ["true", "false"] as const;
+export type SameClientFilter = (typeof SAME_CLIENT_FILTERS)[number];
+
+export const SAME_CLIENT_FILTER_LABELS: Record<SameClientFilter, string> = {
+  true: "Boshqa ochiq zakazi bor",
+  false: "Boshqa zakazi yo'q",
 };
 
 export type ChiefOrdersQuery = ChiefOrderFilters & {
@@ -57,6 +68,7 @@ export function orderFilterParams(query: ChiefOrdersQuery): Record<string, Query
     ordering: query.ordering ?? null,
     has_zone: query.districtFilter === "no_zone" ? "false" : null,
     district_state: query.districtFilter && query.districtFilter !== "no_zone" ? query.districtFilter : null,
+    same_client_open: query.sameClient ?? null,
   };
 }
 
@@ -67,6 +79,7 @@ export function orderFilterParams(query: ChiefOrdersQuery): Record<string, Query
  */
 export type DispatchFilters = Record<string, string | number | boolean>;
 
+// `same_client_open` ham `filters` ga ketadi: server ro'yxat bilan bitta funksiyadan o'tkazadi (192 §3.3).
 const LIST_ONLY_KEYS = new Set(["scope", "status", "ordering", "courier_id"]);
 
 export function dispatchFilters(filters: ChiefOrderFilters): DispatchFilters {

@@ -1,0 +1,347 @@
+import { staffAvatarUrl } from "@/lib/avatar";
+import {
+  asArray,
+  asBool,
+  asInt,
+  asOptionalInt,
+  asOptionalNumber,
+  asOptionalString,
+  asRecord,
+  asString,
+  isRecord,
+} from "@/lib/parse";
+
+import { isChiefPairChannel, mapFilialRef, parsePeerKind } from "./types";
+import type { StaffChannel, StaffFilialRef, StaffPeer, StaffPeerKind } from "./types";
+
+/**
+ * Logist ↔ bosh kuryer chati (hujjat 179, backend javobi 185).
+ *
+ * Yangi chat tizimi emas: mavjud `staff-chat` ning `direct` kanali, faqat
+ * yangi juftlik (`direct_pair: "logist_chief"`). Bu yerda sof qoidalar:
+ * suhbatdoshlar ro'yxati (`peers/`), ro'yxat qatorlari va xabardagi zakaz
+ * raqami / telefon bo'yicha qidiruv (`lookup/`).
+ */
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Suhbatdoshlar — `GET peers/` (185 §3.3)
+// ─────────────────────────────────────────────────────────────────────────────
+
+/** Suhbatdosh bilan lichkaning qisqa holati; lichka hali yo'q — `null`. */
+export type ChatPeerChannel = {
+  id: number;
+  unread: number;
+  pinned: boolean;
+  muted: boolean;
+  canWrite: boolean;
+  lastMessage: {
+    text: string;
+    kind: string;
+    createdAt: string | null;
+    isMine: boolean;
+    isRead: boolean;
+  } | null;
+};
+
+export type ChatPeer = {
+  /** Logistga `chief`, bosh kuryerga `staff` (logist). */
+  kind: StaffPeerKind;
+  /** Foydalanuvchi id si — `channels/direct/ {peer_kind, peer_id}`. */
+  peerId: number;
+  /** O'rin id si (zakazdagi `chief_courier.id`); bermasa `null`. */
+  seatId: number | null;
+  fullName: string;
+  avatarUrl: string | null;
+  /** «Bosh kuryer» · «Logist». */
+  roleLabel: string;
+  filial: StaffFilialRef | null;
+  /** Viloyat kodlari (bosh kuryerda); logistda bo'sh. */
+  regions: string[];
+  /** Rol «hamma viloyat» qamrovida. */
+  allRegions: boolean;
+  channel: ChatPeerChannel | null;
+};
+
+function mapPeerChannel(raw: unknown): ChatPeerChannel | null {
+  if (!isRecord(raw)) return null;
+  const id = asOptionalInt(raw.id);
+  if (id === null) return null;
+  const last = raw.last_message;
+  return {
+    id,
+    unread: Math.max(0, asInt(raw.unread)),
+    pinned: asBool(raw.pinned),
+    muted: asBool(raw.muted),
+    canWrite: asBool(raw.can_write, true),
+    lastMessage: isRecord(last)
+      ? {
+          text: asString(last.text),
+          kind: asString(last.kind) || "text",
+          createdAt: asOptionalString(last.created_at),
+          isMine: asBool(last.is_mine),
+          isRead: asBool(last.is_read),
+        }
+      : null,
+  };
+}
+
+export function mapChatPeer(raw: unknown): ChatPeer | null {
+  if (!isRecord(raw)) return null;
+  const peerId = asOptionalInt(raw.peer_id ?? raw.id);
+  if (peerId === null) return null;
+  const kind = parsePeerKind(raw.peer_kind ?? raw.kind);
+  return {
+    kind,
+    peerId,
+    seatId: asOptionalInt(raw.seat_id),
+    fullName: asString(raw.full_name ?? raw.name),
+    avatarUrl: staffAvatarUrl(raw),
+    roleLabel: asOptionalString(raw.role_label)?.trim() || (kind === "chief" ? "Bosh kuryer" : "Logist"),
+    filial: mapFilialRef(raw.filial),
+    regions: asArray(raw.regions).map((item) => asString(item)).filter(Boolean),
+    allRegions: asBool(raw.all_regions),
+    channel: mapPeerChannel(raw.channel),
+  };
+}
+
+/** `{peers: [...]}` yoki yalang'och massiv; takroriy suhbatdosh bitta qoladi. Tartib — serverniki. */
+export function mapChatPeers(raw: unknown): ChatPeer[] {
+  const items = Array.isArray(raw) ? raw : asArray(asRecord(raw).peers ?? asRecord(raw).results);
+  const seen = new Set<string>();
+  const peers: ChatPeer[] = [];
+  for (const item of items) {
+    const peer = mapChatPeer(item);
+    if (!peer) continue;
+    const key = `${peer.kind}:${peer.peerId}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    peers.push(peer);
+  }
+  return peers;
+}
+
+/** Suhbatdosh → kanal sarlavhasidagi `peer` (lichka javobida bo'lmasa). */
+export function staffPeerOf(peer: ChatPeer): StaffPeer {
+  return {
+    id: peer.peerId,
+    kind: peer.kind,
+    fullName: peer.fullName,
+    avatarUrl: peer.avatarUrl,
+    roleLabel: peer.roleLabel,
+    filial: peer.filial,
+    isActive: true,
+  };
+}
+
+/**
+ * Qatorning ikkinchi satri: filial va viloyatlar. «Hamma viloyat» — shunday
+ * yoziladi; viloyat kodlari o'zgartirilmaydi (ular serverning o'z nomi).
+ */
+export function peerScopeText(peer: Pick<ChatPeer, "filial" | "regions" | "allRegions">): string {
+  const parts: string[] = [];
+  if (peer.filial?.name) parts.push(peer.filial.name);
+  if (peer.allRegions) parts.push("Hamma viloyat");
+  else if (peer.regions.length > 0) parts.push(peer.regions.join(", "));
+  return parts.join(" · ");
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Ro'yxat qatorlari
+// ─────────────────────────────────────────────────────────────────────────────
+
+/**
+ * Bitta suhbatdosh qatori: `peers/` (tartib va yozishmasizlar) + keshdagi
+ * jonli lichka (`?kind=team,direct` — real vaqt uni darhol yangilaydi).
+ * Lichka keshda bo'lsa son va oxirgi xabar o'shandan, aks holda `peers/` dan.
+ */
+export type ChiefPeerRow = {
+  key: string;
+  peer: ChatPeer;
+  /** Keshdagi lichka; hali yo'q yoki ro'yxat yuklanmagan — `null`. */
+  channel: StaffChannel | null;
+  /** Ochish uchun kanal id si (kesh yoki `peers/`); lichka yo'q — `null`. */
+  channelId: number | null;
+  unread: number;
+  muted: boolean;
+  pinned: boolean;
+  previewText: string;
+  previewAt: string | null;
+};
+
+function directFor(peer: ChatPeer, directs: readonly StaffChannel[]): StaffChannel | null {
+  const byId = peer.channel ? directs.find((channel) => channel.id === peer.channel?.id) : undefined;
+  if (byId) return byId;
+  return (
+    directs.find(
+      (channel) =>
+        channel.kind.toLowerCase() === "direct" &&
+        channel.peer?.id === peer.peerId &&
+        channel.peer.kind === peer.kind,
+    ) ?? null
+  );
+}
+
+/**
+ * Qatorlar filial guruhlari tartibida (192 §2.3, `groupPeerRows`): ro'yxat ham,
+ * «Logistga yozish» ham shu funksiyadan — ikkalasida bir filial logistlari yonma-yon.
+ */
+export function chiefPeerRows(
+  peers: readonly ChatPeer[],
+  directs: readonly StaffChannel[],
+  ownFilialId: number | null = null,
+): ChiefPeerRow[] {
+  return groupPeerRows(peers.map((peer) => peerRow(peer, directs)), ownFilialId).flatMap((group) => group.rows);
+}
+
+function peerRow(peer: ChatPeer, directs: readonly StaffChannel[]): ChiefPeerRow {
+  const channel = directFor(peer, directs);
+  const last = peer.channel?.lastMessage ?? null;
+  return {
+    key: `${peer.kind}:${peer.peerId}`,
+    peer,
+    channel,
+    channelId: channel?.id ?? peer.channel?.id ?? null,
+    unread: channel ? channel.unread : (peer.channel?.unread ?? 0),
+    muted: channel ? channel.state.muted : (peer.channel?.muted ?? false),
+    pinned: channel ? channel.state.pinned : (peer.channel?.pinned ?? false),
+    previewText: channel?.lastMessage ? channel.lastMessage.text : (last?.text ?? ""),
+    previewAt: channel?.lastMessage?.at ?? last?.createdAt ?? null,
+  };
+}
+
+/** Bir filial logistlari (192 §2.3). */
+export type PeerRowGroup = {
+  key: string;
+  /** Qatorda filial kelmagan — `null` (oxirgi guruh). */
+  filial: StaffFilialRef | null;
+  /** O'z hubimiz — ro'yxat boshida. */
+  own: boolean;
+  rows: ChiefPeerRow[];
+};
+
+/**
+ * `peers/` endi hamma filialning logistlarini beradi (192 §2.3), har qatorda
+ * `filial`. Guruhlar: o'z hubimiz birinchi, qolganlari server tartibida
+ * birinchi uchragan joyida, filialsizlar oxirida; guruh ichida — server
+ * tartibi (qadalgan → oxirgi xabar → ism). Eski server faqat o'z hubini
+ * beradi — bitta guruh, tartib o'zgarmaydi.
+ */
+export function groupPeerRows(rows: readonly ChiefPeerRow[], ownFilialId: number | null = null): PeerRowGroup[] {
+  const groups = new Map<string, PeerRowGroup>();
+  for (const row of rows) {
+    const filial = row.peer.filial;
+    const key = filial ? `filial:${filial.id}` : "filial:none";
+    const group = groups.get(key) ?? { key, filial, own: filial !== null && filial.id === ownFilialId, rows: [] };
+    groups.set(key, { ...group, rows: [...group.rows, row] });
+  }
+  const rank = (group: PeerRowGroup) => (group.own ? 0 : group.filial ? 1 : 2);
+  return [...groups.values()].sort((left, right) => rank(left) - rank(right));
+}
+
+/** «Shaxsiy» bo'limiga faqat bosh kuryer bo'lmagan lichkalar (ular o'z bo'limida). */
+export function withoutChiefDirects(channels: readonly StaffChannel[]): StaffChannel[] {
+  return channels.filter((channel) => !isChiefPairChannel(channel));
+}
+
+/** Ism bo'yicha suzish (lotin/kirill farqisiz qidiruv serverda; bu — tezkor lokal suzgich). */
+export function filterPeerRows(rows: readonly ChiefPeerRow[], search: string): ChiefPeerRow[] {
+  const needle = search.trim().toLowerCase();
+  if (!needle) return [...rows];
+  return rows.filter(
+    (row) =>
+      row.peer.fullName.toLowerCase().includes(needle) ||
+      (row.peer.filial?.name ?? "").toLowerCase().includes(needle),
+  );
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Xabardagi zakaz raqami va telefon — `GET lookup/` (185 §3.9)
+// ─────────────────────────────────────────────────────────────────────────────
+
+export type ChatLookupQuery = { type: "order_number" | "phone"; value: string };
+
+export type ChatLookupOrder = {
+  id: string;
+  orderNumber: string;
+  status: string;
+  clientName: string;
+  phone: string;
+  districtName: string | null;
+  createdAt: string | null;
+  payableAmount: number | null;
+  courierName: string | null;
+  filialName: string | null;
+};
+
+export type ChatLookupResult = {
+  /** Ko'rinadigan moslar soni (20 dan ko'p bo'lishi mumkin). */
+  count: number;
+  /** Mos keldi, lekin chaqiruvchiga ko'rinmaydi. */
+  hiddenCount: number;
+  /** Ko'rinadiganlar, eng yangisi yuqorida, ko'pi bilan 20. */
+  orders: ChatLookupOrder[];
+};
+
+function mapLookupOrder(raw: unknown): ChatLookupOrder | null {
+  if (!isRecord(raw)) return null;
+  const id = asString(raw.id);
+  if (!id) return null;
+  const courier = asRecord(raw.courier);
+  const filial = asRecord(raw.sales_filial);
+  return {
+    id,
+    orderNumber: asString(raw.order_number),
+    status: asString(raw.status),
+    clientName: asString(raw.client_name),
+    phone: asString(raw.phone),
+    districtName: asOptionalString(raw.district_name),
+    createdAt: asOptionalString(raw.created_at),
+    payableAmount: asOptionalNumber(raw.payable_amount),
+    courierName: asOptionalString(courier.full_name),
+    filialName: asOptionalString(filial.name),
+  };
+}
+
+export function mapChatLookup(raw: unknown): ChatLookupResult {
+  const json = asRecord(raw);
+  const orders = asArray(json.orders).flatMap((item) => mapLookupOrder(item) ?? []);
+  return {
+    count: Math.max(orders.length, asInt(json.count)),
+    hiddenCount: Math.max(0, asInt(json.hidden_count)),
+    orders,
+  };
+}
+
+/**
+ * Zakaz raqami so'rovi: boshidagi `#` olib tashlanadi (server ham shunday
+ * qiladi). Bo'sh qolsa — `null`.
+ */
+export function orderLookupQuery(orderNumber: string): ChatLookupQuery | null {
+  const value = orderNumber.trim().replace(/^#/, "");
+  return value ? { type: "order_number", value } : null;
+}
+
+/** Telefon so'rovi: faqat raqamlar, kamida 9 ta (server oxirgi 9 tasi bo'yicha qidiradi). */
+export function phoneLookupQuery(phone: string): ChatLookupQuery | null {
+  const digits = phone.replace(/\D/g, "");
+  return digits.length >= 9 ? { type: "phone", value: digits } : null;
+}
+
+/**
+ * Bosishdan keyin nima bo'ladi: bitta zakaz — darhol ochiladi; bir nechta —
+ * ro'yxat; topildi-yu ko'rinmaydi — «sizda ko'rinmaydi»; hech narsa — «topilmadi».
+ */
+export type LookupOutcome =
+  | { kind: "open"; order: ChatLookupOrder }
+  | { kind: "list"; orders: ChatLookupOrder[]; more: number }
+  | { kind: "hidden"; hiddenCount: number }
+  | { kind: "none" };
+
+export function lookupOutcome(result: ChatLookupResult): LookupOutcome {
+  if (result.orders.length === 1 && result.count <= 1) return { kind: "open", order: result.orders[0] };
+  if (result.orders.length > 0) {
+    return { kind: "list", orders: result.orders, more: Math.max(0, result.count - result.orders.length) };
+  }
+  if (result.hiddenCount > 0) return { kind: "hidden", hiddenCount: result.hiddenCount };
+  return { kind: "none" };
+}

@@ -11,18 +11,78 @@ import { asArray, asBool, asOptionalInt, asRecord, asString, isRecord } from "@/
  * yoki eski server (marshrutsiz 404) — filtr ko'rsatilmaydi va parametr
  * yuborilmaydi. Sof modul.
  */
-export type SalesCenter = { id: number; name: string; code: string; isHub: boolean };
+export type SalesCenter = {
+  id: number;
+  name: string;
+  code: string;
+  isHub: boolean;
+  /**
+   * Filial xususiyatlari (hujjat 187 §2). Eski server bermasa yoki notanish
+   * qiymat — `null` (sayt taxmin qilmaydi: bo'lim chizilmaydi, tugma ko'rinmaydi).
+   *   `ordersSource` — zakazlar asosan qayerdan: CRM yoki fayldan yuklash (faqat ko'rsatish);
+   *   `settlement`   — pul zanjiri: `hub` (logist Kassasi, hamma hub filial birga) yoki `own` (alohida);
+   *   `autoConfirm`  — logistsiz: kuryer bosgan zahoti zakaz yopiladi (atkaz sababini bosh kuryer tuzatadi);
+   *   `since`        — `own` zanjiri boshlangan kun (`YYYY-MM-DD`); `null` — hali boshlanmagan.
+   */
+  ordersSource: OrdersSource | null;
+  settlement: Settlement | null;
+  autoConfirm: boolean;
+  since: string | null;
+};
+
+export type OrdersSource = "crm" | "upload";
+export type Settlement = "hub" | "own";
+
+const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
+
+function asOrdersSource(value: unknown): OrdersSource | null {
+  return value === "crm" || value === "upload" ? value : null;
+}
+
+function asSettlement(value: unknown): Settlement | null {
+  return value === "hub" || value === "own" ? value : null;
+}
+
+/**
+ * Bitta filial obyekti — `sales-centers/` elementi va «Filiallar hisoboti»dagi
+ * `filial` (187 §2, bir xil shakl). `id` yo'q yoki noto'g'ri — `null`.
+ */
+export function mapSalesCenter(raw: unknown): SalesCenter | null {
+  const row = asRecord(raw);
+  const id = asOptionalInt(row.id);
+  if (id === null || id <= 0) return null;
+  const since = asString(row.since);
+  return {
+    id,
+    name: asString(row.name) || `#${id}`,
+    code: asString(row.code),
+    isHub: asBool(row.is_hub),
+    ordersSource: asOrdersSource(row.orders_source),
+    settlement: asSettlement(row.settlement),
+    autoConfirm: row.auto_confirm === true,
+    since: ISO_DAY.test(since) ? since : null,
+  };
+}
 
 export function mapSalesCenters(raw: unknown): SalesCenter[] {
   const rows = Array.isArray(raw) ? raw : asArray(asRecord(raw).results);
   const seen = new Set<number>();
   return rows.flatMap((item) => {
-    const row = asRecord(item);
-    const id = asOptionalInt(row.id);
-    if (id === null || id <= 0 || seen.has(id)) return [];
-    seen.add(id);
-    return [{ id, name: asString(row.name) || `#${id}`, code: asString(row.code), isHub: asBool(row.is_hub) }];
+    const center = mapSalesCenter(item);
+    if (!center || seen.has(center.id)) return [];
+    seen.add(center.id);
+    return [center];
   });
+}
+
+/**
+ * Logistsiz tasdiq (187 §7) — zakaz markazi `auto_confirm` filialmi. Markaz
+ * noma'lum (`null`) yoki ro'yxat kelmagan — `false`: atkaz sababini tuzatish
+ * tugmasi chiqmaydi (server ham boshqasiga `403 not_auto_confirm` beradi).
+ */
+export function isAutoConfirmCenter(centerId: number | null | undefined, centers: readonly SalesCenter[] | null): boolean {
+  if (centerId === null || centerId === undefined || !centers) return false;
+  return centers.some((center) => center.id === centerId && center.autoConfirm);
 }
 
 /** Tanlov faqat ikki va undan ko'p markazda ma'noli (136 §2). */

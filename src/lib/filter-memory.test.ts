@@ -34,6 +34,14 @@ describe("filter-memory", () => {
     expect(hasTransientParams("period=today")).toBe(false);
   });
 
+  it("ochiq filial sahifasi eslab qolinmaydi — menyudan ro'yxat ochiladi, davr qoladi", () => {
+    expect(filterQuery("period=week&filial=5")).toBe("period=week");
+    expect(hasTransientParams("filial=5")).toBe(true);
+    // Tuzatishdan oldin saqlangan yozuv — kontekst tashlanadi.
+    expect(restoreQuery("", "p=week&filial=2")).toBe("p=week");
+    expect(restoreQuery("", "filial=2")).toBeNull();
+  });
+
   it("har xodim va sahifa alohida; tozalash ham saqlanadi", () => {
     writeSavedFilters("7", "/cash", "lsrc=app");
     writeSavedFilters("8", "/cash", "app=yes");

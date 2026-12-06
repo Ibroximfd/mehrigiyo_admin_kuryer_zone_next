@@ -30,7 +30,6 @@ export function ZoneCard({
   couriers,
   ownRegions,
   districtLabel,
-  canManage,
   onEdit,
   onDelete,
 }: {
@@ -39,7 +38,6 @@ export function ZoneCard({
   couriers: number;
   ownRegions: readonly string[];
   districtLabel: (code: string) => string;
-  canManage: boolean;
   onEdit: () => void;
   onDelete: () => void;
 }) {
@@ -76,16 +74,14 @@ export function ZoneCard({
             </span>
           </span>
         </span>
-        {canManage ? (
-          <span className="-mt-1 -mr-1 flex shrink-0">
-            <Button size="icon-sm" variant="ghost" aria-label={`${zone.name}: tahrirlash`} title="Tahrirlash" onClick={onEdit}>
-              <Pencil />
-            </Button>
-            <Button size="icon-sm" variant="ghost" aria-label={`${zone.name}: o'chirish`} title="O'chirish" onClick={onDelete}>
-              <Trash2 />
-            </Button>
-          </span>
-        ) : null}
+        <span className="-mt-1 -mr-1 flex shrink-0">
+          <Button size="icon-sm" variant="ghost" aria-label={`${zone.name}: tahrirlash`} title="Tahrirlash" onClick={onEdit}>
+            <Pencil />
+          </Button>
+          <Button size="icon-sm" variant="ghost" aria-label={`${zone.name}: o'chirish`} title="O'chirish" onClick={onDelete}>
+            <Trash2 />
+          </Button>
+        </span>
       </div>
 
       {counts.kind === "hidden" ? null : <ZoneTotals state={counts} />}

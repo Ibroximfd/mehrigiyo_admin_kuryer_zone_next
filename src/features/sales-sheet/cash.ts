@@ -17,6 +17,12 @@ import { asArray, asInt, asOptionalBool, asOptionalNumber, asOptionalString, asR
  * `fee_deducted` — xizmatning ayirilgan qismi: odatda `fee_amount` ga teng;
  * 28–30.11 kunlarida 0 (javob 140 §5 qoidasi faqat o'sha kunlarda qolgan).
  * Bosh kuryer ↔ kuryer qarz zanjiri 01.12 dan noldan (`since`).
+ *
+ * Javob 176 §1, §5 (egasi, 2026-12-05): kartaga o'tkazilgan pul (`card_amount`)
+ * bosh kuryerning kartasiga tushadi — kuryer uni topshirmaydi, qarziga kirmaydi:
+ * `due_total = sales − online − card − discount − fee_deducted + opening_debt`.
+ * Bu ham faqat serverda; `SPLIT_PAYMENT_FROM` dan oldingi kunlarda karta
+ * avvalgidek naqd ichida (server shunday beradi).
  */
 
 /** «Oldim» yozuvi — bir kunda bir nechta bo'lishi mumkin, serverda yig'iladi. */
@@ -48,6 +54,12 @@ export type CourierCash = {
    * maydon chiqmaydi, tizim summasi o'qish uchun ko'rinadi.
    */
   onlineManual: number | null;
+  /**
+   * Kartaga o'tkazma (javob 176) — kuryer eshikda belgilagani, bosh kuryer
+   * kartasiga tushgan; «Topshirishi kerak»dan server ayiradi. Kalit kelmasa
+   * (176 dan oldingi server) — `null`: «Karta» ustuni chizilmaydi (`hasCardColumn`).
+   */
+  cardAmount: number | null;
   /** Skidka jami: tizimdagi (ball) + bosh kuryer yozgani. */
   discountAmount: number | null;
   /** Tizimdagi chegirma; server ajratmasa `null`. */
@@ -102,6 +114,7 @@ export function mapCourierCash(raw: unknown): CourierCash {
     onlineAmount: asOptionalNumber(json.online_amount),
     onlineSystem: asOptionalNumber(json.online_system),
     onlineManual: asOptionalNumber(json.online_manual),
+    cardAmount: asOptionalNumber(json.card_amount),
     discountAmount,
     discountSystem,
     discountManual: asOptionalNumber(json.discount_manual) ?? (discountSystem === null ? discountAmount : null),

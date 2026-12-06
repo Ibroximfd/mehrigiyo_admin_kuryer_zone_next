@@ -14,6 +14,7 @@ import { useNavItems } from "@/components/panel/use-nav-items";
 import { UserMenu } from "@/components/panel/user-menu";
 import { UrgentBanner } from "@/features/chief/components/urgent-banner";
 import { UrgentNavBadge } from "@/features/chief/components/urgent-nav-badge";
+import { ChatNavBadge } from "@/features/staff-chat/components/chat-nav-badge";
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { useOnlineStatus } from "@/hooks/use-online-status";
 import { useSidebarShortcut } from "@/hooks/use-sidebar-shortcut";
@@ -99,7 +100,7 @@ function MobileBottomNav({ pathname }: { pathname: string }) {
       className="border-line glass-chrome fixed inset-x-0 bottom-0 z-30 flex h-16 border-t pb-safe md:hidden"
     >
       {navItems.map((item) => {
-        const active = isNavActive(pathname, item.href);
+        const active = isNavActive(pathname, item);
         return (
           <Link
             key={item.href}
@@ -114,6 +115,7 @@ function MobileBottomNav({ pathname }: { pathname: string }) {
             <span className="relative">
               <item.Icon aria-hidden className={cn("size-5 transition-colors", active ? "text-brand" : "text-ink-faint")} />
               {item.badge === "urgent" ? <UrgentNavBadge surface="bar" className="absolute -top-2 left-3" /> : null}
+              {item.badge === "chat" ? <ChatNavBadge surface="bar" className="absolute -top-2 left-3" /> : null}
             </span>
             <span className={cn("truncate text-fine transition-colors", active ? "text-brand font-semibold" : "text-ink-faint")}>
               {item.label}

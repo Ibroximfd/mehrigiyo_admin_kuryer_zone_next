@@ -59,4 +59,48 @@ export const queryKeys = {
   chiefSalesSheet: (params: Record<string, unknown>) => ["chief", "sales-sheet", params] as const,
   /** Berish rejasi — `chiefSklad` ostida: kuryerga mol berilsa (sklad hujjati) reja ham yangilanadi. */
   chiefIssuePlan: (date: string) => ["chief", "sklad", "issue-plan", date] as const,
+  /** «Filiallar hisoboti» (hujjat 187) — ildiz: «Topshirdim» yozilsa yoki bekor qilinsa kartalar ham, sahifa ham yangilanadi. */
+  chiefFilialReports: ["chief", "filial-report"] as const,
+  chiefFilialReport: (range: { from: string; to: string }) => ["chief", "filial-report", "cards", range] as const,
+  chiefFilialDetail: (filialId: number, range: { from: string; to: string }) =>
+    ["chief", "filial-report", "detail", filialId, range] as const,
+  /** Son bosilganda ochiladigan zakazlar ro'yxati — `chief/orders/` ning aynan 187 §3 parametrlari. */
+  chiefFilialDrill: (params: Record<string, unknown>) => ["chief", "filial-report", "drill", params] as const,
+  /**
+   * Birlashtirish (hujjat 188) — `chief` ostida: zakaz berilsa yoki olinsa takliflar ham qayta
+   * so'raladi (bosh kuryerga WS hodisasi yo'q, §7).
+   */
+  chiefStops: ["chief", "stops"] as const,
+  chiefStopList: (params: Record<string, unknown>) => ["chief", "stops", "list", params] as const,
+  chiefStopSuggestions: (date: string) => ["chief", "stops", "suggestions", date] as const,
+
+  // ── Logistlar bilan chat (hujjat 185) — soket qayta ulanganda ildiz bo'yicha yangilanadi ──
+  staffChat: ["staff-chat"] as const,
+  staffChatPeers: ["staff-chat", "peers"] as const,
+  staffChatUnread: ["staff-chat", "unread"] as const,
+  staffChatChannel: (channelId: number) => ["staff-chat", "channel", channelId] as const,
+  staffChatMessages: (channelId: number) => ["staff-chat", "messages", channelId] as const,
+  /** Raqam/telefon qidiruvi — `staff-chat` ostida emas: soket uni yangilamaydi. */
+  staffChatLookup: (type: "order_number" | "phone", value: string) => ["chat-lookup", type, value] as const,
+
+  // ── Fayldan yuklash (hujjat 178-B, javob 189) — ildiz bo'yicha: commit/undo dan keyin tarix ham yangilanadi ──
+  chiefImports: ["chief", "imports"] as const,
+  chiefImportList: (filters: Record<string, unknown>) => ["chief", "imports", "list", filters] as const,
+  chiefImport: (id: number) => ["chief", "imports", "detail", id] as const,
+  /** Yuklashdan yaratilgan zakazlar (`chief/orders/?import_id=`). */
+  chiefImportOrders: (id: number, page: number) => ["chief", "imports", "orders", id, page] as const,
+  /** AI holati — yuklash oynasi ochilganda (kesh qisqa). */
+  chiefImportParserStatus: ["chief", "imports", "parser-status"] as const,
+  /** Mahsulot mosliklari — filial bo'yicha (javob 192 §4.5). */
+  chiefImportProductMap: (filialId: number) => ["chief", "imports", "product-map", filialId] as const,
+};
+
+/** «Qo'llanma» (javob 194) — soket hodisasi `academy` ildizini yangilaydi. */
+export const academyKeys = {
+  all: ["academy"] as const,
+  home: ["academy", "home"] as const,
+  /** Barcha dars ro'yxatlari — belgilar yangilanganda birga eskiradi. */
+  lessonLists: ["academy", "lessons"] as const,
+  lessons: (params: Record<string, unknown>) => ["academy", "lessons", params] as const,
+  lesson: (id: number) => ["academy", "lesson", id] as const,
 };

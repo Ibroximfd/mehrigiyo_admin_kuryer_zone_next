@@ -6,21 +6,14 @@ import { EmptyView } from "@/components/kit/state-views";
 import { Skeleton } from "@/components/ui/skeleton";
 
 import { useChiefMe } from "../use-chief-me";
-import { chiefCan } from "../types";
-import type { ChiefMe, ChiefPermission } from "../types";
+import type { ChiefMe } from "../types";
 
 /**
  * Bo'lim eshigi: rol so'rovi kelguncha skelet, backend yo'q — «kutilmoqda»,
- * rol yo'q — qulf. Rol bor bo'lsa sahifa `me` bilan chiziladi.
+ * rol yo'q — qulf. Rol bor bo'lsa sahifa `me` bilan chiziladi — dopusk
+ * tekshirilmaydi, hamma bo'lim har bir bosh kuryerga ochiq (egasi, 2026-12-06).
  */
-export function ChiefGate({
-  children,
-  permission,
-}: {
-  children: (me: ChiefMe) => React.ReactNode;
-  /** Sahifa uchun dopusk — yo'q bo'lsa so'rov yuborilmaydi, tushunarli izoh chiqadi (403 emas). */
-  permission?: ChiefPermission;
-}) {
+export function ChiefGate({ children }: { children: (me: ChiefMe) => React.ReactNode }) {
   const { me, missing, isPending } = useChiefMe();
   if (isPending) return <Skeleton className="h-64 rounded-2xl" />;
   if (missing) {
@@ -39,16 +32,6 @@ export function ChiefGate({
         Icon={Lock}
         title="Faqat bosh kuryer uchun"
         description="Bu bo'lim bosh kuryer roli berilgan akkauntda ochiladi. Rolni bosh logist beradi."
-        className="border-line bg-surface rounded-xl border"
-      />
-    );
-  }
-  if (permission && !chiefCan(me, permission)) {
-    return (
-      <EmptyView
-        Icon={Lock}
-        title="Bu bo'lim sizga ochilmagan"
-        description="Dopuskni asosiy filialning bosh logisti beradi."
         className="border-line bg-surface rounded-xl border"
       />
     );

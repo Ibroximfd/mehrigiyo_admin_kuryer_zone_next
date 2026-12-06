@@ -4,16 +4,16 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef } from "react";
 
 import { formatDeliveryAddress } from "@/features/orders/address";
-import { playUrgentAlarm, requestNotificationPermission, setTitleAlert, showNotification, unlockAudio } from "@/lib/alerts";
+import { requestNotificationPermission, setTitleAlert, showNotification } from "@/lib/alerts";
 import { translateText } from "@/lib/i18n/translate";
 import { useLocaleStore } from "@/stores/locale-store";
 
 import { orderDetailHref, shortOrderNumber } from "./order-view";
-import { alarmDue, awaitsAck, freshUnacked } from "./urgent";
+import { awaitsAck, freshUnacked, isDirectNotice, urgentWording } from "./urgent";
 import type { UrgentBoard, UrgentOrder } from "./urgent";
 
-/** Signal vaqti shu oraliqda tekshiriladi — fon tabda brauzer taymerni sekinlatsa ham kechikmaydi. */
-const ALARM_TICK_MS = 5_000;
+/** Sarlavha belgisi shu oraliqda qayta qo'yiladi — sahifa almashganda Next uni qayta yozadi. */
+const TITLE_TICK_MS = 5_000;
 
 const NO_ORDERS: UrgentOrder[] = [];
 
@@ -23,9 +23,9 @@ export function urgentOrderHref(orderId: string): string {
 }
 
 /**
- * Tasdiqlanmagan shoshilinch zakaz signallari (hujjat 123 §4): yangi kelganda
- * darhol, keyin «Qabul qildim» bosilguncha takror; tab sarlavhasida belgi; tab
- * ko'rinmayotgan bo'lsa brauzer bildirishnomasi (har zakazga bir marta).
+ * Tasdiqlanmagan shoshilinch zakaz signallari (hujjat 123 §4): «Qabul qildim»
+ * bosilguncha tab sarlavhasida belgi; tab ko'rinmayotgan bo'lsa brauzer
+ * bildirishnomasi (har zakazga bir marta). Ovoz yo'q — egasi qarori (2026-12-06).
  * Butun saytda bir marta ulanadi (`UrgentBanner`). `board: null` — server
  * funksiyani bilmaydi: hech narsa qilinmaydi, ruxsat ham so'ralmaydi.
  */
@@ -37,35 +37,34 @@ export function useUrgentAlarm(board: UrgentBoard | null) {
   const orders = board?.orders ?? NO_ORDERS;
   const unacked = useMemo(() => orders.filter(awaitsAck), [orders]);
   const known = useRef<ReadonlySet<string>>(new Set());
-  const lastRangAt = useRef<number | null>(null);
 
-  // Brauzer ovozni va ruxsat so'rovini faqat foydalanuvchi bosganidan keyin ochadi.
+  // Brauzer bildirishnoma ruxsatini faqat foydalanuvchi bosganidan keyin so'raydi.
   useEffect(() => {
     if (!supported) return;
-    const unlock = () => {
-      unlockAudio();
-      requestNotificationPermission();
-    };
-    window.addEventListener("pointerdown", unlock, { once: true });
-    window.addEventListener("keydown", unlock, { once: true });
+    window.addEventListener("pointerdown", requestNotificationPermission, { once: true });
+    window.addEventListener("keydown", requestNotificationPermission, { once: true });
     return () => {
-      window.removeEventListener("pointerdown", unlock);
-      window.removeEventListener("keydown", unlock);
+      window.removeEventListener("pointerdown", requestNotificationPermission);
+      window.removeEventListener("keydown", requestNotificationPermission);
     };
   }, [supported]);
 
-  // Yangi tasdiqlanmagan zakaz — darhol signal; tab ko'rinmasa bildirishnoma.
+  // Yangi tasdiqlanmagan zakaz — tab ko'rinmasa bildirishnoma.
   useEffect(() => {
     const fresh = freshUnacked(known.current, unacked);
     known.current = new Set(unacked.map((order) => order.id));
-    if (fresh.length === 0) return;
-    playUrgentAlarm();
-    lastRangAt.current = Date.now();
-    if (!document.hidden) return;
+    if (fresh.length === 0 || !document.hidden) return;
     for (const order of fresh) {
+      // Logist kuryerni o'zi tanlagan (hujjat 177) — sarlavha shuni aytadi, matnda kuryer ismi.
+      const direct = isDirectNotice(order);
       showNotification({
-        title: translateText("Shoshilinch zakaz", locale),
-        body: [`#${shortOrderNumber(order.orderNumber)}`, formatDeliveryAddress(order), order.urgent.reason]
+        title: translateText(urgentWording(direct).title, locale),
+        body: [
+          `#${shortOrderNumber(order.orderNumber)}`,
+          direct ? order.courier?.fullName : null,
+          formatDeliveryAddress(order),
+          order.urgent.reason,
+        ]
           .filter(Boolean)
           .join(" · "),
         tag: `urgent-${order.id}`,
@@ -74,20 +73,13 @@ export function useUrgentAlarm(board: UrgentBoard | null) {
     }
   }, [unacked, locale, router]);
 
-  // «Qabul qildim» bosilguncha signal takrorlanadi va sarlavha belgisi turadi.
+  // «Qabul qildim» bosilguncha sarlavha belgisi turadi.
   const pending = unacked.length;
   useEffect(() => {
     if (pending === 0) return;
     const title = translateText(`Shoshilinch: ${pending}`, locale);
     setTitleAlert(title);
-    const timer = setInterval(() => {
-      // Sahifa almashganda Next sarlavhani qayta yozishi mumkin — belgi qaytariladi.
-      setTitleAlert(title);
-      const now = Date.now();
-      if (!alarmDue(pending, lastRangAt.current, now)) return;
-      playUrgentAlarm();
-      lastRangAt.current = now;
-    }, ALARM_TICK_MS);
+    const timer = setInterval(() => setTitleAlert(title), TITLE_TICK_MS);
     return () => {
       clearInterval(timer);
       setTitleAlert(null);

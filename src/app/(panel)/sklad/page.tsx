@@ -10,7 +10,7 @@ export default function SkladPage() {
     <>
       <PageHeader title="Sklad" description="Skladingiz va kuryerlaringiz qo'lidagi mol" />
       <div className="px-4 py-4 sm:px-6 sm:py-5">
-        <ChiefGate permission="warehouse.view_courier_stores">{(me) => <SkladView me={me} />}</ChiefGate>
+        <ChiefGate>{(me) => <SkladView me={me} />}</ChiefGate>
       </div>
     </>
   );

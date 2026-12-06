@@ -54,7 +54,8 @@ describe("sotuv jadvalidagi pul — ko'rinish qoidalari", () => {
   });
 
   it("skidka va Click izohi: tizimdagi qismi bo'lsa — u ham ko'rinadi", () => {
-    expect(onlineHint(mapCourierCash({ online_system: 2_000_000, online_manual: 0 }))).toBe("+ ilovada 2 000 000");
+    // 193: tizimdagi onlaynga eshikdagi QR ham kiradi — «tizimda».
+    expect(onlineHint(mapCourierCash({ online_system: 2_000_000, online_manual: 0 }))).toBe("+ tizimda 2 000 000");
     expect(onlineHint(mapCourierCash({ online_amount: 300_000 }))).toBe("so'm, o'zingiz yozasiz");
     expect(discountHint(mapCourierCash({ discount_system: 150_000, discount_manual: 0 }))).toBe("+ tizimda 150 000 (ball)");
     expect(discountHint(mapCourierCash({ discount_amount: 300_000 }))).toBe("so'm, o'zingiz yozasiz");
@@ -77,6 +78,8 @@ describe("sotuv jadvalidagi pul — ko'rinish qoidalari", () => {
     expect(sheetMoney(sheet.totals)).toEqual({
       sales: 9_000_000,
       online: 2_000_000,
+      // Server 176 dan oldin — `card_amount` yo'q.
+      card: null,
       discount: 300_000,
       fee: 150_000,
       // Server `fee_deducted` bermagan — son o'ylab topilmaydi (`null`).
@@ -87,7 +90,7 @@ describe("sotuv jadvalidagi pul — ko'rinish qoidalari", () => {
       openingDebt: 135_000,
     });
     const old = mapSalesSheet({ totals: { sales_amount: 1_000, online_amount: 100, discount_amount: 50, fee: { amount: 20 } } });
-    expect(sheetMoney(old.totals)).toEqual({ sales: 1_000, online: 100, discount: 50, fee: 20, feeDeducted: null, due: null, received: null, debt: null, openingDebt: null });
+    expect(sheetMoney(old.totals)).toEqual({ sales: 1_000, online: 100, card: null, discount: 50, fee: 20, feeDeducted: null, due: null, received: null, debt: null, openingDebt: null });
   });
 
   it("hujjat 155: xizmat topshiradigan puldan ayiriladi — qanchasi ayirilgani serverdan", () => {

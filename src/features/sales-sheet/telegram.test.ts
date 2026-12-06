@@ -129,6 +129,7 @@ describe("Telegram matni — oraliq va bitta viloyat", () => {
       onlineAmount: 0,
       onlineSystem: null,
       onlineManual: null,
+      cardAmount: null,
       discountAmount: 0,
       discountSystem: null,
       discountManual: 0,

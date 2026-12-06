@@ -18,11 +18,14 @@ const STORAGE_KEY = "mehrigiyo-chief-filters.v1";
 
 /**
  * Filtr emas — ochiq karta/oyna yoki boshqa sahifadan kelgan havola
- * konteksti (zakaz kartasi `?order=`).
- * Saqlanmaydi va qaytarilmaydi: aks holda sahifaga kirganda eski karta
- * ochilib yoki ro'yxat bitta mijozga qisilib qolardi.
+ * konteksti (zakaz kartasi `?order=`, «Filiallar hisoboti»da ochiq filial
+ * sahifasi `?filial=` va son bosilganda ochiladigan zakazlar oynasi
+ * `?drill=&df=&dd=`, chatdagi ochiq lichka va «Logistga yozish» bilan kelgan
+ * zakaz `?channel=&attach=&attach_no=`). Saqlanmaydi va qaytarilmaydi: aks
+ * holda sahifaga kirganda eski karta ochilib (menyudan «Filiallar hisoboti» —
+ * ro'yxat o'rniga oxirgi filial) yoki ro'yxat bitta mijozga qisilib qolardi.
  */
-const TRANSIENT_PARAMS = new Set(["order", "once"]);
+const TRANSIENT_PARAMS = new Set(["order", "filial", "once", "drill", "df", "dd", "channel", "attach", "attach_no"]);
 
 /**
  * Bir martalik havola belgisi (`?once=1`): boshqa sahifadagi kartadan
@@ -117,9 +120,11 @@ export function replaceUserFilters(userId: string, filters: Record<string, strin
  * Sahifaga kirgandagi qaror (sof funksiya — test qilinadi):
  *   • URLda filtr bor (ulashilgan havola) — havola ustun, tiklanmaydi;
  *   • URLda karta/havola konteksti bor — tiklanmaydi (kontekst buzilmasin);
- *   • aks holda saqlangan filtr qaytariladi.
+ *   • aks holda saqlangan filtr qaytariladi — kontekstsiz (eski yozuvda
+ *     `?filial=` kabi kalit qolgan bo'lsa ham).
  */
 export function restoreQuery(search: string, saved: string | undefined): string | null {
-  if (!saved || filterQuery(search) || hasTransientParams(search)) return null;
-  return saved;
+  if (filterQuery(search) || hasTransientParams(search)) return null;
+  const clean = saved ? filterQuery(saved) : "";
+  return clean || null;
 }

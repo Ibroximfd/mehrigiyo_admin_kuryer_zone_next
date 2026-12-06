@@ -47,6 +47,12 @@ const nextConfig: NextConfig = {
    */
   ...(isDev
     ? {
+        /**
+         * Sinovda ikki rol bir vaqtda: `localhost` va `127.0.0.1` — alohida
+         * sessiya. Next 16 dev boshqa hostdan kelgan `/_next/*` so'rovini 403
+         * bilan to'sadi — ruxsat ro'yxati shart.
+         */
+        allowedDevOrigins: ["127.0.0.1"],
         async rewrites() {
           const proxy = `http://127.0.0.1:${process.env.DEV_PROXY_PORT ?? 3031}`;
           return [

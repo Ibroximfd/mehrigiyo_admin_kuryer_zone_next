@@ -16,6 +16,12 @@ export type PlanRow = {
   reason: AutoAssignReason;
   /** Bosh kuryer ro'yxatdan chiqargan — yuborilmaydi. */
   excluded: boolean;
+  /** Birlashtirilgan manzil (188 §3) — `null` yo'q. */
+  stopId: number | null;
+  /** Bitta kuryerga birga ketadigan guruh (zakazning o'zi bilan); guruhsiz — `[]`. */
+  groupIds: string[];
+  /** Server ogohlantirishlari (`same_client_open`). */
+  warnings: string[];
 };
 
 /** Server rejasi + zakaz kartasi; rejada yo'q zakaz qatorga tushmaydi. Karta avval rejaning o'zidan. */
@@ -24,7 +30,18 @@ export function planFromPreview(rows: readonly AutoAssignPreviewRow[], orders: r
   return rows.flatMap((row) => {
     const order = row.order ?? byId.get(row.orderId);
     if (!order) return [];
-    return [{ order, zoneId: row.zone?.id ?? null, courierId: row.courier?.id ?? null, reason: row.reason, excluded: false }];
+    return [
+      {
+        order,
+        zoneId: row.zone?.id ?? null,
+        courierId: row.courier?.id ?? null,
+        reason: row.reason,
+        excluded: false,
+        stopId: row.stopId,
+        groupIds: row.groupOrderIds,
+        warnings: row.warnings,
+      },
+    ];
   });
 }
 
@@ -61,4 +78,30 @@ export function courierOptions(couriers: readonly Courier[], row: PlanRow): Cour
   const pool = row.zoneId === null ? couriers.filter((courier) => courier.isActive) : couriersOfZone(couriers, row.zoneId);
   const current = couriers.find((courier) => courier.id === row.courierId);
   return current && !pool.includes(current) ? [current, ...pool] : pool;
+}
+
+/** Guruhdagi boshqa zakazlar soni bilan birga — kartadagi belgi uchun; guruhsiz — `0`. */
+export function groupSize(row: Pick<PlanRow, "groupIds" | "order">): number {
+  const ids = new Set(row.groupIds);
+  ids.add(row.order.id);
+  return ids.size > 1 ? ids.size : 0;
+}
+
+function sameGroup(a: PlanRow, b: PlanRow): boolean {
+  return a.groupIds.includes(b.order.id) || b.groupIds.includes(a.order.id);
+}
+
+/** Guruhga tegishli maydonlar: zona, kuryer va chiqarish — bittasida o'zgarsa hammasida. */
+type GroupPatch = Partial<Pick<PlanRow, "zoneId" | "courierId" | "excluded">>;
+
+/**
+ * Reja qatorini o'zgartirish. Guruh (to'xtash yoki bir mijozning bir manzildagi
+ * zakazlari, 188 §3) bitta kuryerga ketadi: kuryer, zona yoki chiqarish
+ * guruhning hamma zakaziga qo'llanadi — aks holda server oxirgi yuborilganini
+ * butun to'xtashga beradi va reja ekrandagidan farq qiladi.
+ */
+export function patchPlanRow(rows: readonly PlanRow[], orderId: string, patch: GroupPatch): PlanRow[] {
+  const target = rows.find((row) => row.order.id === orderId);
+  if (!target) return [...rows];
+  return rows.map((row) => (row === target || sameGroup(row, target) ? { ...row, ...patch } : row));
 }

@@ -55,10 +55,14 @@ export function discountHint(cash: CourierCash): string {
     : "so'm, o'zingiz yozasiz";
 }
 
-/** Click/onlayn maydoni ostidagi izoh: ilovada oldindan to'langani bo'lsa — u ham ko'rinsin (jamiga server qo'shadi). */
+/**
+ * Click/onlayn maydoni ostidagi izoh: tizimdagi onlayn bo'lsa — u ham ko'rinsin
+ * (jamiga server qo'shadi). Javob 193 dan tizimda ilovadagi oldindan to'lov
+ * bilan birga eshikdagi QR ham bor — shuning uchun «tizimda», «ilovada» emas.
+ */
 export function onlineHint(cash: CourierCash): string {
   return cash.onlineSystem !== null && cash.onlineSystem > 0
-    ? `+ ilovada ${groupThousands(cash.onlineSystem)}`
+    ? `+ tizimda ${groupThousands(cash.onlineSystem)}`
     : "so'm, o'zingiz yozasiz";
 }
 
@@ -67,6 +71,8 @@ export type SheetMoney = {
   /** Umumiy sotuv — sovg'asiz (`gift_in_sales: false`). */
   sales: number;
   online: number;
+  /** Kartaga o'tkazma (javob 176 §5) — `cash` blokidan, bo'lmasa qatorning o'zidan; kalit kelmasa `null` («—»). */
+  card: number | null;
   discount: number;
   fee: number | null;
   /** Xizmatning «Topshirishi kerak»dan ayirilgan qismi — serverdan; kalit kelmasa `null` (`feeDeduction`). */
@@ -84,6 +90,7 @@ export function sheetMoney(figures: SheetFigures): SheetMoney {
   return {
     sales: cash?.salesAmount ?? figures.salesAmount,
     online: cash?.onlineAmount ?? figures.onlineAmount,
+    card: cash?.cardAmount ?? figures.cardAmount,
     discount: cash?.discountAmount ?? figures.discountAmount,
     fee: cash?.feeAmount ?? figures.fee?.amount ?? null,
     feeDeducted: cash?.feeDeducted ?? null,
@@ -92,6 +99,16 @@ export function sheetMoney(figures: SheetFigures): SheetMoney {
     debt: cash?.closingDebt ?? null,
     openingDebt: cash?.openingDebt ?? null,
   };
+}
+
+/**
+ * «Karta» ustuni (javob 176 §5) jadval darajasida: server `totals` da
+ * `card_amount` bersa (yoki `totals.cash.card_amount`) — butun jadvalda bor
+ * (kalit kelmagan qatorda «—»); bermasa (176 dan oldingi server) — ustun ham,
+ * plita ham chizilmaydi.
+ */
+export function hasCardColumn(totals: Pick<SheetFigures, "cash" | "cardAmount">): boolean {
+  return totals.cardAmount !== null || (totals.cash !== null && totals.cash.cardAmount !== null);
 }
 
 /**

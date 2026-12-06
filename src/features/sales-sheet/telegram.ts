@@ -52,13 +52,20 @@ function itemLines(cells: CellMap, products: readonly SheetProduct[], t: Transla
 }
 
 /**
- * Pul: naqd, onlayn, skidka; «Topshirishi kerak» — «Pul olish»dagi «Olinishi kerak»
- * (`cash.due_total`, o'tgan qarz bilan), «Topshirdi» — olingani (`cash.received`).
- * «Pul olish» bloki serverdan kelmagan bo'lsa ikkinchi qator yozilmaydi.
+ * Pul: naqd, karta (javob 176 — server `card_amount` bersagina), onlayn,
+ * skidka; «Topshirishi kerak» — «Pul olish»dagi «Olinishi kerak» (`cash.due_total`,
+ * o'tgan qarz bilan), «Topshirdi» — olingani (`cash.received`). «Pul olish»
+ * bloki serverdan kelmagan bo'lsa ikkinchi qator yozilmaydi.
  */
 function moneyLines(figures: SheetFigures, t: Translate, withHandover: boolean): string[] {
+  const card = figures.cash?.cardAmount ?? figures.cardAmount;
   const lines = [
-    `💵 ${t("Naqd")}: ${moneyText(figures.cashAmount)} · ${t("Onlayn")}: ${moneyText(figures.onlineAmount)} · ${t("Skidka")}: ${moneyText(figures.discountAmount)}`,
+    [
+      `💵 ${t("Naqd")}: ${moneyText(figures.cashAmount)}`,
+      ...(card === null ? [] : [`${t("Karta")}: ${moneyText(card)}`]),
+      `${t("Onlayn")}: ${moneyText(figures.onlineAmount)}`,
+      `${t("Skidka")}: ${moneyText(figures.discountAmount)}`,
+    ].join(" · "),
   ];
   if (figures.cash && withHandover) {
     lines.push(`💰 ${t("Topshirishi kerak")}: ${moneyText(figures.cash.dueTotal)} · ${t("Topshirdi")}: ${moneyText(figures.cash.received)}`);

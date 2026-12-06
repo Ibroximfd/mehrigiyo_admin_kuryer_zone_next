@@ -181,11 +181,10 @@ describe("haqiqiy javoblar (test server, 2026-10-31)", () => {
     expect(login.user.filialName).toBe("Mehrigiyo Qo'qon");
   });
 
-  it("chief/me — K1 shakli: o'rin, viloyatlar, dopusklar, qisqacha", () => {
+  it("chief/me — K1 shakli: o'rin, viloyatlar, qisqacha (dopusklar o'qilmaydi)", () => {
     const me = mapChiefMe(LIVE.me);
     expect(me.seat).toEqual({ id: 43, fullName: "Test Bosh Kuryer", username: "chief-test" });
     expect(me.regions).toEqual(["toshkent_shahar"]);
-    expect(me.permissions["warehouse.view_courier_stores"]).toBe(true);
     expect(me.summary).toEqual({ incoming: 0, active: 0, couriers: 1, couriersOnShift: 0, finalizedToday: 0 });
   });
 

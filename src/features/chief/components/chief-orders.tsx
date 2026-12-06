@@ -3,6 +3,8 @@
 import { useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   ArrowRightLeft,
+  Combine,
+  FileSpreadsheet,
   Inbox,
   LoaderCircle,
   MapPin,
@@ -15,6 +17,7 @@ import {
   Truck,
   Undo2,
   UserPlus,
+  Users,
   Wand2,
 } from "lucide-react";
 import { parseAsString, useQueryState } from "nuqs";
@@ -30,7 +33,6 @@ import { NextPageSentinel } from "@/components/kit/next-page-sentinel";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { assignChiefOrder, fetchChiefOrders } from "@/features/chief/api";
-import { chiefCan } from "@/features/chief/types";
 import type { ChiefMe, ChiefOrderScope } from "@/features/chief/types";
 import { dispatchFilters } from "@/features/chief/order-params";
 import { ORDER_SORT_LABELS } from "@/features/chief/order-sort";
@@ -41,6 +43,7 @@ import { formatDeliveryAddress } from "@/features/orders/address";
 import { isInReview, reviewLabel } from "@/features/orders/review";
 import { orderStatusInfo } from "@/features/orders/types";
 import type { LogistOrder } from "@/features/orders/types";
+import { StopsSheet } from "@/features/stops/components/stops-sheet";
 import { useRowActivation } from "@/hooks/use-row-activation";
 import { ApiError, errorMessage } from "@/lib/api-client";
 import { formatSom } from "@/lib/format";
@@ -86,7 +89,8 @@ export function ChiefOrders({ me }: { me: ChiefMe }) {
   const ownCourierIds = useOwnCourierIds();
   const [planning, setPlanning] = useState(false);
   const [bulkOpen, setBulkOpen] = useState(false);
-  const canDispatch = chiefCan(me, "orders.dispatch");
+  // «Birlashtirish» oynasi (hujjat 188) — takliflar va birlashtirilgan manzillar.
+  const [merging, setMerging] = useState(false);
   // Shoshilinch zakaz oddiy ro'yxat filtrida bo'lmasligi mumkin — detal uchun nusxa shundan olinadi.
   const urgent = useUrgentOrders();
 
@@ -104,7 +108,8 @@ export function ChiefOrders({ me }: { me: ChiefMe }) {
   const filtered = controls.activeCount > 0 || controls.hasQuery;
   // Taqsimlash ekrandagi filtrni `filters` qilib yuboradi — ko'ringan va beriladigan zakazlar bir xil (hujjat 68).
   const toDispatch = dispatchFilters(filters);
-  const showDispatch = canDispatch && scope === "incoming";
+  // «Shu mijoz» filtri ham `filters` da ishlaydi (192 §3.3) — ommaviy berish har doim ochiq.
+  const showDispatch = scope === "incoming";
   // Son — ro'yxatdagi `count`; yuklanayotganda tugma o'chiq turadi.
   const dispatchCount = orders.isSuccess ? total : 0;
 
@@ -151,7 +156,7 @@ export function ChiefOrders({ me }: { me: ChiefMe }) {
 
   return (
     <div className="flex flex-col gap-3">
-      <UrgentSection canDispatch={canDispatch} onOpen={(orderId) => void setOpenId(orderId)} onAssign={setAssigning} />
+      <UrgentSection canDispatch onOpen={(orderId) => void setOpenId(orderId)} onAssign={setAssigning} />
       <div className="flex flex-wrap items-center gap-2">
         <FilterChips<ChiefOrderScope>
           label="Holat"
@@ -169,6 +174,10 @@ export function ChiefOrders({ me }: { me: ChiefMe }) {
         {controls.state.courier !== null ? (
           <CourierOrdersExcelButton courierId={controls.state.courier} className="w-full sm:w-auto" />
         ) : null}
+        <Button variant="outline" onClick={() => setMerging(true)} className="w-full sm:w-auto">
+          <Combine />
+          Birlashtirish
+        </Button>
         {showDispatch ? (
           <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto">
             <Button variant="outline" disabled={dispatchCount === 0} onClick={() => setBulkOpen(true)}>
@@ -228,8 +237,7 @@ export function ChiefOrders({ me }: { me: ChiefMe }) {
                 order={order}
                 selected={selectedIds.has(order.id)}
                 onToggle={() => toggleSelected(order.id)}
-                canDispatch={canDispatch}
-                canAttach={canDispatch && canAttachAfterDelivery(order, ownCourierIds)}
+                canAttach={canAttachAfterDelivery(order, ownCourierIds)}
                 busy={unassign.isPending && unassign.variables?.id === order.id}
                 onOpen={() => void setOpenId(order.id)}
                 onAssign={() => setAssigning(order)}
@@ -246,12 +254,13 @@ export function ChiefOrders({ me }: { me: ChiefMe }) {
         </div>
       )}
 
+      <StopsSheet open={merging} onClose={() => setMerging(false)} onOpenOrder={(orderId) => void setOpenId(orderId)} />
       <OrderDetailSheet
         orderId={openId}
         fallback={
           rows.find((order) => order.id === openId) ?? urgent.board?.orders.find((order) => order.id === openId) ?? null
         }
-        canDispatch={canDispatch}
+        canDispatch
         regions={me.regions}
         onClose={() => void setOpenId(null)}
         onAssign={setAssigning}
@@ -264,7 +273,7 @@ export function ChiefOrders({ me }: { me: ChiefMe }) {
         count={selectedOrders.length}
         selectableCount={selectable.length}
         actions={actions}
-        canDispatch={canDispatch}
+        canDispatch
         progress={take.progress}
         onSelectAll={() => setSelected(() => new Set(selectable.map((order) => order.id)))}
         onClear={() => setSelected(() => EMPTY_IDS)}
@@ -317,7 +326,6 @@ function ChiefOrderRow({
   order,
   selected,
   onToggle,
-  canDispatch,
   canAttach,
   busy,
   onOpen,
@@ -329,7 +337,6 @@ function ChiefOrderRow({
   /** Belgilangan (bir marta bosilgan) — pastdagi panel uchun. */
   selected: boolean;
   onToggle: () => void;
-  canDispatch: boolean;
   /** Yetkazilgan, haqiqiy kuryersiz yopilgan zakaz — «Kuryerni biriktirish» (125 C). */
   canAttach: boolean;
   busy: boolean;
@@ -345,6 +352,10 @@ function ChiefOrderRow({
   const landmark = order.deliveryInfo?.landmark ?? null;
   const district = districtBadge(order.zoning);
   const zoneMoved = zoneMovedBadge(order.zoning);
+  // Sotgan markaz (`sales_filial`, 187/188); eski serverda — `filial`.
+  const sellingFilial = order.salesFilial ?? order.filial;
+  // Shu mijozning boshqa ochiq zakazi (188 §1) — faqat ochiq zakazda; son serverniki.
+  const sameClient = isOpenOrder(order) ? order.sameClientOpen : null;
   // Bir bosish — belgilash, ikki bosish/Enter — detal; ichidagi tugmalar o'z ishini qiladi.
   const activation = useRowActivation<HTMLLIElement>({ onSelect: onToggle, onOpen });
 
@@ -360,11 +371,11 @@ function ChiefOrderRow({
           <span>Kuryersiz</span>
         )}
       </span>
-      {order.filial ? (
+      {sellingFilial ? (
         <span className="text-ink-faint inline-flex min-w-0 items-center gap-1" title="Sotgan filial">
           <Store className="size-3.5 shrink-0" aria-hidden />
           <span className="truncate" data-no-translit>
-            {order.filial.name}
+            {sellingFilial.name}
           </span>
         </span>
       ) : null}
@@ -404,6 +415,14 @@ function ChiefOrderRow({
             {changedBy ? <StatusPill label="Manzil o'zgardi" color="var(--warn)" size="sm" Icon={MapPinned} /> : null}
             {district ? <StatusPill label={district.label} color={district.color} size="sm" Icon={MapPinOff} /> : null}
             {zoneMoved ? <StatusPill label={zoneMoved.label} color={zoneMoved.color} size="sm" Icon={ArrowRightLeft} /> : null}
+            {order.stopId !== null ? <StatusPill label="Birlashtirilgan" color="var(--brand)" size="sm" Icon={Combine} /> : null}
+            {/* Fayldan yuklangan zakaz (javob 189 §2): `import` yoki `source: filial_import`. */}
+            {order.importRef || order.source === "filial_import" ? (
+              <StatusPill label="Fayldan" color="var(--info)" size="sm" Icon={FileSpreadsheet} />
+            ) : null}
+            {sameClient ? (
+              <StatusPill label={`Shu mijozning yana ${sameClient.count} zakazi`} color="var(--warn)" size="sm" Icon={Users} />
+            ) : null}
             <span className="text-ink hidden truncate text-dense sm:inline" data-no-translit>
               {order.client.fullName || order.client.phone}
             </span>
@@ -435,7 +454,7 @@ function ChiefOrderRow({
         <span className="text-ink tabular text-dense font-semibold">{formatSom(order.payableAmount)}</span>
         <span className="text-ink-muted flex flex-col items-end gap-0.5">{courierLine}</span>
       </span>
-      {canDispatch && isOpenOrder(order) ? (
+      {isOpenOrder(order) ? (
         <span className="grid w-full shrink-0 auto-cols-fr grid-flow-col gap-2 sm:flex sm:w-auto sm:justify-end sm:gap-1.5">
           {order.courier ? (
             <Button

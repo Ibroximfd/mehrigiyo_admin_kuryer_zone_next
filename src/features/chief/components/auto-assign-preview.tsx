@@ -1,13 +1,14 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, CircleOff, LoaderCircle, MapPinOff, RotateCcw, Send, X } from "lucide-react";
+import { Check, CircleOff, Combine, LoaderCircle, MapPinOff, RotateCcw, Send, Users, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import { ADAPTIVE_DIALOG } from "@/components/kit/adaptive-dialog";
 import { ProductThumbs } from "@/components/kit/product-thumb";
 import { SelectField } from "@/components/kit/select-field";
+import { StatusPill } from "@/components/kit/status-pill";
 import { EmptyView, ErrorView } from "@/components/kit/state-views";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
@@ -18,6 +19,7 @@ import { AUTO_ASSIGN_REASONS } from "@/features/chief/types";
 import type { AutoAssignPreviewRow } from "@/features/chief/types";
 import type { Courier } from "@/features/couriers/types";
 import { formatDeliveryAddress } from "@/features/orders/address";
+import { WARNING_SAME_CLIENT_OPEN } from "@/features/orders/assign-warnings";
 import type { LogistOrder } from "@/features/orders/types";
 import type { Zone } from "@/features/zones/types";
 import { ApiError, errorMessage } from "@/lib/api-client";
@@ -25,10 +27,12 @@ import { queryKeys } from "@/lib/query-keys";
 import type { DispatchFilters } from "@/features/chief/order-params";
 import { cn } from "@/lib/utils";
 
-import { courierOptions, pickCourier, planFromPreview, previewHasOrders, readyRows } from "../auto-plan";
+import { courierOptions, groupSize, patchPlanRow, pickCourier, planFromPreview, previewHasOrders, readyRows } from "../auto-plan";
 import type { PlanRow } from "../auto-plan";
 import { productsPreview } from "../order-view";
 import { OrderProductsLine } from "./order-products-line";
+
+type PlanPatch = Partial<Pick<PlanRow, "zoneId" | "courierId" | "excluded">>;
 
 /**
  * Avto-taqsimlash — avval reja (`auto-assign/preview/`): har zakaz qaysi
@@ -201,8 +205,8 @@ function PlanEditor({
   const unzoned = rows.filter((row) => initiallyUnzoned.has(row.order.id));
   const zoned = rows.filter((row) => !initiallyUnzoned.has(row.order.id));
 
-  const update = (orderId: string, patch: Partial<PlanRow>) =>
-    setRows((current) => current.map((row) => (row.order.id === orderId ? { ...row, ...patch } : row)));
+  // Guruh (birlashtirilgan manzil / shu mijoz) birga o'zgaradi — `patchPlanRow`.
+  const update = (orderId: string, patch: PlanPatch) => setRows((current) => patchPlanRow(current, orderId, patch));
 
   const changeZone = (row: PlanRow, zoneId: number | null) =>
     update(row.order.id, { zoneId, courierId: pickCourier(couriers, zoneId)?.id ?? null });
@@ -312,7 +316,7 @@ function PlanList({
   couriers: Courier[];
   disabled: boolean;
   onZone: (row: PlanRow, zoneId: number | null) => void;
-  update: (orderId: string, patch: Partial<PlanRow>) => void;
+  update: (orderId: string, patch: PlanPatch) => void;
 }) {
   return (
     <ul className="border-line divide-line divide-y overflow-hidden rounded-xl border">
@@ -324,8 +328,19 @@ function PlanList({
             className={cn("flex flex-col gap-2.5 px-3.5 py-3 md:flex-row md:items-center", row.excluded && "bg-subtle opacity-60")}
           >
             <div className="min-w-0 flex-1">
-              <p className="flex items-center gap-2">
+              <p className="flex flex-wrap items-center gap-2">
                 <span className="text-ink tabular text-dense font-semibold" data-no-translit>{row.order.orderNumber}</span>
+                {groupSize(row) > 0 ? (
+                  <StatusPill
+                    label={row.stopId !== null ? `Birlashtirilgan · ${groupSize(row)} zakaz` : `Bir manzil · ${groupSize(row)} zakaz`}
+                    color="var(--brand)"
+                    size="sm"
+                    Icon={Combine}
+                  />
+                ) : null}
+                {row.warnings.includes(WARNING_SAME_CLIENT_OPEN) ? (
+                  <StatusPill label="Shu mijozning boshqa zakazi bor" color="var(--warn)" size="sm" Icon={Users} />
+                ) : null}
                 <span className="text-ink-muted truncate text-dense" data-no-translit>{row.order.client.fullName}</span>
               </p>
               <p className="text-ink-faint truncate text-meta" data-no-translit>

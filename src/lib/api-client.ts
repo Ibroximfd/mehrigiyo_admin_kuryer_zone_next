@@ -5,6 +5,7 @@ import { DEMO_MODE } from "@/lib/demo/mode";
 import { demoRequest } from "@/lib/demo/mock/router";
 import type { DemoFile } from "@/lib/demo/mock/router";
 import { localeInfo } from "@/lib/i18n/locale";
+import { permissionLabel } from "@/lib/permission-labels";
 import { sessionStorage } from "@/lib/session-storage";
 import { currentLocale } from "@/stores/locale-store";
 
@@ -106,7 +107,38 @@ function messageForStatus(
   if (status === 413) {
     return "Fayl juda katta — server qabul qilmadi. Kichikroq fayl yuboring.";
   }
+  if (status === 403) {
+    const denied = accessDeniedMessage(data);
+    if (denied) return denied;
+  }
   return extractMessage(data, fallback);
+}
+
+const ACCESS_DENIED_TEXT = "Bu amal uchun dopusk yo'q — uni rahbaringiz beradi";
+
+/** `fields.permission` — satr (sahifa kaliti) yoki ro'yxat (`chief/filial-report/*`, `chief/order-imports/*`). */
+function deniedPermissionKeys(fields: Record<string, unknown>): string[] {
+  const raw = fields.permission;
+  const list = Array.isArray(raw) ? raw : [raw];
+  return [...new Set(list.filter((key): key is string => typeof key === "string" && key.trim() !== ""))];
+}
+
+/**
+ * Javob 192 §1.3: `403 forbidden {code, detail}` va `403 permission_denied
+ * {code, detail, fields}` — ikkalasi ham «dopusk yo'q». Kalit kelsa — uning
+ * nomi, aks holda serverning `detail` matni (`address-ledger/remove/` da kalit
+ * shu matnda). Boshqa kod — `null` (oddiy matn olinadi).
+ */
+export function accessDeniedMessage(data: unknown): string | null {
+  if (!data || typeof data !== "object") return null;
+  const record = data as Record<string, unknown>;
+  if (record.code !== "forbidden" && record.code !== "permission_denied") return null;
+  const detail = typeof record.detail === "string" ? record.detail.trim() : "";
+  const fields = record.fields && typeof record.fields === "object" ? (record.fields as Record<string, unknown>) : {};
+  const keys = record.code === "permission_denied" ? deniedPermissionKeys(fields) : [];
+  if (keys.length === 0) return detail || ACCESS_DENIED_TEXT;
+  // Bir nechta kalit: «A», «B» — tarjima kaliti bitta (`«{x}» dopuski yo'q …`).
+  return `«${keys.map(permissionLabel).join("», «")}» dopuski yo'q — uni rahbaringiz beradi`;
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -288,6 +320,16 @@ type RequestOptions = {
    * 120 soniyagacha ishlaydi (hujjat 68 §3) — sukutdagi 30 soniya yetmaydi.
    */
   timeout?: number;
+  /**
+   * Qo'shimcha sarlavhalar — masalan `Idempotency-Key` (fayldan yuklash commiti,
+   * javob 189 §1.6): qayta yuborilgan so'rov serverda ikkinchi marta bajarilmaydi.
+   */
+  headers?: Record<string, string>;
+  /**
+   * Sahifa yopilayotganda ham so'rov yetib borsin («Qo'llanma» jarayonining
+   * oxirgi xabari, javob 194 §3).
+   */
+  keepalive?: boolean;
 };
 
 async function request<T>(
@@ -301,6 +343,8 @@ async function request<T>(
     body,
     signal,
     timeout,
+    headers,
+    keepalive,
     fallbackError = "Server xatosi yuz berdi",
   } = options;
 
@@ -314,6 +358,8 @@ async function request<T>(
       ...(body === undefined ? {} : { body }),
       ...(signal ? { signal } : {}),
       ...(timeout ? { timeout } : {}),
+      ...(headers ? { headers } : {}),
+      ...(keepalive ? { keepalive: true } : {}),
     });
 
     const text = await response.text();

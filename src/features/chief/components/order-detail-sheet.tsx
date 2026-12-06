@@ -1,7 +1,9 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { ArrowRightLeft, History, MapPinned, PackageX, Phone, RotateCcw, Truck, Undo2, UserPlus, X } from "lucide-react";
+import { ArrowRightLeft, Combine, FileSpreadsheet, History, MapPinned, PackageX, Phone, RotateCcw, Truck, Undo2, UserPlus, X } from "lucide-react";
+import Link from "next/link";
+import { parseAsString, useQueryState } from "nuqs";
 import { useState } from "react";
 
 import { ProductThumb } from "@/components/kit/product-thumb";
@@ -19,16 +21,20 @@ import { fetchChiefOrderDetail } from "@/features/chief/api";
 import { shownLockedReason } from "@/features/chief/closed-fix";
 import { canAttachAfterDelivery, isClosedWithoutRealCourier } from "@/features/chief/delivered-reassign";
 import { useOwnCourierIds } from "@/features/chief/use-own-courier-ids";
-import { historyLabel } from "@/features/chief/types";
+import { dispatcherChatPeer, historyLabel } from "@/features/chief/types";
 import type { OrderHistoryEntry } from "@/features/chief/types";
+import { isDirectNotice } from "@/features/chief/urgent";
 import { formatDeliveryAddress } from "@/features/orders/address";
+import { paymentKindLabel, proofPaymentParts } from "@/features/orders/delivery-proof";
 import { GIFT_MARK } from "@/features/orders/gift-source";
 import { formatItemQuantity } from "@/features/orders/item-unit";
 import { orderStatusInfo } from "@/features/orders/types";
 import type { LogistOrder } from "@/features/orders/types";
+import { WriteLogistButton } from "@/features/staff-chat/components/write-logist-button";
 import { errorCode, errorMessage } from "@/lib/api-client";
 import { formatDateTime, formatPhone, formatSom } from "@/lib/format";
 import { queryKeys } from "@/lib/query-keys";
+import { ROUTES } from "@/lib/routes";
 
 import { needsDistrictAction, zoneMovedBadge } from "../district-view";
 import { addressChangedBy, isOpenOrder, paymentLabel, shortOrderNumber } from "../order-view";
@@ -36,7 +42,9 @@ import { DistrictPrompt } from "./district-prompt";
 import { AddressFixDialog, ReturnDialog } from "./order-actions";
 import { ExtraAddressList } from "./extra-address-list";
 import { ReopenOrderDialog } from "./reopen-dialog";
+import { CancelReasonRow } from "./cancel-reason-row";
 import { ReportDateRow } from "./report-date-row";
+import { SameClientList } from "./same-client-list";
 import { UrgentDetail } from "./urgent-detail";
 
 /**
@@ -168,6 +176,8 @@ function DetailBody({
   const status = orderStatusInfo(order.status);
   const zoneMoved = zoneMovedBadge(order.zoning);
   const realCourier = order.courier && !isClosedWithoutRealCourier(order.courier, ownCourierIds) ? order.courier : null;
+  // Sotgan markaz (`sales_filial`, 187/188); eski serverda — `filial`.
+  const sellingFilial = order.salesFilial ?? order.filial;
   const attachable = canDispatch && canAttachAfterDelivery(order, ownCourierIds);
   // Yo'lga qaytarish — faqat server ruxsati (`can_reopen`); yopiq bo'lsa tugma sababi bilan (javob 166 §3).
   const reopenLock = order.canReopen ? null : shownLockedReason(order.reopenLockedReason);
@@ -186,6 +196,25 @@ function DetailBody({
         </p>
         <SheetDescription className="mt-1.5 flex flex-wrap items-center gap-2 text-meta">
           <StatusPill label={status.label} color={status.color} size="sm" />
+          {order.stopId !== null ? <StatusPill label="Birlashtirilgan manzil" color="var(--brand)" size="sm" Icon={Combine} /> : null}
+          {/* Fayldan yuklangan zakaz (javob 189 §2): fayl va qator — bosilsa o'sha yuklash ochiladi. */}
+          {order.importRef ? (
+            <Link href={ROUTES.importDetail(order.importRef.id)} className="text-link inline-flex min-w-0 items-center gap-1 hover:underline">
+              <FileSpreadsheet className="size-3.5 shrink-0" aria-hidden />
+              <span>{"Fayldan: "}</span>
+              <span className="truncate" data-no-translit>
+                {order.importRef.fileName || `#${order.importRef.id}`}
+              </span>
+              {order.importRef.row !== null ? (
+                <span className="tabular">
+                  {", "}
+                  {`${order.importRef.row}-qator`}
+                </span>
+              ) : null}
+            </Link>
+          ) : order.source === "filial_import" ? (
+            <StatusPill label="Fayldan" color="var(--info)" size="sm" Icon={FileSpreadsheet} />
+          ) : null}
           {order.createdAt ? (
             <span className="text-ink-faint">
               {formatDateTime(order.createdAt)}
@@ -193,13 +222,17 @@ function DetailBody({
           ) : null}
         </SheetDescription>
         </div>
+        {/* Hujjat 179 §F.2: zakaz bo'yicha logistga yozish — karta xabarga biriktiriladi; bergan logist oldindan (192 §2.1). */}
+        <WriteLogistButton order={order} dispatcher={dispatcherChatPeer(detail.data?.dispatchedBy ?? null)} />
         <Button variant="ghost" size="icon-lg" onClick={onClose} aria-label="Yopish" className="shrink-0">
           <X />
         </Button>
       </header>
 
       <div className="flex flex-1 flex-col gap-5 px-5 py-4">
-        {order.urgent ? <UrgentDetail orderId={order.id} urgent={order.urgent} /> : null}
+        {order.urgent ? (
+          <UrgentDetail orderId={order.id} urgent={order.urgent} directNotice={isDirectNotice(order)} />
+        ) : null}
         <Block title="Mijoz">
           <p className="text-ink text-body font-semibold" data-no-translit>
             {order.client.fullName || "—"}
@@ -247,6 +280,12 @@ function DetailBody({
             </p>
           ) : null}
         </Block>
+
+        {isOpenOrder(order) && order.sameClientOpen ? (
+          <Block title="Shu mijoz">
+            <SameClientBlock order={order} />
+          </Block>
+        ) : null}
 
         <Block title="Mahsulotlar">
           <ul className="divide-line border-line divide-y rounded-xl border">
@@ -302,7 +341,7 @@ function DetailBody({
         <Block title="Yetkazish">
           <dl className="flex flex-col gap-1.5 text-dense">
             <Row label="To'lov" value={paymentLabel(order.paymentMethod)} />
-            <Row label="Sotgan filial" value={order.filial?.name ?? "—"} data={Boolean(order.filial)} />
+            <Row label="Sotgan filial" value={sellingFilial?.name ?? "—"} data={Boolean(sellingFilial)} />
             <Row
               label="Zona"
               value={order.zoning.zoneName ?? "Zona aniqlanmagan"}
@@ -320,7 +359,9 @@ function DetailBody({
                 value={formatDateTime(order.deliveredAt)}
               />
             ) : null}
+            <ProofPaymentRow order={order} />
             <ReportDateRow order={order} />
+            <CancelReasonRow order={order} />
           </dl>
           {zoneMoved ? (
             <StatusPill
@@ -425,6 +466,25 @@ function DetailBody({
   );
 }
 
+/**
+ * Shu mijozning boshqa ochiq zakazlari (188 §1). Raqam bosilsa — o'sha zakaz
+ * shu panelda ochiladi. Birlashtirish — «Kuryerga berish» oynasida.
+ */
+function SameClientBlock({ order }: { order: LogistOrder }) {
+  const [, setOpenId] = useQueryState("order", parseAsString);
+  const info = order.sameClientOpen;
+  if (!info) return null;
+  return (
+    <>
+      <p className="text-warn text-dense font-medium">{`Shu mijozga yana ${info.count} ta zakaz bor`}</p>
+      <SameClientList orders={info.orders} onOpen={(orderId) => void setOpenId(orderId)} />
+      {order.stopId === null ? (
+        <p className="text-ink-faint text-meta">Bitta kuryerga birlashtirib berish — «Kuryerga berish» oynasida yoki «Birlashtirish» bo&apos;limida.</p>
+      ) : null}
+    </>
+  );
+}
+
 function Block({
   title,
   children,
@@ -437,6 +497,31 @@ function Block({
       <h3 className="text-ink-faint text-micro uppercase">{title}</h3>
       {children}
     </section>
+  );
+}
+
+/**
+ * Kuryer qanday olgani (javob 176 §3): «Naqd 200 000 · Karta 500 000». Karta —
+ * bosh kuryer kartasiga tushgan pul. Isbotda qism bo'lmasa chizilmaydi.
+ */
+function ProofPaymentRow({ order }: { order: LogistOrder }) {
+  const parts = proofPaymentParts(order.deliveryProof);
+  if (parts.length === 0) return null;
+  const kind = order.deliveryProof?.paymentKind ?? null;
+  const flagged = kind === "mixed" || kind === "partial" ? paymentKindLabel(kind) : null;
+  return (
+    <div className="flex items-baseline justify-between gap-4">
+      <dt className="text-ink-muted shrink-0">Olindi</dt>
+      <dd className="text-ink tabular flex min-w-0 flex-wrap justify-end gap-x-1.5 text-right">
+        {parts.map((part, index) => (
+          <span key={`${part.label}:${index}`} className="whitespace-nowrap">
+            {index > 0 ? <span className="text-ink-faint">· </span> : null}
+            <span>{part.label}</span> <span>{formatSom(part.amount)}</span>
+          </span>
+        ))}
+        {flagged ? <span className={kind === "partial" ? "text-warn" : "text-ink-muted"}>{flagged}</span> : null}
+      </dd>
+    </div>
   );
 }
 

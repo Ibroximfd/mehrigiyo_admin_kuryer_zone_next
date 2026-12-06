@@ -9,7 +9,6 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { TrackedProduct } from "@/features/catalog/types";
 import { useTrackedProducts } from "@/features/catalog/use-tracked-products";
-import { chiefCan } from "@/features/chief/types";
 import type { ChiefMe } from "@/features/chief/types";
 import { CourierDocumentDialog } from "@/features/sklad/components/courier-document-dialog";
 import { LoadRequestsPanel } from "@/features/sklad/components/load-requests-panel";
@@ -23,7 +22,7 @@ import { groupThousands, todayIso } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 import { addressLayoutOf } from "../addresses";
-import { cashWritable, feeDeduction, feeHint, sheetMoney } from "../cash-view";
+import { cashWritable, feeDeduction, feeHint, hasCardColumn, sheetMoney } from "../cash-view";
 import type { FeeDeduction } from "../cash-view";
 import { cellText, filledCells, fullDate, moneyText, shortDate } from "../display";
 import { idleCouriers, sheetColumns } from "../issue";
@@ -49,7 +48,7 @@ type ReadySklad = Extract<ChiefSklad, { kind: "ready" }>;
 /** Bugun ochiq jadvalning qo'shimchalari: berish rejasi va sklad (kuryerga berish / qabul / tuzatish). */
 export type TodayData = {
   plan: IssuePlan | null;
-  /** `null` — dopusk yo'q, sklad biriktirilmagan yoki hali yuklanmagan: hujjat tugmalari chiqmaydi. */
+  /** `null` — sklad biriktirilmagan yoki hali yuklanmagan: hujjat tugmalari chiqmaydi. */
   sklad: ReadySklad | null;
 };
 
@@ -82,7 +81,7 @@ export function SalesSheetView({ me }: { me: ChiefMe }) {
   const today = todayIso();
   const isToday = isSingleDay(controls.range) && controls.range.dateFrom === today && !filtered;
   const plan = useIssuePlan(today, isToday);
-  const sklad = useChiefSklad(isToday && chiefCan(me, "warehouse.view_courier_stores"));
+  const sklad = useChiefSklad(isToday);
   const todayData: TodayData | null = isToday ? { plan: plan.data ?? null, sklad: sklad.data?.kind === "ready" ? sklad.data : null } : null;
   const catalog = useTrackedProducts().products;
 
@@ -128,7 +127,7 @@ export function SalesSheetView({ me }: { me: ChiefMe }) {
               range={controls.range}
               regions={regions}
               onOpenDay={controls.setDay}
-              canAccept={!filtered && chiefCan(me, "cash.accept")}
+              canAccept={!filtered}
               today={todayData}
               readOnly={filtered}
               catalog={catalog}
@@ -147,7 +146,7 @@ type OpenDialog = { kind: "document"; mode: ReturnMode; courier: CourierRef } | 
  * Tayyor holat: asosiy raqamlar, ogohlantirishlar, kirim so'rovlari, jadval va
  * qatorlar izohi; oynalar shu yerda (kuryer qatoridan ochiladi). `today: null`
  * — o'tgan kun yoki oraliq: berish va sklad amallari yo'q, pul amallari faqat
- * bitta kun ochiq bo'lsa (`canAccept` — «Oldim» dopuski). `catalog` — nazoratdagi mahsulotlar
+ * bitta kun ochiq bo'lsa (`canAccept` — «Oldim», markaz filtrisiz). `catalog` — nazoratdagi mahsulotlar
  * (`null` — katalog yopiq: ustunlar faqat javobdan, bugun — reja va sklad bilan).
  */
 export function SalesSheetBody({
@@ -191,13 +190,17 @@ export function SalesSheetBody({
   const gridSheet = { ...sheet, products: columnsOf(sheet, catalog, today) };
   const money = sheetMoney(sheet.totals);
   const fee = feeDeduction(money);
+  const withCard = hasCardColumn(sheet.totals);
   return (
     <>
       <KeyFigures
-        className="sm:grid-cols-3 xl:grid-cols-6"
+        className={withCard ? "sm:grid-cols-4 xl:grid-cols-7" : "sm:grid-cols-3 xl:grid-cols-6"}
         items={[
           { label: "Umumiy sotuv", value: moneyText(money.sales), hint: "sovg'a qo'shilmaydi" },
-          { label: "Click / onlayn", value: moneyText(money.online), hint: "qo'lda + ilovada oldindan" },
+          // Javob 193: tizimdagi onlaynga eshikdagi QR (Payme/Click) ham kiradi.
+          { label: "Click / onlayn", value: moneyText(money.online), hint: "qo'lda + tizimda (QR, ilova)" },
+          // Javob 176: kuryer eshikda belgilagan karta — pul bosh kuryer kartasida, kuryer topshiradigan pulga kirmaydi.
+          ...(withCard ? [{ label: "Karta", value: moneyText(money.card), hint: "bosh kuryer kartasiga" }] : []),
           { label: "Skidka", value: moneyText(money.discount), hint: "qo'lda + ball" },
           // Markaz filtrida xizmat haqi, topshiriq va qarz umumiy (136-javob §4) — izohda aytiladi.
           // Hujjat 155: xizmat topshiradigan puldan ayiriladi — qanchasi ayirilganini server aytadi.
@@ -230,6 +233,7 @@ export function SalesSheetBody({
         addressesOnPress={sheet.addressesOnPress}
         addressSplit={addressLayoutOf(sheet.totals).split}
         fee={fee.kind}
+        card={withCard}
       />
       {open?.kind === "receipt" ? <ReceiptDialog sheet={sheet} courier={open.courier} date={range.dateFrom} canAccept={canAccept} onClose={close} /> : null}
       {open?.kind === "document" && sklad ? (
@@ -296,6 +300,12 @@ function PendingNote({ sheet }: { sheet: SalesSheet }) {
           <>
             {" · "}
             <span>{`shundan naqd ${moneyText(pending.cashAmount)}`}</span>
+          </>
+        ) : null}
+        {pending.cardAmount > 0 ? (
+          <>
+            {" · "}
+            <span>{`karta ${moneyText(pending.cardAmount)}`}</span>
           </>
         ) : null}
         {waitingAddresses ? (
@@ -434,18 +444,28 @@ const DUE_FORMULA: Record<FeeDeduction["kind"], string> = {
   none: " = umumiy summa − Click − skidka + o'tgan qarz",
 };
 
+/** Karta ustuni bilan (javob 176): karta ham ayiriladi — u bosh kuryer kartasiga tushgan. Matn butun ibora — DOM tarjimasi uchun. */
+const DUE_FORMULA_CARD: Record<FeeDeduction["kind"], string> = {
+  full: " = umumiy summa − Click − karta − skidka − kuryer xizmati + o'tgan qarz",
+  partial: " = umumiy summa − Click − karta − skidka − kuryer xizmati + o'tgan qarz; davrdagi ayrim kunlar xizmati ayirilmagan",
+  none: " = umumiy summa − Click − karta − skidka + o'tgan qarz",
+};
+
 /** Qatorlar va ustunlar ma'nosi — rang yagona signal bo'lmasin. */
 function SheetLegend({
   today,
   addressesOnPress,
   addressSplit,
   fee,
+  card,
 }: {
   today: boolean;
   addressesOnPress: boolean;
   /** Manzillar logistdagidek to'rtga bo'lingan (149-javob Q2). */
   addressSplit: boolean;
   fee: FeeDeduction["kind"];
+  /** «Karta» ustuni bor (hujjat 175). */
+  card: boolean;
 }) {
   return (
     <ul className="text-ink-muted flex flex-col gap-x-6 gap-y-1 text-meta lg:flex-row lg:flex-wrap">
@@ -491,8 +511,14 @@ function SheetLegend({
       )}
       <li>
         <strong className="text-brand font-semibold">Topshirishi kerak</strong>
-        <span>{DUE_FORMULA[fee]}</span>
+        <span>{(card ? DUE_FORMULA_CARD : DUE_FORMULA)[fee]}</span>
       </li>
+      {card ? (
+        <li>
+          <strong className="text-ink font-semibold">Karta</strong>
+          <span> — kuryer eshikda belgilagan kartaga o&apos;tkazma; pul bosh kuryer kartasiga tushadi, kuryer qarziga kirmaydi</span>
+        </li>
+      ) : null}
       <li>
         <strong className="text-ink font-semibold">Topshirdi</strong>
         <span> — «Oldim» bilan kuryerdan olingan; qolgani ertangi kunga qarz bo&apos;lib o&apos;tadi</span>
