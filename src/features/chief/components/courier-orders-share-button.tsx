@@ -6,6 +6,7 @@ import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
 import { fetchCourierOrdersPdf } from "@/features/chief/api";
+import type { ChiefOrdersQuery } from "@/features/chief/api";
 import { errorMessage } from "@/lib/api-client";
 import { saveBlob } from "@/lib/save-file";
 import { shareFile } from "@/lib/share-file";
@@ -39,13 +40,22 @@ function afterShare(file: File, outcome: ShareOutcome, retried = false): void {
 }
 
 /**
- * Tanlangan kuryerning yo'ldagi zakazlari PDF da — qurilmaning «Ulashish» oynasi orqali Telegram'ga
- * (egasi, 2026-12-07). Excel yuklab olish uchun qoladi: Chrome `.xlsx` ni ulashishga ruxsat bermaydi.
+ * Ekrandagi zakazlar (Excel'dagi filtr bilan, hujjat 213) PDF da — qurilmaning «Ulashish» oynasi orqali
+ * Telegram'ga (egasi, 2026-12-07). Excel yuklab olish uchun qoladi: Chrome `.xlsx` ni ulashishga ruxsat
+ * bermaydi. `disabled` — ro'yxat bo'sh.
  */
-export function CourierOrdersShareButton({ courierId, className }: { courierId: number; className?: string }) {
+export function CourierOrdersShareButton({
+  query,
+  disabled = false,
+  className,
+}: {
+  query: ChiefOrdersQuery;
+  disabled?: boolean;
+  className?: string;
+}) {
   const share = useMutation({
     mutationFn: async () => {
-      const file = await fetchCourierOrdersPdf(courierId);
+      const file = await fetchCourierOrdersPdf(query);
       return { file, outcome: await shareFile(file) };
     },
     onSuccess: ({ file, outcome }) => afterShare(file, outcome),
@@ -58,7 +68,7 @@ export function CourierOrdersShareButton({ courierId, className }: { courierId: 
   return (
     <Button
       variant="outline"
-      disabled={share.isPending}
+      disabled={disabled || share.isPending}
       aria-busy={share.isPending}
       title="PDF — telefon yoki kompyuterning «Ulashish» oynasi orqali Telegram'ga"
       onClick={() => share.mutate()}

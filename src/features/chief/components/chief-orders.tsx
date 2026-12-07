@@ -98,14 +98,18 @@ export function ChiefOrders({ me }: { me: ChiefMe }) {
   const urgent = useUrgentOrders();
 
   // Filtr va tartib — faqat serverda (60-javob); sayt o'zi saralamaydi.
+  // Excel/PDF ham shu so'rov bilan (hujjat 213) — ro'yxat va fayl bitta manbadan.
+  const listQuery = { scope, ...filters };
   const orders = useInfiniteQuery({
-    queryKey: queryKeys.chiefOrders({ scope, ...filters }),
-    queryFn: ({ pageParam, signal }) => fetchChiefOrders({ scope, ...filters, page: pageParam }, signal),
+    queryKey: queryKeys.chiefOrders(listQuery),
+    queryFn: ({ pageParam, signal }) => fetchChiefOrders({ ...listQuery, page: pageParam }, signal),
     initialPageParam: 1,
     getNextPageParam: (last, all) => (last.hasMore ? all.length + 1 : undefined),
   });
   const rows = orders.data?.pages.flatMap((page) => page.orders) ?? [];
   const total = orders.data?.pages[0]?.count ?? 0;
+  // Ro'yxat bo'sh — faylda ham zakaz yo'q (server `404 no_orders`), tugma behuda so'rov yubormaydi.
+  const listEmpty = orders.isSuccess && total === 0;
   // Summa son bo'lmasa server `400 fields.amount_min/max` qaytaradi — maydon ostida ko'rsatiladi.
   const amountError = orders.isError ? amountFieldError(orders.error) : null;
   const filtered = controls.activeCount > 0 || controls.hasQuery;
@@ -125,7 +129,7 @@ export function ChiefOrders({ me }: { me: ChiefMe }) {
    * Belgilanganlar — faqat id. Ro'yxat (holat yoki filtr) almashsa tanlov
    * tozalanadi: ko'rinmaydigan zakazga amal qilinmasin.
    */
-  const listKey = JSON.stringify(queryKeys.chiefOrders({ scope, ...filters }));
+  const listKey = JSON.stringify(queryKeys.chiefOrders(listQuery));
   const [selection, setSelection] = useState<{ key: string; ids: ReadonlySet<string> }>({ key: listKey, ids: new Set() });
   const selectedIds = selection.key === listKey ? selection.ids : EMPTY_IDS;
   const setSelected = (update: (ids: ReadonlySet<string>) => ReadonlySet<string>) =>
@@ -174,15 +178,13 @@ export function ChiefOrders({ me }: { me: ChiefMe }) {
           className="min-w-0 flex-1"
         />
         {/*
-          Kuryer tanlanganda — uning yo'ldagi zakazlari: Excel yuklab olish (hujjat 149) va PDF ni
-          Telegram'ga ulashish (egasi, 2026-12-07).
+          Ekrandagi ro'yxat faylda (hujjat 213): Excel yuklab olish va PDF ni Telegram'ga ulashish
+          (egasi, 2026-12-07) — ro'yxat so'rovining aynan o'sha filtrlari bilan, kuryer shart emas.
         */}
-        {controls.state.courier !== null ? (
-          <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto">
-            <CourierOrdersExcelButton courierId={controls.state.courier} />
-            <CourierOrdersShareButton courierId={controls.state.courier} />
-          </div>
-        ) : null}
+        <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto">
+          <CourierOrdersExcelButton query={listQuery} disabled={listEmpty} />
+          <CourierOrdersShareButton query={listQuery} disabled={listEmpty} />
+        </div>
         <Button variant="outline" onClick={() => setMerging(true)} className="w-full sm:w-auto">
           <Combine />
           Birlashtirish

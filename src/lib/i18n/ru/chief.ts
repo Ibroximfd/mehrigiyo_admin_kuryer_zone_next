@@ -783,10 +783,10 @@ export const CHIEF: Dictionary = {
   "Kuryer natijasi rad etildi — yana yo'lda": "Результат курьера отклонён — снова в пути",
   // Zakaz detali — qo'shimcha manzillar (2026-11-26).
   "Qo'shimcha manzil · {x} ta": "Дополнительные адреса · {x} шт.",
-  // Kuryerning yo'ldagi zakazlari Excel'da (hujjat 149).
-  "Excel — yo'ldagi zakazlar": "Excel — заказы в пути",
-  "Kuryer qo'lidagi, hali yetkazilmagan zakazlar — tumanlar bo'yicha":
-    "Заказы на руках у курьера, ещё не доставленные — по районам",
+  // Ekrandagi zakazlar Excel'da — ro'yxat filtri bilan (hujjat 149 → 213).
+  "Ekrandagi ro'yxat — shu filtrlar bilan, hamma sahifa, tumanlar bo'yicha":
+    "Список на экране — с этими фильтрами, все страницы, по районам",
+  "Filtrga mos zakaz yo'q": "Нет заказов по фильтру",
   "Kuryerda yo'ldagi zakaz yo'q": "У курьера нет заказов в пути",
   // Yo'ldagi zakazlar PDF da — Telegram'ga ulashish (egasi, 2026-12-07).
   "Telegramga yuborish": "Отправить в Telegram",

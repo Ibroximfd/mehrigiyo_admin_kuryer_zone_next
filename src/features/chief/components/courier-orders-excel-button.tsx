@@ -6,16 +6,26 @@ import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
 import { downloadCourierOrdersExcel } from "@/features/chief/api";
+import type { ChiefOrdersQuery } from "@/features/chief/api";
 
 import { courierExportNotice } from "../courier-orders-export";
 
 /**
- * Tanlangan kuryerning yo'ldagi zakazlari Excel'da (hujjat 149): telefon, manzil, mahsulotlar, sovg'alar,
- * summa — tumanlar bo'yicha. Ekrandagi holat chipi va sanaga qaramaydi: doim kuryer qo'lidagilar.
+ * Ekrandagi zakazlar Excel'da (hujjat 149 → 213): holat chipi, kuryer, sana, qidiruv va boshqa filtrlar
+ * bilan — ro'yxat qaysi zakazlarni ko'rsatsa, fayl ham aynan shularni (hamma sahifa). Telefon, manzil,
+ * mahsulotlar, sovg'alar, summa — tumanlar bo'yicha. `disabled` — ro'yxat bo'sh (so'rov behuda).
  */
-export function CourierOrdersExcelButton({ courierId, className }: { courierId: number; className?: string }) {
+export function CourierOrdersExcelButton({
+  query,
+  disabled = false,
+  className,
+}: {
+  query: ChiefOrdersQuery;
+  disabled?: boolean;
+  className?: string;
+}) {
   const download = useMutation({
-    mutationFn: () => downloadCourierOrdersExcel(courierId),
+    mutationFn: () => downloadCourierOrdersExcel(query),
     onSuccess: (name) => toast.success(`Yuklab olindi: ${name}`),
     onError: (error) => {
       const notice = courierExportNotice(error);
@@ -26,14 +36,14 @@ export function CourierOrdersExcelButton({ courierId, className }: { courierId: 
   return (
     <Button
       variant="outline"
-      disabled={download.isPending}
+      disabled={disabled || download.isPending}
       aria-busy={download.isPending}
-      title="Kuryer qo'lidagi, hali yetkazilmagan zakazlar — tumanlar bo'yicha"
+      title="Ekrandagi ro'yxat — shu filtrlar bilan, hamma sahifa, tumanlar bo'yicha"
       onClick={() => download.mutate()}
       className={className}
     >
       {download.isPending ? <LoaderCircle className="animate-spin" /> : <FileSpreadsheet />}
-      <span className="truncate">{"Excel — yo'ldagi zakazlar"}</span>
+      <span className="truncate">Excel</span>
     </Button>
   );
 }

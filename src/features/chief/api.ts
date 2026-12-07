@@ -41,7 +41,7 @@ import type { BulkReassignRequest, BulkReassignResponse } from "./bulk-reassign"
 import { mapBulkReopenResult, reopenInChunks } from "./bulk-reopen";
 import type { BulkReopenResult } from "./bulk-reopen";
 import type { ReopenReason } from "./closed-fix";
-import { asCourierOrdersPdf, courierOrdersFileName } from "./courier-orders-export";
+import { asCourierOrdersPdf, ordersFileName } from "./courier-orders-export";
 import { mapCourierCredentials, mapSetPasswordResult } from "./credentials";
 import type { CourierCredentials } from "./credentials";
 import { orderFilterParams } from "./order-params";
@@ -119,31 +119,41 @@ export async function fetchAllChiefOrders(
 }
 
 /**
- * Kuryerning yo'ldagi zakazlari Excel'i (hujjat 149): tumanlar bo'yicha, jamilari bilan — fayl serverda
- * yasaladi, sayt o'zi yig'maydi va hisoblamaydi. Ekrandagi boshqa filtrlar yuborilmaydi (egasi: faqat
- * qo'lidagilar). `call()` siz — kodsiz 404 «hali yoqilmagan» bo'lib qolsin. Qaytaradi: fayl nomi.
+ * Zakazlar fayli parametrlari (hujjat 213): ro'yxat so'rovidagi AYNAN o'sha (`orderFilterParams`),
+ * faqat `page`/`page_size` siz — server ro'yxat va faylni bitta funksiyadan o'tkazadi, faylga ekrandagi
+ * zakazlar tushadi (hamma sahifa, 5000 gacha). `scope` doim bor: usiz server eski rejimda ishlaydi
+ * (faqat kuryer qo'lidagilar).
  */
-export async function downloadCourierOrdersExcel(courierId: number): Promise<string> {
+function exportParams(query: ChiefOrdersQuery): Record<string, QueryValue> {
+  return orderFilterParams(query);
+}
+
+/**
+ * Zakazlar Excel'i — ekrandagi filtr bo'yicha (hujjat 149 → 213): tumanlar bo'yicha, jamilari bilan —
+ * fayl serverda yasaladi, sayt o'zi yig'maydi va hisoblamaydi. `call()` siz — kodsiz 404 «hali
+ * yoqilmagan» bo'lib qolsin. Qaytaradi: fayl nomi.
+ */
+export async function downloadCourierOrdersExcel(query: ChiefOrdersQuery): Promise<string> {
   const file = await api.download(ENDPOINTS.chiefCourierOrdersExport, {
-    searchParams: { courier_id: courierId },
+    searchParams: exportParams(query),
     fallbackError: "Excel faylini yuklab bo'lmadi",
   });
-  const name = file.fileName ?? courierOrdersFileName(courierId, todayIso());
+  const name = file.fileName ?? ordersFileName(query.courierId ?? null, todayIso());
   saveBlob(file.blob, name);
   return name;
 }
 
 /**
  * Xuddi shu ro'yxat PDF da — Telegram'ga ulashish uchun (egasi, 2026-12-07: Chrome `.xlsx` ni
- * ulashmaydi). Fayl serverda yasaladi (`format=pdf`). Server PDF bermasa (eski server Excel
- * qaytaradi) — kodsiz 404 kabi «hali yoqilmagan». Qaytaradi: ulashishga tayyor fayl.
+ * ulashmaydi). Filtr Excel'dagidek; fayl serverda yasaladi (`format=pdf`). Server PDF bermasa (eski
+ * server Excel qaytaradi) — kodsiz 404 kabi «hali yoqilmagan». Qaytaradi: ulashishga tayyor fayl.
  */
-export async function fetchCourierOrdersPdf(courierId: number): Promise<File> {
+export async function fetchCourierOrdersPdf(query: ChiefOrdersQuery): Promise<File> {
   const file = await api.download(ENDPOINTS.chiefCourierOrdersExport, {
-    searchParams: { courier_id: courierId, format: "pdf" },
+    searchParams: { ...exportParams(query), format: "pdf" },
     fallbackError: "PDF faylini tayyorlab bo'lmadi",
   });
-  const pdf = asCourierOrdersPdf(file.blob, file.fileName, courierOrdersFileName(courierId, todayIso(), "pdf"));
+  const pdf = asCourierOrdersPdf(file.blob, file.fileName, ordersFileName(query.courierId ?? null, todayIso(), "pdf"));
   if (pdf === null) throw new ApiError("PDF serverda hali yoqilmagan", 404, {});
   return pdf;
 }
