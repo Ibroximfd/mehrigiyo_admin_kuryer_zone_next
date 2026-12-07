@@ -31,10 +31,14 @@ export function qtyText(cell: QtyCell): string {
 
 export type FilialBadge = { key: string; label: string; tone: "brand" | "warn" | "muted" };
 
-/** Filial xususiyatlari (187 §2) — kartada qisqa belgilar; noma'lum qiymat chizilmaydi. */
-export function filialBadges(filial: SalesCenter): FilialBadge[] {
+/**
+ * Filial xususiyatlari (187 §2) — kartada qisqa belgilar; noma'lum qiymat chizilmaydi. 216: karta bir
+ * nechta markazni jamlasa (Qo'qon 1 + 2 + 3) — «3 ta markaz birga»: sonlar nega katta ekani ko'rinsin.
+ */
+export function filialBadges(filial: SalesCenter, centerCount = 0): FilialBadge[] {
   const badges: FilialBadge[] = [];
   if (filial.isHub) badges.push({ key: "hub", label: "Asosiy filial", tone: "brand" });
+  if (centerCount > 1) badges.push({ key: "centers", label: `${centerCount} ta markaz birga`, tone: "muted" });
   if (filial.settlement === "own") badges.push({ key: "own", label: "Alohida pul hisobi", tone: "warn" });
   if (filial.settlement === "hub" && !filial.isHub) badges.push({ key: "hub-chain", label: "Pul — logist Kassasi orqali", tone: "muted" });
   if (filial.autoConfirm) badges.push({ key: "auto", label: "Logistsiz tasdiq", tone: "muted" });

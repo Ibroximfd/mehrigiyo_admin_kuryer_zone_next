@@ -133,6 +133,8 @@ export function sumFigures(list: readonly SheetFigures[], products: readonly She
     fee: fees.length > 0 ? { amount: sumOf(fees), note: "" } : null,
     handoverDue: sumNullable(list.map((figures) => figures.handoverDue)),
     cash: sumCash(list.map((figures) => figures.cash)),
+    // 215: «Oldim»dan beri bloki qo'shilmaydi — viloyat jamisida server bermaydi («—»).
+    sinceSettlement: null,
   };
 }
 

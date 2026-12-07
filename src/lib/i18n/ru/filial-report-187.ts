@@ -22,6 +22,8 @@ export const FILIAL_REPORT_187: Dictionary = {
   "Alohida pul hisobi boshlangan kun": "День начала отдельного денежного учёта",
   "Oxirgi yuklash": "Последняя загрузка",
   "Alohida pul hisobi": "Отдельный денежный учёт",
+  // 216: karta — logistika (hub + markazlari jamlangan).
+  "{x} ta markaz birga": "Центров вместе: {x}",
   "Pul — logist Kassasi orqali": "Деньги — через кассу логиста",
   "Logistsiz tasdiq": "Подтверждение без логиста",
   "Zakazlar fayldan": "Заказы из файла",

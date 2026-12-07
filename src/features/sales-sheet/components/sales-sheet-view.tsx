@@ -1,6 +1,7 @@
 "use client";
 
 import { ChevronDown, Hourglass, Info, PackageOpen, Table, TriangleAlert } from "lucide-react";
+import { parseAsStringLiteral, useQueryState } from "nuqs";
 import { useState } from "react";
 
 import { KeyFigures } from "@/components/kit/key-figures";
@@ -29,6 +30,7 @@ import { idleCouriers, sheetColumns } from "../issue";
 import { isSingleDay } from "../period";
 import type { SheetRange } from "../period";
 import type { RegionGroup } from "../regions";
+import { DEFAULT_SHEET_VIEW, SHEET_VIEWS, sinceDebtText, wantsSinceSettlement } from "../since-settlement";
 import { cellOf } from "../types";
 import type { CourierRef, IssuePlan, SalesSheet, SheetPending, SheetProduct } from "../types";
 import { useIssuePlan, useSalesSheet } from "../use-sales-sheet";
@@ -42,6 +44,7 @@ import { SheetExcelButton } from "./sheet-excel-button";
 import { SheetPeriodBar } from "./sheet-period-bar";
 import { SheetQueryState } from "./sheet-query-state";
 import { SheetTelegramButton } from "./sheet-telegram-button";
+import { SheetViewToggle } from "./sheet-view-toggle";
 
 type ReadySklad = Extract<ChiefSklad, { kind: "ready" }>;
 
@@ -76,7 +79,11 @@ export function SalesSheetView({ me }: { me: ChiefMe }) {
   const { centers } = useSalesCenters();
   const centerName = center.salesFilial ? (centers?.find((item) => String(item.id) === center.salesFilial)?.name ?? null) : null;
   const filtered = center.salesFilial !== null;
-  const sheet = useSalesSheet(controls.range, center.salesFilial);
+  // 215: bugun ochiq bo'lsa sukut — kuryerning oxirgi «Oldim»idan beri; «Faqat bugun» — avvalgi kunlik jadval.
+  const [view, setView] = useQueryState("v", parseAsStringLiteral(SHEET_VIEWS).withDefault(DEFAULT_SHEET_VIEW));
+  const todayDay = controls.period === "day" && controls.isToday;
+  const sinceSettlement = wantsSinceSettlement({ view, isToday: todayDay, filtered });
+  const sheet = useSalesSheet(controls.range, center.salesFilial, sinceSettlement);
   const regions = useSheetRegions(sheet.data);
   const today = todayIso();
   const isToday = isSingleDay(controls.range) && controls.range.dateFrom === today && !filtered;
@@ -87,7 +94,13 @@ export function SalesSheetView({ me }: { me: ChiefMe }) {
 
   return (
     <div className="flex flex-col gap-4">
-      <SheetPeriodBar controls={controls}>
+      <SheetPeriodBar
+        controls={controls}
+        dayExtra={
+          // Markaz tanlanganda yo'q: «Oldim»dan beri bloki markazga bo'linmaydi (215 §2).
+          todayDay && !filtered ? <SheetViewToggle value={view} onChange={(next) => void setView(next === DEFAULT_SHEET_VIEW ? null : next)} /> : null
+        }
+      >
         <CenterSelect value={center.center} onChange={center.setCenter} className="w-48" />
         <SheetTelegramButton
           sheet={sheet.data}
@@ -191,21 +204,40 @@ export function SalesSheetBody({
   const money = sheetMoney(sheet.totals);
   const fee = feeDeduction(money);
   const withCard = hasCardColumn(sheet.totals);
+  // 215: «Oldim»dan beri — plitalar `totals.since_settlement` dan; blok kelmasa «—». «Topshirdi» — bugungi.
+  const since = sheet.sinceMode ? { block: sheet.totals.sinceSettlement ?? null } : null;
+  const sinceHint = "«Oldim»dan beri";
   return (
     <>
       <KeyFigures
         className={withCard ? "sm:grid-cols-4 xl:grid-cols-7" : "sm:grid-cols-3 xl:grid-cols-6"}
         items={[
-          { label: "Umumiy sotuv", value: moneyText(money.sales), hint: "sovg'a qo'shilmaydi" },
+          since
+            ? { label: "Umumiy sotuv", value: moneyText(since.block?.salesAmount ?? null), hint: sinceHint }
+            : { label: "Umumiy sotuv", value: moneyText(money.sales), hint: "sovg'a qo'shilmaydi" },
           // Javob 193: tizimdagi onlaynga eshikdagi QR (Payme/Click) ham kiradi.
-          { label: "Click / onlayn", value: moneyText(money.online), hint: "qo'lda + tizimda (QR, ilova)" },
+          since
+            ? { label: "Click / onlayn", value: moneyText(since.block?.onlineAmount ?? null), hint: sinceHint }
+            : { label: "Click / onlayn", value: moneyText(money.online), hint: "qo'lda + tizimda (QR, ilova)" },
           // Javob 176: kuryer eshikda belgilagan karta — pul bosh kuryer kartasida, kuryer topshiradigan pulga kirmaydi.
-          ...(withCard ? [{ label: "Karta", value: moneyText(money.card), hint: "bosh kuryer kartasiga" }] : []),
-          { label: "Skidka", value: moneyText(money.discount), hint: "qo'lda + ball" },
+          ...(withCard
+            ? [
+                since
+                  ? { label: "Karta", value: moneyText(since.block?.cardAmount ?? null), hint: sinceHint }
+                  : { label: "Karta", value: moneyText(money.card), hint: "bosh kuryer kartasiga" },
+              ]
+            : []),
+          since
+            ? { label: "Skidka", value: moneyText(since.block?.discountAmount ?? null), hint: sinceHint }
+            : { label: "Skidka", value: moneyText(money.discount), hint: "qo'lda + ball" },
           // Markaz filtrida xizmat haqi, topshiriq va qarz umumiy (136-javob §4) — izohda aytiladi.
           // Hujjat 155: xizmat topshiradigan puldan ayiriladi — qanchasi ayirilganini server aytadi.
-          { label: "Kuryer xizmati", value: moneyText(money.fee), hint: readOnly ? "umumiy" : feeHint(fee) },
-          { label: "Topshirishi kerak", value: moneyText(money.due), hint: readOnly ? "umumiy" : "kuryerlar topshiradigan pul" },
+          since
+            ? { label: "Kuryer xizmati", value: moneyText(since.block?.feeAmount ?? null), hint: sinceHint }
+            : { label: "Kuryer xizmati", value: moneyText(money.fee), hint: readOnly ? "umumiy" : feeHint(fee) },
+          since
+            ? { label: "Topshirishi kerak", value: moneyText(since.block?.handoverDue ?? null), hint: sinceDebtText(since.block?.debt ?? null) }
+            : { label: "Topshirishi kerak", value: moneyText(money.due), hint: readOnly ? "umumiy" : "kuryerlar topshiradigan pul" },
           {
             label: "Topshirdi",
             value: moneyText(money.received),
@@ -215,6 +247,7 @@ export function SalesSheetBody({
         ]}
       />
       <CashSinceNote sheet={sheet} range={range} />
+      {sheet.sinceMode ? <SinceSettlementNote /> : null}
       <PendingNote sheet={sheet} />
       {today?.plan ? <ShortageNote plan={today.plan} /> : null}
       {sklad ? <LoadRequestsSection /> : null}
@@ -331,6 +364,23 @@ function pendingExplanation(pending: SheetPending): string {
 }
 
 /** Pul zanjiri boshidan oldingi kun (javob 104: toza boshlash 21.11) — pul yozilmaydi, buni ochiq aytamiz. */
+/**
+ * «Oldim»dan beri ko'rinishi izohi (215 §1, §5): qaysi ustun yig'iladi, qaysi biri
+ * bugungi. Qo'lda yoziladigan maydonlar baribir bugungi yozuvni tahrirlaydi.
+ */
+function SinceSettlementNote() {
+  return (
+    <p role="status" className="bg-brand-soft text-brand flex items-start gap-2 rounded-xl px-3.5 py-2.5 text-meta">
+      <Info aria-hidden className="mt-0.5 size-3.5 shrink-0" />
+      <span>
+        {
+          "Sotilgan, Sovg'a va pul — har kuryerning oxirgi «Oldim»idan hozirgacha, kunlar kesib o'tiladi. Berilgan, Qolgan va Berish kerak — bugungi. Click, skidka va xizmat maydonlari bugungi yozuvni o'zgartiradi. Bitta kunning o'zi — «Faqat bugun»."
+        }
+      </span>
+    </p>
+  );
+}
+
 function CashSinceNote({ sheet, range }: { sheet: SalesSheet; range: SheetRange }) {
   const since = sheet.totals.cash?.since ?? null;
   if (!isSingleDay(range) || cashWritable(range.dateFrom, since) || since === null) return null;

@@ -86,12 +86,26 @@ export type FilialImport = {
   undone: boolean;
 };
 
+/**
+ * Karta (hujjat 216): bitta karta = bitta LOGISTIKA — hub va uning markazlari
+ * jamlangan (Qo'qon 1 + 2 + 3), `own` filial — o'z kartasi. Sonlar serverda
+ * jamlangan, sayt qo'shmaydi.
+ */
 export type FilialCard = {
   filial: SalesCenter;
   orders: FilialOrders;
   addresses: FilialAddresses;
   money: FilialMoney;
   lastImport: FilialImport | null;
+  /** Logistika kartasimi (`true`) yoki boshqa logistikaga bog'langan `own` markaz (`false`); eski server — `null`. */
+  logistics: boolean | null;
+  /**
+   * Kartaga kirgan markazlar, logistikaning o'zi birinchi (216 §3). Son ostidagi ro'yxat shu
+   * markazlarning hammasi bilan ochiladi — kartadagi son bilan teng bo'lsin. Eski server — `[]`.
+   */
+  centerIds: number[];
+  /** Shu logistika bo'yicha logist Kassasi zanjiri (`hub_settlements[]` qatorining o'zi); faoliyat yo'q — `null`. */
+  logisticsSettlement: HubSettlement | null;
 };
 
 /**
@@ -287,6 +301,11 @@ export function mapFilialCard(raw: unknown): FilialCard | null {
     addresses: mapFilialAddresses(json.addresses),
     money: mapFilialMoney(json.money),
     lastImport: mapFilialImport(json.last_import),
+    logistics: typeof json.logistics === "boolean" ? json.logistics : null,
+    centerIds: asArray(json.center_ids)
+      .map((id) => asOptionalInt(id))
+      .filter((id): id is number => id !== null),
+    logisticsSettlement: mapHubSettlement(json.logistics_settlement),
   };
 }
 

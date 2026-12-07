@@ -31,7 +31,22 @@ export function isDrillKind(value: string | null): value is DrillKind {
 export type DrillRange = { dateFrom: string; dateTo: string };
 
 /**
- * 187 §3 jadvali, so'zma-so'z:
+ * Son ostidagi ro'yxat qaysi markazlar bo'yicha (hujjat 216): karta — logistika (hub + markazlari),
+ * `chief/orders/` esa markaz kesimida qoldi (`sales_filial=3` faqat Qo'qon 2). Shuning uchun kartaning
+ * hamma markazi yuboriladi (`sales_filial=2,3,6`, 136 §1) — ro'yxat soni kartadagi son bilan teng.
+ * Eski server `center_ids` bermasa — kartaning o'zi.
+ */
+export type DrillTarget = { filialId: number; salesFilialIds: number[] };
+
+export function drillTarget(card: { filial: { id: number }; centerIds: readonly number[] }): DrillTarget {
+  return {
+    filialId: card.filial.id,
+    salesFilialIds: card.centerIds.length > 0 ? [...card.centerIds] : [card.filial.id],
+  };
+}
+
+/**
+ * 187 §3 jadvali, so'zma-so'z (`sales_filial` — 216 dan kartaning hamma markazi, vergul bilan):
  *   received  — `scope=all&sales_filial&date_field=assigned&date_from&date_to`
  *   incoming  — `scope=incoming&review=false&sales_filial`
  *   on_road   — `scope=active&review=false&sales_filial`
@@ -39,21 +54,22 @@ export type DrillRange = { dateFrom: string; dateTo: string };
  *   delivered — `scope=all&status=delivered&date_field=delivered&sales_filial&date_from&date_to`
  *   refused   — `scope=all&status=cancelled&date_field=report&sales_filial&date_from&date_to`
  */
-export function drillParams(kind: DrillKind, filialId: number, range: DrillRange): Record<string, QueryValue> {
+export function drillParams(kind: DrillKind, filialIds: readonly number[], range: DrillRange): Record<string, QueryValue> {
   const period = { date_from: range.dateFrom, date_to: range.dateTo };
+  const salesFilial = filialIds.join(",");
   switch (kind) {
     case "received":
-      return { scope: "all", sales_filial: filialId, date_field: "assigned", ...period };
+      return { scope: "all", sales_filial: salesFilial, date_field: "assigned", ...period };
     case "incoming":
-      return { scope: "incoming", review: "false", sales_filial: filialId };
+      return { scope: "incoming", review: "false", sales_filial: salesFilial };
     case "on_road":
-      return { scope: "active", review: "false", sales_filial: filialId };
+      return { scope: "active", review: "false", sales_filial: salesFilial };
     case "in_review":
-      return { scope: "all", review: "true", sales_filial: filialId };
+      return { scope: "all", review: "true", sales_filial: salesFilial };
     case "delivered":
-      return { scope: "all", status: "delivered", date_field: "delivered", sales_filial: filialId, ...period };
+      return { scope: "all", status: "delivered", date_field: "delivered", sales_filial: salesFilial, ...period };
     case "refused":
-      return { scope: "all", status: "cancelled", date_field: "report", sales_filial: filialId, ...period };
+      return { scope: "all", status: "cancelled", date_field: "report", sales_filial: salesFilial, ...period };
   }
 }
 

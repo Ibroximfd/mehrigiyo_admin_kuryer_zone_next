@@ -29,19 +29,24 @@ const NOOP = () => undefined;
 
 /**
  * Son ostidagi zakazlar (178 A.4): `chief/orders/` 187 §3 parametrlari bilan —
- * ro'yxat soni kartadagi son bilan teng. Zakaz bosilsa — to'liq detal (o'sha
- * oynaning o'zi: yo'lga qaytarish, hisobot kuni, atkaz sababi). Berish va
- * manzil amallari bu yerda yo'q — ular «Zakazlar» bo'limida.
+ * ro'yxat soni kartadagi son bilan teng (216: kartaning hamma markazi —
+ * `salesFilialIds`). Zakaz bosilsa — to'liq detal (o'sha oynaning o'zi: yo'lga
+ * qaytarish, hisobot kuni, atkaz sababi). Berish va manzil amallari bu yerda
+ * yo'q — ular «Zakazlar» bo'limida.
  */
 export function DrillOrdersSheet({
   kind,
   filialId,
+  salesFilialIds,
   range,
   names,
   onClose,
 }: {
   kind: DrillKind;
+  /** Karta (sarlavhadagi nom uchun). */
   filialId: number;
+  /** Ro'yxat qaysi markazlar bo'yicha — kartaning `center_ids` i (`drillFilialIds`). */
+  salesFilialIds: readonly number[];
   range: DrillRange;
   names: FilialNames;
   onClose: () => void;
@@ -49,7 +54,7 @@ export function DrillOrdersSheet({
   const [openId, setOpenId] = useQueryState("order", parseAsString);
   const { centers } = useSalesCenters();
   const center = centers?.find((item) => item.id === filialId) ?? null;
-  const params = drillParams(kind, filialId, range);
+  const params = drillParams(kind, salesFilialIds, range);
   const orders = useInfiniteQuery({
     queryKey: queryKeys.chiefFilialDrill(params),
     queryFn: ({ pageParam, signal }) => fetchDrillOrders(params, pageParam, signal),

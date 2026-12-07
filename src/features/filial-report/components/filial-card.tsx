@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowRight, BadgeCheck, Building2, FileSpreadsheet, Landmark, Star, Wallet } from "lucide-react";
+import { ArrowRight, BadgeCheck, Building2, FileSpreadsheet, Landmark, Layers, Star, Wallet } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import Link from "next/link";
 
@@ -24,6 +24,7 @@ import { RenameButton } from "./rename-dialog";
 
 const TRAIT_ICON: Record<string, LucideIcon> = {
   hub: Star,
+  centers: Layers,
   own: Wallet,
   "hub-chain": Landmark,
   auto: BadgeCheck,
@@ -47,7 +48,7 @@ export function FilialTitle({
   onRename,
   className,
 }: {
-  card: Pick<FilialCard, "filial">;
+  card: Pick<FilialCard, "filial" | "centerIds">;
   names: FilialNames;
   onRename: (filial: { id: number; name: string }, value: string) => boolean;
   className?: string;
@@ -78,7 +79,7 @@ export function FilialTitle({
             <span data-no-translit>{shown.official}</span>
           </p>
         ) : null}
-        <FilialTraits badges={filialBadges(card.filial)} />
+        <FilialTraits badges={filialBadges(card.filial, card.centerIds.length)} />
       </div>
     </div>
   );

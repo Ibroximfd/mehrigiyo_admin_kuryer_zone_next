@@ -19,10 +19,13 @@ import type { SheetPeriodControls } from "../use-sheet-period";
 export function SheetPeriodBar({
   controls,
   periods = SHEET_PERIODS,
+  dayExtra = null,
   children,
 }: {
   controls: SheetPeriodControls;
   periods?: readonly PeriodOption[];
+  /** Kun rejimida sana yonida (Sotuv jadvali: «Oldim»dan beri / Faqat bugun, hujjat 215). */
+  dayExtra?: React.ReactNode;
   children?: React.ReactNode;
 }) {
   const { period, range } = controls;
@@ -59,6 +62,7 @@ export function SheetPeriodBar({
               Bugun
             </Button>
           )}
+          {dayExtra}
         </div>
       ) : period === "range" ? (
         <DateRangeField from={range.dateFrom} to={range.dateTo} onChange={controls.setRange} />

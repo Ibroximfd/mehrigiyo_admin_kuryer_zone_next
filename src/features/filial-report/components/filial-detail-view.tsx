@@ -22,7 +22,8 @@ import { cn } from "@/lib/utils";
 import { cancelHandover, downloadFilialExcel, fetchFilialDetail } from "../api";
 import { countText, moneyText, ownChainNotStarted, qtyText } from "../display";
 import { handoverFailure } from "../handover";
-import type { DrillKind, DrillRange } from "../links";
+import { drillTarget } from "../links";
+import type { DrillKind, DrillRange, DrillTarget } from "../links";
 import { shownFilialName } from "../names";
 import type { FilialNames } from "../names";
 import { hasOwnChain, isOwnSettlement } from "../types";
@@ -51,7 +52,7 @@ export function FilialDetailView({
   names: FilialNames;
   onRename: (filial: { id: number; name: string }, value: string) => boolean;
   onBack: () => void;
-  onDrill: (filialId: number, kind: DrillKind, day?: string | null) => void;
+  onDrill: (target: DrillTarget, kind: DrillKind, day?: string | null) => void;
 }) {
   const detail = useQuery({
     queryKey: queryKeys.chiefFilialDetail(filialId, { from: range.dateFrom, to: range.dateTo }),
@@ -71,7 +72,8 @@ export function FilialDetailView({
             range={range}
             names={names}
             onRename={onRename}
-            onDrill={(kind, day) => onDrill(filialId, kind, day ?? null)}
+            // 216: eski havola markaz id si bilan (`?filial=3`) — server logistika kartasini beradi, ro'yxat uning markazlari bilan.
+            onDrill={(kind, day) => onDrill(drillTarget(data), kind, day ?? null)}
           />
         )}
       </ReportState>

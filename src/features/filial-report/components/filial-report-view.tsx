@@ -2,7 +2,7 @@
 
 import { useQuery } from "@tanstack/react-query";
 import { Building2, Landmark, Layers, Route } from "lucide-react";
-import { parseAsInteger, parseAsString, parseAsStringLiteral, useQueryStates } from "nuqs";
+import { parseAsArrayOf, parseAsInteger, parseAsString, parseAsStringLiteral, useQueryStates } from "nuqs";
 
 import { Reveal } from "@/components/fx/reveal";
 import { Section } from "@/components/kit/key-figures";
@@ -17,8 +17,8 @@ import { queryKeys } from "@/lib/query-keys";
 import { fetchFilialReport } from "../api";
 import { carryInNote, chainStartLabel, hubCardView, moneyText, settlementsView } from "../display";
 import type { SettlementsView } from "../display";
-import { DRILL_KINDS } from "../links";
-import type { DrillKind, DrillRange } from "../links";
+import { DRILL_KINDS, drillTarget } from "../links";
+import type { DrillKind, DrillRange, DrillTarget } from "../links";
 import { shownFilialName } from "../names";
 import type { FilialNames } from "../names";
 import type { FilialReport, HubSettlement } from "../types";
@@ -30,11 +30,15 @@ import { AddressLine, MoneyStrip, OrderOverview, Receipt } from "./filial-figure
 import { OrdersExportButton } from "./orders-export-dialog";
 import { ReportState } from "./report-state";
 
-/** Sahifa holati URLda: filial sahifasi `?filial=`, son ro'yxati `?drill=&df=` (+ kun qatori `&dd=`). */
+/**
+ * Sahifa holati URLda: filial sahifasi `?filial=`, son ro'yxati `?drill=&df=` (+ kartaning markazlari
+ * `&dc=2,3,6`, 216; kun qatori `&dd=`). `dc` siz eski havola — faqat `df`.
+ */
 const PAGE_PARAMS = {
   filial: parseAsInteger,
   drill: parseAsStringLiteral(DRILL_KINDS),
   df: parseAsInteger,
+  dc: parseAsArrayOf(parseAsInteger),
   dd: parseAsString,
 };
 
@@ -50,9 +54,9 @@ export function FilialReportView() {
   const { names, rename } = useFilialNames();
   const range: DrillRange = controls.range;
 
-  const openDrill = (filialId: number, kind: DrillKind, day: string | null = null) =>
-    void setPage({ drill: kind, df: filialId, dd: day });
-  const closeDrill = () => void setPage({ drill: null, df: null, dd: null });
+  const openDrill = (target: DrillTarget, kind: DrillKind, day: string | null = null) =>
+    void setPage({ drill: kind, df: target.filialId, dc: target.salesFilialIds, dd: day });
+  const closeDrill = () => void setPage({ drill: null, df: null, dc: null, dd: null });
 
   return (
     <div className="flex flex-col gap-5">
@@ -79,6 +83,7 @@ export function FilialReportView() {
         <DrillOrdersSheet
           kind={page.drill}
           filialId={page.df}
+          salesFilialIds={page.dc && page.dc.length > 0 ? page.dc : [page.df]}
           range={page.dd ? { dateFrom: page.dd, dateTo: page.dd } : range}
           names={names}
           onClose={closeDrill}
@@ -99,7 +104,7 @@ function FilialCards({
   names: FilialNames;
   onRename: (filial: { id: number; name: string }, value: string) => boolean;
   onOpen: (filialId: number) => void;
-  onDrill: (filialId: number, kind: DrillKind) => void;
+  onDrill: (target: DrillTarget, kind: DrillKind) => void;
 }) {
   const range = controls.range;
   const report = useQuery({
@@ -142,7 +147,7 @@ function FilialCards({
                   names={names}
                   onRename={onRename}
                   onOpen={() => onOpen(card.filial.id)}
-                  onDrill={(kind) => onDrill(card.filial.id, kind)}
+                  onDrill={(kind) => onDrill(drillTarget(card), kind)}
                 />
               ))}
             </div>

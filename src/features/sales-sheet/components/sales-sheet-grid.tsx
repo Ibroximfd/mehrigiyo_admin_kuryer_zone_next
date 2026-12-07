@@ -22,8 +22,9 @@ import type { StockMismatch } from "../issue";
 import { isSingleDay } from "../period";
 import type { SheetRange } from "../period";
 import type { RegionGroup } from "../regions";
+import { sinceDebtText, sinceFromText } from "../since-settlement";
 import { cellOf, hasCells, hasCourierlessActivity, isZeroCell } from "../types";
-import type { CellMap, CourierFee, CourierRef, CourierSheet, CourierlessSheet, IssuePlan, PlanCourier, SalesSheet, SheetDay, SheetFigures, SheetFlow, SheetProduct } from "../types";
+import type { CellMap, CourierFee, CourierRef, CourierSheet, CourierlessSheet, IssuePlan, PlanCourier, SalesSheet, SheetDay, SheetFigures, SheetFlow, SheetProduct, SinceSettlement } from "../types";
 import { CourierDiscountEditor } from "./courier-discount-editor";
 import { CourierFeeEditor } from "./courier-fee-editor";
 import { CourierOnlineEditor } from "./courier-online-editor";
@@ -195,10 +196,12 @@ export function SalesSheetGrid({
   const columns = 2 + sheet.products.length + moneyColumnCount(withCard) + addressColumnCount(addressLayout);
   const plan = actions?.today?.plan ?? null;
   const idle = actions?.today ? idleCouriers(plan, sheet, actions.today.couriers) : [];
-  // Davr almashsa blok yangidan quriladi — tahrirdagi summa boshqa kunga o'tib ketmaydi.
+  // 215: viloyat jamisida «Oldim»dan beri bloki yo'q — sotuv va pul «—» (sayt qo'shmaydi).
+  const regionSince: SinceCells | null = sheet.sinceMode ? { block: null } : null;
+  // Davr (yoki ko'rinish) almashsa blok yangidan quriladi — tahrirdagi summa boshqa kunga o'tib ketmaydi.
   const courierBlock = (courier: CourierSheet, isIdle = false) => (
     <CourierBlock
-      key={`${courier.courier.id}:${range.dateFrom}:${range.dateTo}`}
+      key={`${courier.courier.id}:${range.dateFrom}:${range.dateTo}:${sheet.sinceMode}`}
       courier={courier}
       products={sheet.products}
       range={range}
@@ -206,6 +209,7 @@ export function SalesSheetGrid({
       actions={actions}
       idle={isIdle}
       cashSince={sheet.totals.cash?.since ?? null}
+      since={sheet.sinceMode && !isIdle ? { block: courier.sinceSettlement ?? null } : null}
     />
   );
   return (
@@ -257,6 +261,7 @@ export function SalesSheetGrid({
                         variant="region"
                         lead={<RegionLead title={`${region.name} jami`} couriers={region.couriers.length} />}
                         fee={<FeeSum fee={region.totals.fee} hint="qo'lda yozilgan" />}
+                        since={regionSince}
                       />
                     </tbody>
                   </Fragment>
@@ -299,6 +304,7 @@ export function SalesSheetGrid({
                 </>
               }
               fee={<FeeSum fee={sheet.totals.fee} hint="qo'lda yozilgan" />}
+              since={sheet.sinceMode ? { block: sheet.totals.sinceSettlement ?? null } : null}
             />
           </tfoot>
         </SheetScroll>
@@ -344,6 +350,7 @@ function CourierBlock({
   actions,
   idle,
   cashSince,
+  since,
 }: {
   courier: CourierSheet;
   products: readonly SheetProduct[];
@@ -354,6 +361,8 @@ function CourierBlock({
   idle: boolean;
   /** Pul zanjiri boshi (`totals.cash.since`) — undan oldingi kunda pul yozilmaydi. */
   cashSince: string | null;
+  /** «Oldim»dan beri rejimi (215); `null` — oddiy kun. */
+  since: SinceCells | null;
 }) {
   const [daysOpen, setDaysOpen] = useState(false);
   const { id, fullName } = courier.courier;
@@ -376,6 +385,7 @@ function CourierBlock({
             <span className="text-ink block truncate text-body font-bold" data-no-translit title={fullName}>
               {fullName}
             </span>
+            {since?.block ? <span className="text-brand block text-fine font-medium">{sinceFromText(since.block)}</span> : null}
             <OrdersNote courier={courier} issue={issue} />
             {/* 147-javob B3.2: ro'yxati jadval ostidagi «Boshqa kuryerga o'tgan» bo'limida. */}
             {courier.reassignedAway && courier.reassignedAway.count > 0 ? (
@@ -413,6 +423,7 @@ function CourierBlock({
           // `actions: null` — faqat ko'rish (masalan markaz filtri: pul markazga bo'linmaydi).
           actions !== null && single && !idle && cashWritable(range.dateFrom, cashSince) ? { courier: courier.courier, date: range.dateFrom, actions } : null
         }
+        since={since}
       />
       {daysOpen ? courier.days.map((day) => <DayRow key={day.date} day={day} products={products} onOpen={() => onOpenDay(day.date)} />) : null}
     </tbody>
@@ -530,6 +541,23 @@ const isSummary = (variant: BlockVariant) => variant === "region" || variant ===
 /** Bitta kun ochiq kuryer bloki — qo'lda yoziladigan pul va «Oldim» shu yerda. */
 type BlockEdit = { courier: CourierRef; date: string; actions: SheetActions | null };
 
+/**
+ * «Oldim»dan beri rejimi (hujjat 215 §5): Sotilgan, Sovg'a va pul — `block` dan
+ * (kuryerning oxirgi «Oldim»idan hozirgacha); Berilgan va Qolgan — bugungi.
+ * `block: null` — server bu qatorga bermagan (viloyat jami): sotuv qatorlari
+ * chizilmaydi, pul «—». Qo'lda yoziladigan maydonlar bugungi yozuvni tahrirlaydi.
+ */
+type SinceCells = { block: SinceSettlement | null };
+
+const SINCE_HINT = "«Oldim»dan beri";
+
+/** Rejimdagi qator ko'rinishi: sotuv kataklari blokdan, blok yo'q bo'lsa sotuv qatorlari olib tashlanadi. */
+function sinceView(figures: SheetFigures, flows: readonly FlowRow[], since: SinceCells | null): { figures: SheetFigures; flows: readonly FlowRow[] } {
+  if (!since) return { figures, flows };
+  if (!since.block) return { figures, flows: flows.filter((row) => row.flow !== "sold" && row.flow !== "gift") };
+  return { figures: { ...figures, sold: since.block.sold, gift: since.block.gift }, flows };
+}
+
 /** Bitta blok qatorlari: chapda blok boshi, o'rtada mahsulot qatorlari, o'ngda pul kataklari (hamma qatorga cho'zilgan). */
 function FigureRows({
   figures,
@@ -540,6 +568,7 @@ function FigureRows({
   extra = null,
   edit = null,
   flows = FLOW_ROWS,
+  since = null,
 }: {
   figures: SheetFigures;
   products: readonly SheetProduct[];
@@ -550,8 +579,11 @@ function FigureRows({
   edit?: BlockEdit | null;
   /** Qaysi mahsulot qatorlari chiziladi — sukut to'rttasi. */
   flows?: readonly FlowRow[];
+  /** «Oldim»dan beri rejimi (215); `null` — oddiy kun yoki davr. */
+  since?: SinceCells | null;
 }) {
-  const rows = rowsOf(figures, products, extra, flows);
+  const view = sinceView(figures, flows, since);
+  const rows = rowsOf(view.figures, products, extra, view.flows);
   return (
     <>
       {rows.map((row, index) => (
@@ -571,7 +603,7 @@ function FigureRows({
               <QtyCells cells={row.cells} products={products} tone={row.tone} zero={row.zero} signed={row.signed} start={index === 0} titleOf={row.titleOf} />
             </>
           )}
-          {index === 0 ? <MoneyCells figures={figures} rowSpan={rows.length} fee={fee} variant={variant} edit={edit} /> : null}
+          {index === 0 ? <MoneyCells figures={figures} rowSpan={rows.length} fee={fee} variant={variant} edit={edit} since={since} /> : null}
         </tr>
       ))}
     </>
@@ -586,12 +618,14 @@ function MoneyCells({
   fee,
   variant,
   edit,
+  since,
 }: {
   figures: SheetFigures;
   rowSpan: number;
   fee: React.ReactNode;
   variant: BlockVariant;
   edit: BlockEdit | null;
+  since: SinceCells | null;
 }) {
   const surface = isSummary(variant) ? "bg-subtle" : "bg-surface";
   const total = variant === "total";
@@ -601,14 +635,22 @@ function MoneyCells({
   const cash = figures.cash;
   const editing = edit !== null && cash !== null;
   const withCard = useContext(CardColumnContext);
+  // 215: «Oldim»dan beri — sotuv va pul shu blokdan; blok kelmagan qatorda «—» (`null`).
+  const block = since?.block ?? null;
+  const sinceFee = block?.feeAmount ?? null;
   return (
     <>
       <td rowSpan={rowSpan} className={cn(MONEY, surface, "text-right")}>
-        <Amount value={money.sales} hint="sovg'asiz" strong />
+        {since ? <Amount value={block?.salesAmount ?? null} hint={SINCE_HINT} strong /> : <Amount value={money.sales} hint="sovg'asiz" strong />}
       </td>
       <td rowSpan={rowSpan} className={cn(MONEY, editing ? "bg-subtle" : surface, "text-right")}>
         {editing ? (
-          <CourierOnlineEditor courier={edit.courier} date={edit.date} cash={cash} />
+          <>
+            <CourierOnlineEditor courier={edit.courier} date={edit.date} cash={cash} />
+            {since ? <SinceLine value={block?.onlineAmount ?? null} /> : null}
+          </>
+        ) : since ? (
+          <Amount value={block?.onlineAmount ?? null} hint={SINCE_HINT} />
         ) : (
           <>
             <Amount value={money.online} hint="Click · Payme" />
@@ -620,12 +662,17 @@ function MoneyCells({
       {withCard ? (
         // Kuryer eshikda belgilaydi (javob 176) — qo'lda yozilmaydi, pul bosh kuryer kartasida, topshiradigan pulga kirmaydi.
         <td rowSpan={rowSpan} className={cn(MONEY, surface, "text-right")}>
-          <Amount value={money.card} hint="kuryer belgilagan" />
+          {since ? <Amount value={block?.cardAmount ?? null} hint={SINCE_HINT} /> : <Amount value={money.card} hint="kuryer belgilagan" />}
         </td>
       ) : null}
       <td rowSpan={rowSpan} className={cn(MONEY, editing ? "bg-subtle" : surface, "text-right")}>
         {editing ? (
-          <CourierDiscountEditor courier={edit.courier} date={edit.date} cash={cash} />
+          <>
+            <CourierDiscountEditor courier={edit.courier} date={edit.date} cash={cash} />
+            {since ? <SinceLine value={block?.discountAmount ?? null} /> : null}
+          </>
+        ) : since ? (
+          <Amount value={block?.discountAmount ?? null} hint={SINCE_HINT} />
         ) : (
           <>
             <Amount value={money.discount} hint="ball + qo'lda" />
@@ -634,16 +681,21 @@ function MoneyCells({
         )}
       </td>
       <td rowSpan={rowSpan} className={cn(MONEY, "bg-subtle")}>
-        {fee}
+        {since && !editing ? <FeeSum fee={sinceFee === null ? null : { amount: sinceFee, note: "" }} hint={SINCE_HINT} /> : fee}
+        {since && editing ? <SinceLine value={sinceFee} /> : null}
       </td>
       <td rowSpan={rowSpan} className={cn(MONEY, "text-right", total ? "bg-brand text-brand-ink" : "bg-brand-soft text-brand")}>
-        <span className="tabular block text-body font-bold whitespace-nowrap">{own ? "—" : moneyText(money.due)}</span>
+        <span className="tabular block text-body font-bold whitespace-nowrap">
+          {own ? "—" : moneyText(since ? (block?.handoverDue ?? null) : money.due)}
+        </span>
         <span className="block text-fine whitespace-nowrap">
           {own
             ? "pul sizda"
-            : money.openingDebt !== null && money.openingDebt > 0
-              ? `o'tgan qarz ${groupThousands(money.openingDebt)} bilan`
-              : "kuryer topshiradi"}
+            : since
+              ? sinceDebtText(block?.debt ?? null)
+              : money.openingDebt !== null && money.openingDebt > 0
+                ? `o'tgan qarz ${groupThousands(money.openingDebt)} bilan`
+                : "kuryer topshiradi"}
         </span>
       </td>
       <td rowSpan={rowSpan} className={cn(MONEY, surface, "text-right")}>
@@ -782,6 +834,11 @@ function Amount({ value, hint, strong = false }: { value: number | null; hint: s
       <span className="text-ink-faint block text-fine">{hint}</span>
     </>
   );
+}
+
+/** Bugungi maydon ostida — o'sha ustunning «Oldim»dan beri yig'indisi (215; server soni). */
+function SinceLine({ value }: { value: number | null }) {
+  return <span className="text-ink-muted mt-1 block text-fine whitespace-nowrap">{`${SINCE_HINT}: ${moneyText(value)}`}</span>;
 }
 
 /** Kuryer xizmati — faqat o'qish: oraliqda kunlik yozuvlar yig'indisi, «JAMI» da hamma kuryer. */

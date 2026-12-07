@@ -172,6 +172,40 @@ export type SheetFigures = Record<SheetFlow, CellMap> & {
   handoverDue: number | null;
   /** Kuryerdan pul olish (hujjat 85 §2); server hali bermasa — `null`. */
   cash: CourierCash | null;
+  /**
+   * Oxirgi «Oldim»dan hozirgacha (hujjat 215) — faqat `mode=since_settlement` so'rovida,
+   * kuryer qatori va `totals` da; viloyat bloki va eski server — kalit yo'q yoki `null`.
+   */
+  sinceSettlement?: SinceSettlement | null;
+};
+
+/** «Oldim» — kesim (215 §3): qaysi yozuvdan beri yig'ilmoqda. */
+export type SettlementReceipt = { id: number; amount: number | null; date: string | null; at: Date | null };
+
+/**
+ * Kuryerning oxirgi «Oldim»idan hozirgacha yig'indisi (hujjat 215): tanlangan sanaga
+ * bog'liq emas, kunlar kesib o'tiladi. Hamma son serverniki — sayt qo'shmaydi;
+ * kalit kelmasa `null` («—»). `handoverDue = dueTotal − received` — bugungi
+ * `cash.closing_debt` bilan teng (server kafolati).
+ */
+export type SinceSettlement = {
+  /** Kesim payti (oxirgi «Oldim»); «Oldim» hali yo'q — `null` (hisob `chainSince` kunidan). */
+  from: Date | null;
+  chainSince: string | null;
+  lastReceipt: SettlementReceipt | null;
+  /** Kesimdan beri sotilgan / sovg'a (tasdiqlanmagan «yetkazdim» ham ichida). */
+  sold: CellMap;
+  gift: CellMap;
+  salesAmount: number | null;
+  onlineAmount: number | null;
+  cardAmount: number | null;
+  discountAmount: number | null;
+  feeAmount: number | null;
+  /** Kesimgacha qolgan qarz (qisman «Oldim» qoldig'i); manfiy — kuryer ortiqcha bergan. */
+  debt: number | null;
+  received: number | null;
+  /** Kuryer HOZIR topshirishi kerak bo'lgan jami. */
+  handoverDue: number | null;
 };
 
 export type SheetDay = SheetFigures & { date: string };
@@ -298,6 +332,11 @@ export type SalesSheet = {
   notSplit: NotSplit;
   /** Davrda boshqa kuryerga o'tgan zakazlar, kuryer bo'yicha (147-javob B3.2); eski server — `null`. */
   reassignedAway: SheetReassignedAway | null;
+  /**
+   * Javob «Oldim»dan beri rejimida (215, `mode: "since_settlement"`): kuryer qatori va
+   * «JAMI» da sotuv va pul — `sinceSettlement` dan. Server rejimni bilmasa — `false`.
+   */
+  sinceMode: boolean;
 };
 
 /**
@@ -360,6 +399,33 @@ function mapFigures(raw: unknown): SheetFigures {
     fee: mapFee(json.fee),
     handoverDue: asOptionalNumber(json.handover_due),
     cash: mapOptionalCash(json.cash),
+    sinceSettlement: mapSinceSettlement(json.since_settlement),
+  };
+}
+
+function mapSettlementReceipt(raw: unknown): SettlementReceipt | null {
+  if (!isRecord(raw)) return null;
+  const id = asOptionalInt(raw.id);
+  return id === null ? null : { id, amount: asOptionalNumber(raw.amount), date: asOptionalString(raw.date), at: parseDate(raw.at) };
+}
+
+/** `since_settlement` obyekti (215 §3); obyekt emas — `null`. */
+export function mapSinceSettlement(raw: unknown): SinceSettlement | null {
+  if (!isRecord(raw)) return null;
+  return {
+    from: parseDate(raw.from),
+    chainSince: asOptionalString(raw.chain_since),
+    lastReceipt: mapSettlementReceipt(raw.last_receipt),
+    sold: mapCells(raw.sold),
+    gift: mapCells(raw.gift),
+    salesAmount: asOptionalNumber(raw.sales_amount),
+    onlineAmount: asOptionalNumber(raw.online_amount),
+    cardAmount: asOptionalNumber(raw.card_amount),
+    discountAmount: asOptionalNumber(raw.discount_amount),
+    feeAmount: asOptionalNumber(raw.fee_amount),
+    debt: asOptionalNumber(raw.debt),
+    received: asOptionalNumber(raw.received),
+    handoverDue: asOptionalNumber(raw.handover_due),
   };
 }
 
@@ -496,6 +562,9 @@ function mapCheck(raw: unknown): SheetCheck {
   };
 }
 
+/** `?mode=` qiymati (215 §2) — yuborilmasa javob avvalgidek. */
+export const SINCE_SETTLEMENT_MODE = "since_settlement";
+
 export function mapSalesSheet(raw: unknown): SalesSheet {
   const json = asRecord(raw);
   return {
@@ -511,6 +580,7 @@ export function mapSalesSheet(raw: unknown): SalesSheet {
     checks: asArray(json.checks).map(mapCheck),
     notSplit: mapNotSplit(json.not_by_sales_filial),
     reassignedAway: mapSheetReassignedAway(json.reassigned_away),
+    sinceMode: json.mode === SINCE_SETTLEMENT_MODE,
   };
 }
 

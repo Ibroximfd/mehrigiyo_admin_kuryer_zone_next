@@ -5,27 +5,34 @@ import { asRecord } from "@/lib/parse";
 
 import { isSingleDay } from "./period";
 import type { SheetRange } from "./period";
-import { mapIssuePlan, mapSalesSheet } from "./types";
+import { mapIssuePlan, mapSalesSheet, SINCE_SETTLEMENT_MODE } from "./types";
 import type { IssuePlan, SalesSheet } from "./types";
 
 /**
  * Kunma-kun qatorlar (`days=1`) faqat oraliqda so'raladi — bitta kunda `days[]` bo'sh (§2.9).
- * `salesFilial` — markaz (136-javob); berilmasa kalit yo'q (umumiy).
+ * `salesFilial` — markaz (136-javob); berilmasa kalit yo'q (umumiy). `sinceSettlement` —
+ * «Oldim»dan beri (215 §2): `mode=since_settlement`; berilmasa javob avvalgidek.
  */
-export function salesSheetParams(range: SheetRange, salesFilial: string | null = null): Record<string, QueryValue> {
+export function salesSheetParams(range: SheetRange, salesFilial: string | null = null, sinceSettlement = false): Record<string, QueryValue> {
   return {
     date_from: range.dateFrom,
     date_to: range.dateTo,
     days: isSingleDay(range) ? null : 1,
     ...(salesFilial ? { sales_filial: salesFilial } : {}),
+    ...(sinceSettlement ? { mode: SINCE_SETTLEMENT_MODE } : {}),
   };
 }
 
 /** Sotuv jadvali (hujjat 83 §2) — bosh kuryerning o'z kuryerlari, kun yoki oraliq. */
-export async function fetchSalesSheet(range: SheetRange, salesFilial: string | null, signal?: AbortSignal): Promise<SalesSheet> {
+export async function fetchSalesSheet(
+  range: SheetRange,
+  salesFilial: string | null,
+  signal?: AbortSignal,
+  sinceSettlement = false,
+): Promise<SalesSheet> {
   return mapSalesSheet(
     await api.get<unknown>(ENDPOINTS.chiefSalesSheet, {
-      searchParams: salesSheetParams(range, salesFilial),
+      searchParams: salesSheetParams(range, salesFilial, sinceSettlement),
       signal,
       fallbackError: "Sotuv jadvalini yuklashda xatolik",
     }),

@@ -10,6 +10,12 @@ describe("eksport fayli nomi — `Content-Disposition`", () => {
     expect(contentDispositionFileName("attachment; filename*=UTF-8''sotuv%20noyabr.xlsx")).toBe("sotuv noyabr.xlsx");
   });
 
+  it("ikkalasi bo'lsa `filename*` ustun — kuryer FISh kirill/o'zbekcha (hujjat 214 §4)", () => {
+    const header =
+      "attachment; filename=\"kuryer_15_2026-12-08.pdf\"; filename*=UTF-8''%D0%90%D0%BB%D0%B8%D0%B5%D0%B2_yoldagi_2026-12-08.pdf";
+    expect(contentDispositionFileName(header)).toBe("Алиев_yoldagi_2026-12-08.pdf");
+  });
+
   it("nom yo'q — `null` (chaqiruvchi o'z nomini qo'yadi)", () => {
     expect(contentDispositionFileName("attachment")).toBeNull();
     expect(contentDispositionFileName(null)).toBeNull();

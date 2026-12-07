@@ -4,7 +4,7 @@ import { ApiError } from "@/lib/api-client";
 
 import { filialBadges, hubCardView, moneyText, ownChainNotStarted } from "./display";
 import { handoverErrors, handoverFailure, reportErrorText } from "./handover";
-import { DRILL_KINDS, drillParams, filialExcelName, isCurrentStateKind, isDrillKind } from "./links";
+import { DRILL_KINDS, drillParams, drillTarget, filialExcelName, isCurrentStateKind, isDrillKind } from "./links";
 import { parseFilialNames, serializeFilialNames, shownFilialName, withFilialName } from "./names";
 import { ordersExportErrorText, ordersExportName, ordersExportParams } from "./orders-export";
 import { hasOwnChain, mapFilialDetail, mapFilialReport, mapHandoverResult } from "./types";
@@ -67,6 +67,46 @@ describe("hisobot JSON (187 §3)", () => {
   it("bo'sh javob yiqitmaydi", () => {
     expect(mapFilialReport(null)).toMatchObject({ filials: [], hubSettlement: null });
   });
+
+  it("eski server (216 gacha) — logistika kalitlari yo'q: `null` / `[]`", () => {
+    expect(report.filials[0]).toMatchObject({ logistics: null, centerIds: [], logisticsSettlement: null });
+  });
+});
+
+describe("216: bitta karta = bitta logistika", () => {
+  const report = mapFilialReport({
+    date_from: "2026-12-05",
+    date_to: "2026-12-05",
+    filials: [
+      {
+        filial: { ...HUB, id: 2 },
+        orders: { received: 15, on_road: 3 },
+        money: { sales_amount: 390_000, pending_sales_amount: 90_000, due_amount: 390_000, closing_debt: null },
+        logistics: true,
+        center_ids: [2, 3, "x", 6],
+        logistics_settlement: { logistics: { id: 2, name: "Qo'qon 1" }, opening_debt: 0, due_amount: 300_000, due_total: 300_000, handed_over: 0, closing_debt: 300_000, chain_since: "2026-11-21" },
+      },
+      { filial: { ...OWN, id: 4 }, logistics: false, center_ids: [4], logistics_settlement: null },
+      { filial: { ...HUB, id: 7, is_hub: false }, orders: { received: 0 }, logistics: true, center_ids: [7], logistics_settlement: null },
+    ],
+  });
+
+  it("markazlar, logistika belgisi va logist Kassasi zanjiri serverdan", () => {
+    expect(report.filials.map((card) => card.centerIds)).toEqual([[2, 3, 6], [4], [7]]);
+    expect(report.filials.map((card) => card.logistics)).toEqual([true, false, true]);
+    expect(report.filials[0]!.logisticsSettlement).toMatchObject({ logistics: { id: 2 }, dueAmount: 300_000, closingDebt: 300_000, chainSince: "2026-11-21" });
+    expect(report.filials[2]!.logisticsSettlement).toBeNull();
+  });
+
+  it("nollik logistika kartasi ham chiziladi; «Topshirdim» faqat `own` da", () => {
+    expect(report.filials[2]!.orders.received).toBe(0);
+    expect(hasOwnChain(report.filials[0]!)).toBe(false);
+  });
+
+  it("«Batafsil» javobida ham `center_ids`", () => {
+    const detail = mapFilialDetail({ filial: { ...HUB, id: 2 }, logistics: true, center_ids: [2, 3, 6] });
+    expect(detail).toMatchObject({ logistics: true, centerIds: [2, 3, 6] });
+  });
 });
 
 describe("filial sahifasi (178 A.3)", () => {
@@ -102,12 +142,19 @@ describe("filial sahifasi (178 A.3)", () => {
 describe("son ostidagi zakazlar (187 §3 jadvali)", () => {
   const range = { dateFrom: "2026-12-01", dateTo: "2026-12-05" };
   it("har tur — aynan jadvaldagi parametrlar", () => {
-    expect(drillParams("received", 7, range)).toEqual({ scope: "all", sales_filial: 7, date_field: "assigned", date_from: "2026-12-01", date_to: "2026-12-05" });
-    expect(drillParams("incoming", 7, range)).toEqual({ scope: "incoming", review: "false", sales_filial: 7 });
-    expect(drillParams("on_road", 7, range)).toEqual({ scope: "active", review: "false", sales_filial: 7 });
-    expect(drillParams("in_review", 7, range)).toEqual({ scope: "all", review: "true", sales_filial: 7 });
-    expect(drillParams("delivered", 7, range)).toEqual({ scope: "all", status: "delivered", date_field: "delivered", sales_filial: 7, date_from: "2026-12-01", date_to: "2026-12-05" });
-    expect(drillParams("refused", 7, range)).toEqual({ scope: "all", status: "cancelled", date_field: "report", sales_filial: 7, date_from: "2026-12-01", date_to: "2026-12-05" });
+    expect(drillParams("received", [7], range)).toEqual({ scope: "all", sales_filial: "7", date_field: "assigned", date_from: "2026-12-01", date_to: "2026-12-05" });
+    expect(drillParams("incoming", [7], range)).toEqual({ scope: "incoming", review: "false", sales_filial: "7" });
+    expect(drillParams("on_road", [7], range)).toEqual({ scope: "active", review: "false", sales_filial: "7" });
+    expect(drillParams("in_review", [7], range)).toEqual({ scope: "all", review: "true", sales_filial: "7" });
+    expect(drillParams("delivered", [7], range)).toEqual({ scope: "all", status: "delivered", date_field: "delivered", sales_filial: "7", date_from: "2026-12-01", date_to: "2026-12-05" });
+    expect(drillParams("refused", [7], range)).toEqual({ scope: "all", status: "cancelled", date_field: "report", sales_filial: "7", date_from: "2026-12-01", date_to: "2026-12-05" });
+  });
+
+  it("216: logistika kartasi — hamma markazi bilan (`sales_filial=2,3,6`), kartadagi son bilan teng", () => {
+    expect(drillParams("on_road", [2, 3, 6], range)).toEqual({ scope: "active", review: "false", sales_filial: "2,3,6" });
+    expect(drillTarget({ filial: { id: 2 }, centerIds: [2, 3, 6] })).toEqual({ filialId: 2, salesFilialIds: [2, 3, 6] });
+    // Eski server `center_ids` bermasa — kartaning o'zi.
+    expect(drillTarget({ filial: { id: 7 }, centerIds: [] })).toEqual({ filialId: 7, salesFilialIds: [7] });
   });
 
   it("hozirgi holat sonlari davrga bog'liq emas", () => {
