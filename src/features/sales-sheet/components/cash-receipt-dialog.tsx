@@ -8,10 +8,11 @@ import { toast } from "sonner";
 import { Field, inputClass } from "@/components/kit/field";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import { createAttemptKey } from "@/lib/attempt-key";
 import { formatClock, formatMoneyInput, formatSom, groupThousands, parseMoneyInput, todayIso } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
-import type { CourierCashInput } from "../api";
+import type { CashReceiptInput, CashReceiptResult } from "../api";
 import { cashErrorText } from "../cash";
 import type { CashReceipt, CourierCash } from "../cash";
 import { canCancelReceipt, receiptHint, remainingDebt } from "../cash-view";
@@ -83,10 +84,12 @@ function ReceiptForm({
   courier: CourierRef;
   date: string;
   remaining: number;
-  mutation: UseMutationResult<void, Error, CourierCashInput>;
+  mutation: UseMutationResult<CashReceiptResult, Error, CashReceiptInput>;
   onDone: () => void;
 }) {
   const id = useId();
+  // 206 «Qo'shimcha»: bir urinish — bitta `Idempotency-Key`; qayta bosilsa server yozuvni takrorlamaydi.
+  const [attempt] = useState(createAttemptKey);
   const [draft, setDraft] = useState(remaining > 0 ? formatMoneyInput(remaining) : "");
   const [note, setNote] = useState("");
   const amount = parseMoneyInput(draft);
@@ -103,13 +106,19 @@ function ReceiptForm({
       onSubmit={(event) => {
         event.preventDefault();
         if (!valid || mutation.isPending) return;
+        const idempotencyKey = attempt.keyFor(`${amount}|${note.trim()}`);
         mutation.mutate(
-          { courierId: courier.id, date, amount, note },
+          { courierId: courier.id, date, amount, note, idempotencyKey },
           {
-            onSuccess: () => {
-              toast.success(`${formatSom(amount)} olindi`);
+            onSuccess: (result) => {
+              // `deduplicated` — takror so'rov, yozuv bitta: bu ham muvaffaqiyat, xato emas.
+              toast.success(
+                `${formatSom(amount)} olindi`,
+                result.deduplicated ? { description: "Bu yozuv avval yozilgan edi — takror yozilmadi" } : undefined,
+              );
               onDone();
             },
+            onError: (error) => attempt.settle(error),
           },
         );
       }}

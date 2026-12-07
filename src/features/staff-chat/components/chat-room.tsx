@@ -15,7 +15,8 @@ import { shortOrderNumber } from "@/features/chief/order-view";
 import { isEndpointMissing } from "@/lib/api-availability";
 import { cn } from "@/lib/utils";
 
-import type { ChatPeer } from "../chief-chat";
+import { presenceLabel } from "../chief-chat";
+import type { ChatPeer, PeerPresence } from "../chief-chat";
 import { groupByDay } from "../display";
 import { staffChatErrorMessage, writeBlockText } from "../error-hints";
 import type { StaffChannel, StaffMessage, StaffOrderRef } from "../types";
@@ -26,6 +27,7 @@ import { ChatComposer } from "./chat-composer";
 import { ForwardDialog } from "./forward-dialog";
 import { MessageBubble } from "./message-bubble";
 import type { BubbleActions } from "./message-bubble";
+import { PresenceText, WithOnlineDot } from "./peer-presence";
 
 /** Pastdan shuncha masofada bo'lsa — yangi xabar kelganda lenta pastga yopishadi. */
 const STICK_PX = 80;
@@ -76,6 +78,9 @@ export function ChatRoom({
   const days = useMemo(() => groupByDay(timeline), [timeline]);
   const writeBlock = writeBlockText(channel, peerInactive);
   const title = channel.peer?.fullName || channel.title || "Logist";
+  // Onlayn holat `peers/` keshidan (205 A4) — soket uni jonli yangilaydi.
+  const presence =
+    peers.find((peer) => peer.kind === channel.peer?.kind && peer.peerId === channel.peer?.id)?.presence ?? null;
 
   // Yangi xabar — pastga; eskiroqlar yuklangan bo'lsa — o'qilayotgan joy qimirlamaydi.
   useLayoutEffect(() => {
@@ -193,36 +198,7 @@ export function ChatRoom({
           <p className="text-ink-faint text-meta">Rasm, hujjat yoki ovoz — darhol yuboriladi</p>
         </div>
       ) : null}
-      <header className="border-line bg-surface flex shrink-0 items-center gap-3 border-b px-3 py-3 sm:px-5">
-        <button
-          type="button"
-          onClick={onBack}
-          aria-label="Yopish"
-          className="text-ink-muted hover:bg-subtle hover:text-ink focus-visible:ring-brand/40 rounded-lg p-2 outline-none transition-colors focus-visible:ring-2 md:hidden"
-        >
-          <ArrowLeft className="size-5" />
-        </button>
-        <InitialsAvatar
-          name={title}
-          personId={channel.peer?.id ?? null}
-          src={channel.peer?.avatarUrl}
-          size="lg"
-        />
-        <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-          <h2 className="text-ink text-lg2 truncate font-bold" data-no-translit>
-            {title}
-          </h2>
-          {/* Onlayn holat yo'q (185 B.10) — rol va filial. */}
-          <span className="text-ink-muted truncate text-dense">
-            <span>{channel.peer?.roleLabel || "Logist"}</span>
-            {channel.peer?.filial?.name ? (
-              <>
-                {" · "}
-                <span data-no-translit>{channel.peer.filial.name}</span>
-              </>
-            ) : null}
-          </span>
-        </div>
+      <ChatRoomHeader channel={channel} title={title} presence={presence} onBack={onBack}>
         <button
           type="button"
           aria-label="Xabarlarni yangilash"
@@ -233,7 +209,7 @@ export function ChatRoom({
         >
           <RefreshCw className={cn("size-4", messages.isRefetching && "animate-spin")} />
         </button>
-      </header>
+      </ChatRoomHeader>
 
       <div
         ref={scrollRef}
@@ -342,8 +318,65 @@ export function ChatRoom({
   );
 }
 
+/**
+ * Xona sarlavhasi: suhbatdosh rasmi (onlayn nuqtasi bilan), ismi va «Logist ·
+ * filial · Onlayn» (205 A4; holat noma'lum — faqat rol va filial). Qoralama
+ * xona (205 A1.3) ham shu sarlavhani ishlatadi.
+ */
+export function ChatRoomHeader({
+  channel,
+  title,
+  presence,
+  onBack,
+  children,
+}: {
+  channel: StaffChannel;
+  title: string;
+  presence: PeerPresence | null;
+  onBack: () => void;
+  /** O'ng tomondagi amallar. */
+  children?: React.ReactNode;
+}) {
+  return (
+    <header className="border-line bg-surface flex shrink-0 items-center gap-3 border-b px-3 py-3 sm:px-5">
+      <button
+        type="button"
+        onClick={onBack}
+        aria-label="Yopish"
+        className="text-ink-muted hover:bg-subtle hover:text-ink focus-visible:ring-brand/40 rounded-lg p-2 outline-none transition-colors focus-visible:ring-2 md:hidden"
+      >
+        <ArrowLeft className="size-5" />
+      </button>
+      <WithOnlineDot online={presence?.online ?? false}>
+        <InitialsAvatar name={title} personId={channel.peer?.id ?? null} src={channel.peer?.avatarUrl} size="lg" />
+      </WithOnlineDot>
+      <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+        <h2 className="text-ink text-lg2 truncate font-bold" data-no-translit>
+          {title}
+        </h2>
+        <span className="text-ink-muted truncate text-dense">
+          <span>{channel.peer?.roleLabel || "Logist"}</span>
+          {channel.peer?.filial?.name ? (
+            <>
+              {" · "}
+              <span data-no-translit>{channel.peer.filial.name}</span>
+            </>
+          ) : null}
+          {presenceLabel(presence) ? (
+            <>
+              {" · "}
+              <PresenceText presence={presence} />
+            </>
+          ) : null}
+        </span>
+      </div>
+      {children}
+    </header>
+  );
+}
+
 /** «Logistga yozish» bilan kelgan zakaz — karta faqat keyingi xabarga (logistdagi kabi). */
-function OrderContextBar({
+export function OrderContextBar({
   order,
   attached,
   onToggle,

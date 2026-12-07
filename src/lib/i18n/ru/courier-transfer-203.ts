@@ -72,4 +72,8 @@ export const COURIER_TRANSFER_203: Dictionary = {
   "Kuryer almashish so'rovi muddati tugadi": "Срок запроса на смену курьера истёк",
   "Kuryer almashish so'rovi yopildi": "Запрос на смену курьера закрыт",
   "Kuryer almashdi — logist so'rovni tasdiqladi": "Курьер сменён — логист подтвердил запрос",
+
+  // ── Javob 205 C2: natijani kim so'ragani («So'radi: Sotuvchi · <ism>») ───
+  "So'radi": "Запросил",
+  Sotuvchi: "Продавец",
 };

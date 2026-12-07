@@ -1,8 +1,9 @@
 import type { SalesCenter } from "@/features/sales-centers/types";
 import { formatSom, groupThousands } from "@/lib/format";
 import { PIECE_UNIT } from "@/lib/item-ref";
+import type { ChainStart } from "@/lib/logistics";
 
-import type { HubSettlement, QtyCell } from "./types";
+import type { FilialReport, HubSettlement, QtyCell } from "./types";
 
 /**
  * Ko'rsatish yordamchilari — hisob emas: server bergan sonni matnga. Kalit
@@ -86,4 +87,31 @@ export function hubCardView(
         ? `Davrda ${from} dan oldingi kunlar ham bor: o'sha kunlarda karta hali ayirilgan edi — «Ayirilgan karta».`
         : null,
   };
+}
+
+/**
+ * Pul zanjirlari bloki (206 §2): yangi server — har logistika alohida karta
+ * (`hub_settlements[]`); eski server — yagona hub bloki; hech biri kelmasa —
+ * `null` (blok chizilmaydi). Logistikali karta chiqmasa (ro'yxat bo'sh yoki
+ * hammasi logistikasiz — masalan kesimdan oldingi davr) va eski blok kelgan
+ * bo'lsa — o'sha ko'rsatiladi: server bergan qarz «zanjir yo'q» deb yashirilmasin.
+ * Jami qatori yo'q: server zanjirlar jamisini bermaydi, sayt qo'shmaydi.
+ */
+export type SettlementsView = { perLogistics: boolean; items: HubSettlement[] };
+
+export function settlementsView(report: Pick<FilialReport, "hubSettlement" | "hubSettlements">): SettlementsView | null {
+  const perLogistics = report.hubSettlements;
+  if (perLogistics !== null && (perLogistics.length > 0 || !report.hubSettlement)) return { perLogistics: true, items: perLogistics };
+  return report.hubSettlement ? { perLogistics: false, items: [report.hubSettlement] } : null;
+}
+
+/** Egasi qo'ygan zanjir boshi belgisi (206 §1 ekran taklifi). */
+export function chainStartLabel(start: ChainStart): string {
+  return `Zanjir ${shortDay(start.since)} dan (eski qarz hisobga olinmaydi)`;
+}
+
+/** Kesim kuni eski umumiy zanjirdan o'tgan qarz; `null` yoki `0` — izoh yo'q. */
+export function carryInNote(value: number | null): string | null {
+  if (value === null || value === 0) return null;
+  return `Kesim: oldingi umumiy qarz ${moneyText(value)} o'tdi`;
 }

@@ -91,6 +91,8 @@ describe("Telegram matni — markaz bilan", () => {
     closingDebt: null,
     receipts: [],
     since: null,
+    discountEntry: null,
+    onlineEntry: null,
   };
 
   it("sarlavhada markaz; pul topshirig'i (umumiy) yozilmaydi", () => {

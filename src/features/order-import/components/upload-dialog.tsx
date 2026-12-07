@@ -17,10 +17,12 @@ import { cn } from "@/lib/utils";
 import { downloadTemplate, uploadImport } from "../api";
 import { parserStatusNote } from "../codes";
 import { importErrorText, importFailure } from "../failure";
+import { logisticsHint } from "../filials";
 import type { ParserChoice } from "../types";
 import { ACCEPTED_FILES, UPLOAD_FIELDS, UPLOAD_NOTE_MAX, uploadErrors } from "../upload-rules";
 import type { UploadField } from "../upload-rules";
 import { useParserStatus } from "../use-import";
+import { useImportFilials } from "../use-import-filials";
 
 const PARSER_OPTIONS: { value: ParserChoice; label: string }[] = [
   { value: "auto", label: "Avto" },
@@ -47,6 +49,9 @@ export function UploadDialog({
   const queryClient = useQueryClient();
   const parserStatus = useParserStatus(true);
   const aiNote = parserStatusNote(parserStatus.data ?? null);
+  // 206 §3: zakazlar tanlangan filial logistikasi doskasiga tushadi — oynada aytiladi.
+  const importFilials = useImportFilials();
+  const logistics = logisticsHint(importFilials?.find((item) => item.id === filial.id));
 
   const [file, setFile] = useState<File | null>(null);
   const [note, setNote] = useState("");
@@ -136,7 +141,7 @@ export function UploadDialog({
 
           <fieldset className="mt-4 flex flex-col gap-3" disabled={upload.isPending}>
             {/* Filial vidjetdan keladi; server uni rad etsa (`filial_id`) — xato shu yerda. */}
-            <Field label="Filial" error={errorOf("filial_id")}>
+            <Field label="Filial" error={errorOf("filial_id")} hint={logistics}>
               <p className="text-ink text-dense font-medium" data-no-translit>
                 {filial.name}
               </p>

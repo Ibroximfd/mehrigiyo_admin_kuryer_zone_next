@@ -63,7 +63,6 @@ export const FILIAL_REPORT_187: Dictionary = {
   Pul: "Деньги",
   "Alohida hisob: pulni filialga o'zingiz topshirasiz va «Topshirdim» bilan yozasiz.":
     "Отдельный учёт: деньги сдаёте в филиал сами и отмечаете кнопкой «Сдал».",
-  "Bu filial puli logist Kassasi orqali — hub filiallar bilan birga.": "Деньги этого филиала — через кассу логиста, вместе с хаб-филиалами.",
   "Bosh kuryerning kuryer-kunga qo'lda yozgan skidkasi va Click'i filialga bo'linmaydi — ular logist Kassasida qoladi.":
     "Скидка и Click, внесённые старшим курьером вручную за день курьера, по филиалам не делятся — они остаются в кассе логиста.",
   "Excel yuklab olindi": "Excel скачан",

@@ -179,6 +179,11 @@ export const ENDPOINTS = {
    */
   chiefImports: "/operator/chief/order-imports/",
   chiefImportTemplate: "/operator/chief/order-imports/template/",
+  /**
+   * Yuklash filiallari (hujjat 206 §3): hamma faol filial, logistikasida faol logist bo'lsa —
+   * `{results: [{id, name, code, is_main, logistics {id, name}, own_logistics}]}`. Eski server — `404`.
+   */
+  chiefImportFilials: "/operator/chief/order-imports/filials/",
   chiefImportParserStatus: "/operator/chief/order-imports/parser-status/",
   chiefImport: (id: number) => `/operator/chief/order-imports/${id}/`,
   chiefImportRow: (id: number, row: number) => `/operator/chief/order-imports/${id}/rows/${row}/`,
@@ -206,6 +211,8 @@ export const ENDPOINTS = {
   staffChatLookup: "/staff-chat/lookup/",
   staffChannels: "/staff-chat/channels/",
   staffDirectChannel: "/staff-chat/channels/direct/",
+  /** Hujjat 205 A1.3: birinchi xabar bilan lichka ochish (xabar o'tmasa kanal yaratilmaydi). */
+  staffDirectMessages: "/staff-chat/channels/direct/messages/",
   staffChannel: (channelId: number) => `/staff-chat/channels/${channelId}/`,
   staffChannelMessages: (channelId: number) => `/staff-chat/channels/${channelId}/messages/`,
   staffChannelRead: (channelId: number) => `/staff-chat/channels/${channelId}/read/`,

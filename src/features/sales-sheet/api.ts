@@ -1,6 +1,7 @@
 import { api } from "@/lib/api-client";
 import type { QueryValue } from "@/lib/api-client";
 import { ENDPOINTS } from "@/lib/api-constants";
+import { asRecord } from "@/lib/parse";
 
 import { isSingleDay } from "./period";
 import type { SheetRange } from "./period";
@@ -66,26 +67,57 @@ function cashBody(input: CourierCashInput) {
 }
 
 /**
- * Skidka — bosh kuryer o'zi yozadi (§2): bir kuryer + kun = bitta yozuv, `0` —
- * o'chirish. Javobdagi yangi `cash` o'qilmaydi: jadval qayta so'raladi, shunda
- * jami qatori va tenglama ham serverdan keladi.
+ * Skidka va qo'lda Click yozuvi (206 §5): `logisticsId` — yozuv qaysi
+ * logistikaniki. `null` — kalit yuborilmaydi: kuryer o'sha kuni bitta logistika
+ * zakazini yetkazgan bo'lsa server o'zi tanlaydi, bir nechta bo'lsa `400` va
+ * tanlov ro'yxati (`logisticsChoiceOf`). `0` — faqat o'sha logistika yozuvini o'chiradi.
  */
-export async function saveCourierDiscount(input: CourierCashInput): Promise<void> {
-  await api.put<unknown>(ENDPOINTS.chiefSalesSheetDiscount, { json: cashBody(input), fallbackError: "Skidkani saqlab bo'lmadi" });
+export type CourierCashEntryInput = CourierCashInput & { logisticsId: number | null };
+
+export function cashEntryBody(input: CourierCashEntryInput) {
+  return { ...cashBody(input), ...(input.logisticsId !== null ? { logistics_id: input.logisticsId } : {}) };
+}
+
+/**
+ * Skidka — bosh kuryer o'zi yozadi (§2): bir kuryer + kun (+ logistika, 206) =
+ * bitta yozuv, `0` — o'chirish. Javobdagi yangi `cash` o'qilmaydi: jadval qayta
+ * so'raladi, shunda jami qatori va tenglama ham serverdan keladi.
+ */
+export async function saveCourierDiscount(input: CourierCashEntryInput): Promise<void> {
+  await api.put<unknown>(ENDPOINTS.chiefSalesSheetDiscount, { json: cashEntryBody(input), fallbackError: "Skidkani saqlab bo'lmadi" });
 }
 
 /**
  * Click/onlayn — bosh kuryer qo'lda yozadi (egasi, 2026-11-20; hujjat 101 §1):
- * skidka bilan bir xil qoida — bir kuryer + kun = bitta yozuv, `0` — o'chirish.
- * «Topshirishi kerak» serverda qayta hisoblanadi, jadval qayta so'raladi.
+ * skidka bilan bir xil qoida — bir kuryer + kun (+ logistika) = bitta yozuv, `0` —
+ * o'chirish. «Topshirishi kerak» serverda qayta hisoblanadi, jadval qayta so'raladi.
  */
-export async function saveCourierOnline(input: CourierCashInput): Promise<void> {
-  await api.put<unknown>(ENDPOINTS.chiefSalesSheetOnline, { json: cashBody(input), fallbackError: "Click summasini saqlab bo'lmadi" });
+export async function saveCourierOnline(input: CourierCashEntryInput): Promise<void> {
+  await api.put<unknown>(ENDPOINTS.chiefSalesSheetOnline, { json: cashEntryBody(input), fallbackError: "Click summasini saqlab bo'lmadi" });
+}
+
+/** «Oldim» — `Idempotency-Key` bilan (`lib/attempt-key.ts`, 206 «Qo'shimcha»). */
+export type CashReceiptInput = CourierCashInput & { idempotencyKey: string };
+
+/**
+ * `deduplicated: true` — so'rov takror keldi, server o'sha yozuvni qaytardi
+ * (ikkinchisi ochilmadi): bu muvaffaqiyat, xato emas.
+ */
+export type CashReceiptResult = { deduplicated: boolean };
+
+export function mapCashReceiptResult(raw: unknown): CashReceiptResult {
+  return { deduplicated: asRecord(raw).deduplicated === true };
 }
 
 /** «Oldim» (§2): kuryerdan olingan summa; bir kunda bir nechta yozuv yig'iladi. */
-export async function addCashReceipt(input: CourierCashInput): Promise<void> {
-  await api.post<unknown>(ENDPOINTS.chiefSalesSheetReceipts, { json: cashBody(input), fallbackError: "Pulni yozib bo'lmadi" });
+export async function addCashReceipt(input: CashReceiptInput): Promise<CashReceiptResult> {
+  return mapCashReceiptResult(
+    await api.post<unknown>(ENDPOINTS.chiefSalesSheetReceipts, {
+      json: cashBody(input),
+      headers: { "Idempotency-Key": input.idempotencyKey },
+      fallbackError: "Pulni yozib bo'lmadi",
+    }),
+  );
 }
 
 /** «Oldim» ni bekor qilish (§2) — server faqat o'sha kuni va o'zi yozganiga ruxsat beradi. */

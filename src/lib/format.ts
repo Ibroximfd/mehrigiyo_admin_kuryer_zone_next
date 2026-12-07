@@ -1,4 +1,4 @@
-import { format } from "date-fns";
+import { format, formatDistanceToNowStrict } from "date-fns";
 import { uz } from "date-fns/locale";
 
 /**
@@ -79,6 +79,11 @@ export function toIsoDay(date: Date): string {
 /** Bugungi kun — mahalliy vaqt bo'yicha. */
 export function todayIso(): string {
   return toIsoDay(new Date());
+}
+
+/** «5 daqiqa oldin» — o'tgan vaqt (logist saytidagi `formatRelative` bilan bir xil). */
+export function formatRelative(date: Date): string {
+  return `${formatDistanceToNowStrict(date, { locale: uz })} oldin`;
 }
 
 /**

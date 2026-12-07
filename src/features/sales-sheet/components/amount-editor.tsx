@@ -32,6 +32,9 @@ export function AmountEditor<TInput>({
   hintIsUserText = false,
   warning = null,
   confirmBefore,
+  before = null,
+  after = null,
+  blocked = null,
 }: {
   /** Ekran o'quvchi yorlig'i (kuryer nomi bilan). */
   label: string;
@@ -50,6 +53,12 @@ export function AmountEditor<TInput>({
   warning?: string | null;
   /** Saqlashdan oldin tasdiq kerakmi; matn — tasdiq oynasidagi oqibat, `null` — darhol saqlanadi. */
   confirmBefore?: (amount: number | null) => string | null;
+  /** Maydon ustida (masalan logistika tanlagichi, 206 §5). */
+  before?: React.ReactNode;
+  /** Izoh ostida (masalan logistikalar bo'linishi). */
+  after?: React.ReactNode;
+  /** Saqlash hozircha mumkin emas — sababi izoh o'rnida, maydon va tugma o'chiq; `null` — ochiq. */
+  blocked?: string | null;
 }) {
   const id = useId();
   /** `null` — tahrir yo'q: serverdagi qiymat ko'rinadi. */
@@ -78,7 +87,7 @@ export function AmountEditor<TInput>({
   };
 
   const submit = () => {
-    if (!dirty || mutation.isPending) return;
+    if (!dirty || mutation.isPending || blocked !== null) return;
     const consequence = confirmBefore?.(amount) ?? null;
     if (consequence) {
       setConfirming(consequence);
@@ -98,6 +107,7 @@ export function AmountEditor<TInput>({
         submit();
       }}
     >
+      {before}
       <label htmlFor={id} className="sr-only">
         {label}
       </label>
@@ -107,7 +117,7 @@ export function AmountEditor<TInput>({
         autoComplete="off"
         placeholder="0"
         value={draft}
-        disabled={mutation.isPending}
+        disabled={mutation.isPending || blocked !== null}
         aria-invalid={error ? true : undefined}
         aria-describedby={`${id}-note`}
         onFocus={(event) => event.target.select()}
@@ -124,6 +134,10 @@ export function AmountEditor<TInput>({
         <p id={`${id}-note`} role="alert" className="text-danger text-right text-fine font-medium">
           {error}
         </p>
+      ) : blocked !== null ? (
+        <p id={`${id}-note`} role="status" className="text-warn text-right text-fine font-medium">
+          {blocked}
+        </p>
       ) : showWarning ? (
         <p id={`${id}-note`} role="status" className="bg-warn-soft text-warn rounded-md px-1.5 py-1 text-right text-fine font-medium">
           {warning}
@@ -137,7 +151,8 @@ export function AmountEditor<TInput>({
           {hint}
         </p>
       )}
-      {dirty || mutation.isPending ? (
+      {after}
+      {(dirty && blocked === null) || mutation.isPending ? (
         <Button type="submit" size="sm" disabled={mutation.isPending}>
           {mutation.isPending ? <LoaderCircle className="animate-spin" /> : <Check />}
           Saqlash

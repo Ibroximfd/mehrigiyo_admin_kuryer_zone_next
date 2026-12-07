@@ -38,11 +38,15 @@ export function useIssuePlan(date: string, enabled = true) {
  * jadval qayta so'raladi, mutatsiya yangi raqamlar kelguncha «saqlanmoqda»
  * turadi (`onSuccess` va'dasi kutiladi).
  */
-function useSheetMutation<TInput>(mutationFn: (input: TInput) => Promise<void>) {
+function useSheetMutation<TInput, TResult = void>(
+  mutationFn: (input: TInput) => Promise<TResult>,
+  onError?: (error: Error) => void,
+) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn,
     onSuccess: () => queryClient.invalidateQueries({ queryKey: queryKeys.chiefSalesSheets }),
+    onError,
   });
 }
 
@@ -50,12 +54,13 @@ export function useSaveCourierFee() {
   return useSheetMutation(saveCourierFee);
 }
 
-export function useSaveCourierDiscount() {
-  return useSheetMutation(saveCourierDiscount);
+/** `onError` — 206 §5: `400` dagi logistikalar ro'yxatini kuryer-kun uchun eslab qolish. */
+export function useSaveCourierDiscount(onError?: (error: Error) => void) {
+  return useSheetMutation(saveCourierDiscount, onError);
 }
 
-export function useSaveCourierOnline() {
-  return useSheetMutation(saveCourierOnline);
+export function useSaveCourierOnline(onError?: (error: Error) => void) {
+  return useSheetMutation(saveCourierOnline, onError);
 }
 
 export function useAddCashReceipt() {

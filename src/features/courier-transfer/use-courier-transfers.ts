@@ -1,6 +1,6 @@
 "use client";
 
-import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
 import { parseAsInteger, parseAsStringLiteral, useQueryStates } from "nuqs";
 
 import { useChiefMe } from "@/features/chief/use-chief-me";
@@ -67,11 +67,20 @@ export function useTransferFilters() {
   };
 }
 
-/** Ro'yxat — sahifalab, oxiriga yetganda keyingisi (`NextPageSentinel`). */
+/**
+ * Ro'yxat — sahifalab, oxiriga yetganda keyingisi (`NextPageSentinel`).
+ * Javobdagi `pending_count` filtrsiz (205 E6) — menyudagi son shu bilan
+ * darhol yangilanadi, alohida so'rov kutilmaydi.
+ */
 export function useCourierTransfers(filters: TransferFilters) {
+  const queryClient = useQueryClient();
   return useInfiniteQuery({
     queryKey: queryKeys.chiefCourierTransferList(transferSearchParams(filters)),
-    queryFn: ({ pageParam, signal }) => fetchCourierTransfers(filters, pageParam, signal),
+    queryFn: async ({ pageParam, signal }) => {
+      const page = await fetchCourierTransfers(filters, pageParam, signal);
+      if (page.pendingCount !== null) queryClient.setQueryData(queryKeys.chiefCourierTransferCount, page.pendingCount);
+      return page;
+    },
     initialPageParam: 1,
     getNextPageParam: (last, all) => (last.hasMore ? all.length + 1 : undefined),
   });

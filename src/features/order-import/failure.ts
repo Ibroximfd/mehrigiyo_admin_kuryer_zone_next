@@ -15,6 +15,8 @@ const CODE_TEXT: Readonly<Record<string, string>> = {
   unsupported_file:
     "Bu fayl turi qabul qilinmaydi. Faqat .xlsx yoki .csv. Eski .xls faylni Excel'da «.xlsx» qilib saqlab qayta yuklang.",
   filial_not_found: "Bu filial sizga bog'lanmagan yoki faol emas — ro'yxatdan boshqasini tanlang",
+  logistics_without_logist:
+    "Bu filial logistikasida faol logist yo'q — zakazlar hech qaysi logist doskasiga tushmaydi. Logist biriktirilgach qayta yuklang.",
   permission_denied: "Fayldan yuklash sizga ochilmagan — dopuskni bosh logist beradi",
   import_not_found: "Yuklash topilmadi — u boshqa bosh kuryerniki yoki o'chirilgan",
   import_not_editable: "Yuklash allaqachon tasdiqlangan yoki yopilgan — endi o'zgartirib bo'lmaydi",

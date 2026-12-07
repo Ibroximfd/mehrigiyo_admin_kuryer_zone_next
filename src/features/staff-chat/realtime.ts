@@ -12,9 +12,11 @@ import {
   updateMessages,
   upsertServerMessage,
 } from "./cache";
+import { applyPresenceEvent, readPresenceEvent } from "./chief-chat";
+import type { ChatPeer } from "./chief-chat";
 import { mapReactions } from "./reactions";
 import { currentChatSelf } from "./self";
-import { mapStaffMessage } from "./types";
+import { mapStaffMessage, withServerVoiceData } from "./types";
 import type { StaffMessage } from "./types";
 
 /**
@@ -88,10 +90,25 @@ function withKnownRead(data: { pages: { messages: StaffMessage[] }[] }, message:
         ...message,
         isRead: known.isRead || message.isRead,
         reactions: message.isDeleted ? [] : known.reactions,
+        // 205 A3: fayl hodisadan (server to'lqinni shu bilan beradi); bo'sh kelsa bizdagisi qoladi.
+        file: withServerVoiceData(message.file, known.file),
       };
     }
   }
   return message;
+}
+
+/**
+ * `staff_presence` (205 A4) — logist onlayn bo'ldi yoki chiqdi. Faqat `peers/`
+ * keshi yangilanadi (tarmoqqa chiqilmaydi); kesh hali yo'q — hech narsa.
+ */
+export function applyStaffPresence(queryClient: QueryClient, event: SocketEvent): boolean {
+  const presence = readPresenceEvent(event);
+  if (!presence) return false;
+  queryClient.setQueryData<ChatPeer[]>(queryKeys.staffChatPeers, (peers) =>
+    peers ? applyPresenceEvent(peers, presence) : peers,
+  );
+  return true;
 }
 
 export type ChatEventContext = {
@@ -169,6 +186,8 @@ export function applyChatEvent(queryClient: QueryClient, event: SocketEvent, con
       );
       return true;
     }
+    case "staff_presence":
+      return applyStaffPresence(queryClient, event);
     // «Yozmoqda», obuna javoblari — bosh kuryer UI sida yo'q.
     case "staff_typing":
     case "staff_subscribed":

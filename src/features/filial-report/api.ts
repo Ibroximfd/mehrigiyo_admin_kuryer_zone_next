@@ -103,14 +103,17 @@ export async function downloadFilialOrdersExcel(input: {
  * «Topshirdim» (187 §5). `clientActionId` — oyna ochilganda bir marta: internet
  * uzilib qayta yuborilsa server o'sha yozuvni qaytaradi, ikkinchisi yozilmaydi.
  * Davr — ekrandagi: javobdagi `money` shu davr bo'yicha keladi.
+ * `chosenFilialId` — `400 filial_required` dan keyin tanlangan logistika (206 §2):
+ * qayta yuborishda `filial_id` bo'lib ketadi; tanlanmagan bo'lsa kalit yo'q.
  */
 export async function createHandover(
   filialId: number,
-  input: HandoverInput & { clientActionId: string },
+  input: HandoverInput & { clientActionId: string; chosenFilialId: number | null },
   range: DrillRange,
 ): Promise<{ handover: FilialHandover | null; money: FilialMoney | null }> {
   const json: Record<string, unknown> = { date: input.date, amount: input.amount, client_action_id: input.clientActionId };
   if (input.note.trim()) json.note = input.note.trim();
+  if (input.chosenFilialId !== null) json.filial_id = input.chosenFilialId;
   return mapHandoverResult(
     await api.post<unknown>(ENDPOINTS.chiefFilialHandovers(filialId), {
       json,

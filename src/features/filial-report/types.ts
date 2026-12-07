@@ -1,6 +1,8 @@
 import { mapSalesCenter } from "@/features/sales-centers/types";
 import type { SalesCenter } from "@/features/sales-centers/types";
 import { parseDate } from "@/lib/format";
+import { isoDayOrNull, mapChainStart, mapLogisticsRef } from "@/lib/logistics";
+import type { ChainStart, LogisticsRef } from "@/lib/logistics";
 import {
   asArray,
   asBool,
@@ -92,8 +94,14 @@ export type FilialCard = {
   lastImport: FilialImport | null;
 };
 
-/** Hub filiallar zanjiri — logist Kassasidagi shu bosh kuryer qatori (187 §3, faqat o'qish). */
+/**
+ * Hub filiallar zanjiri — logist Kassasidagi shu bosh kuryer qatori (187 §3,
+ * faqat o'qish). Hujjat 206 dan har LOGISTIKA alohida zanjir
+ * (`hub_settlements[]`): o'sha logistika logist Kassasi bilan aynan bir xil.
+ */
 export type HubSettlement = {
+  /** Qaysi logistika zanjiri (206); eski yagona `hub_settlement` da — `null`. */
+  logistics: LogisticsRef | null;
   filialIds: number[];
   openingDebt: number | null;
   dueAmount: number | null;
@@ -113,6 +121,15 @@ export type HubSettlement = {
   cardInDue: boolean | null;
   /** Kesim kuni (`card_included_from`): shu kundan karta sotuv ichida. Faqat serverdan. */
   cardIncludedFrom: string | null;
+  /** Shu logistika bilan qarz zanjiri qaysi kundan (`chain_since`, 206); kelmasa — `null`. */
+  chainSince: string | null;
+  /** Egasi qo'ygan zanjir boshi (`chain_start`): undan oldingi qarz hisobga olinmaydi. */
+  chainStart: ChainStart | null;
+  /**
+   * Kesim kuni eski umumiy zanjirdan o'tgan qarz (`cutover_carry_in`): asosiy
+   * logistikada son, boshqalarida `0`; davr kesimga tegmasa — `null`.
+   */
+  cutoverCarryIn: number | null;
 };
 
 export type FilialReport = {
@@ -120,6 +137,11 @@ export type FilialReport = {
   dateTo: string;
   filials: FilialCard[];
   hubSettlement: HubSettlement | null;
+  /**
+   * Har logistika zanjiri (206 §2, `hub_settlements[]`). Kalit kelmasa (eski
+   * server) — `null`: eski yagona `hubSettlement` ko'rsatiladi.
+   */
+  hubSettlements: HubSettlement[] | null;
   totals: { orders: FilialOrders; addresses: FilialAddresses; money: FilialMoney };
 };
 
@@ -271,6 +293,7 @@ export function mapFilialCard(raw: unknown): FilialCard | null {
 export function mapHubSettlement(raw: unknown): HubSettlement | null {
   if (!isRecord(raw)) return null;
   return {
+    logistics: mapLogisticsRef(raw.logistics),
     filialIds: asArray(raw.filial_ids)
       .map((id) => asOptionalInt(id))
       .filter((id): id is number => id !== null),
@@ -284,7 +307,18 @@ export function mapHubSettlement(raw: unknown): HubSettlement | null {
     onlineManualDeducted: num(raw.online_manual_deducted),
     cardInDue: typeof raw.card_in_due === "boolean" ? raw.card_in_due : null,
     cardIncludedFrom: isoDay(raw.card_included_from),
+    chainSince: isoDayOrNull(raw.chain_since),
+    chainStart: mapChainStart(raw.chain_start),
+    cutoverCarryIn: num(raw.cutover_carry_in),
   };
+}
+
+/** `hub_settlements[]` — server tartibida; logistikasiz element tashlanadi (qaysi zanjir ekani noma'lum). */
+function mapHubSettlements(raw: unknown): HubSettlement[] | null {
+  if (!Array.isArray(raw)) return null;
+  return raw
+    .map(mapHubSettlement)
+    .filter((item): item is HubSettlement => item !== null && item.logistics !== null);
 }
 
 /** Kartalar tartibi — serverniki (hub birinchi, 187 §3); sayt saralamaydi. */
@@ -298,6 +332,7 @@ export function mapFilialReport(raw: unknown): FilialReport {
       .map(mapFilialCard)
       .filter((card): card is FilialCard => card !== null),
     hubSettlement: mapHubSettlement(json.hub_settlement),
+    hubSettlements: mapHubSettlements(json.hub_settlements),
     totals: {
       orders: mapFilialOrders(totals.orders),
       addresses: mapFilialAddresses(totals.addresses),

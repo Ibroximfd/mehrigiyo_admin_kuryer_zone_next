@@ -9,7 +9,6 @@ import { SelectField } from "@/components/kit/select-field";
 import { EmptyView, TableSkeleton } from "@/components/kit/state-views";
 import { StatusPill } from "@/components/kit/status-pill";
 import { Button } from "@/components/ui/button";
-import { useSalesCenters } from "@/features/sales-centers/use-sales-centers";
 import { formatDateTime } from "@/lib/format";
 import { dayTitle } from "@/lib/iso-day";
 import { queryKeys } from "@/lib/query-keys";
@@ -19,8 +18,10 @@ import { fetchImportHistory } from "../api";
 import type { HistoryFilters } from "../api";
 import { STATUS_COLOR, STATUS_LABEL } from "../codes";
 import { count, money } from "../display";
+import { logisticsHint } from "../filials";
 import { pageCount } from "../types";
 import type { OrderImport } from "../types";
+import { useImportFilials } from "../use-import-filials";
 
 import { ImportQueryState } from "./import-state";
 
@@ -43,7 +44,8 @@ export function ImportHistoryView({
   onOpen: (importId: number) => void;
   onUpload: (() => void) | null;
 }) {
-  const { centers } = useSalesCenters();
+  const filials = useImportFilials();
+  const selected = filials?.find((filial) => filial.id === filters.filialId) ?? null;
   const history = useQuery({
     queryKey: queryKeys.chiefImportList({ ...filters }),
     queryFn: ({ signal }) => fetchImportHistory(filters, signal),
@@ -54,12 +56,13 @@ export function ImportHistoryView({
   return (
     <div className="flex flex-col gap-4">
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <Field label="Filial">
+        {/* 206 §3: tanlangan filial zakazlari qaysi logist doskasiga tushadi. */}
+        <Field label="Filial" hint={logisticsHint(selected)}>
           <SelectField
             label="Filial"
             allLabel="Hamma filial"
             value={filters.filialId === null ? null : String(filters.filialId)}
-            options={(centers ?? []).map((center) => ({ value: String(center.id), label: center.name, translate: false }))}
+            options={(filials ?? []).map((filial) => ({ value: String(filial.id), label: filial.name, translate: false }))}
             onChange={(value) => onFilters({ filialId: value === null ? null : Number(value), page: 1 })}
           />
         </Field>

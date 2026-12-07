@@ -1,7 +1,7 @@
 "use client";
 
 import { LoaderCircle, Mic, Paperclip, Pencil, SendHorizontal, Trash2, X } from "lucide-react";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
@@ -14,6 +14,7 @@ import { TEXT_TOO_LONG_TEXT } from "../error-hints";
 import { sendChatCommand } from "../live";
 import { isStaffTextTooLong, STAFF_TEXT_LIMIT } from "../types";
 import type { StaffMessage } from "../types";
+import { peekComposerText, rememberComposerText } from "../use-direct-draft";
 import { EmojiPicker } from "./emoji-picker";
 
 /** «Yozmoqda» belgisi shu oraliqdan tez-tez yuborilmaydi. */
@@ -56,7 +57,8 @@ export function ChatComposer({
   onVoice: (file: File, seconds: number) => void;
   onEditSave: (text: string) => void;
 }) {
-  const [draft, setDraft] = useState("");
+  // Qoralama xonadan o'tilgan bo'lsa — o'sha yerda yozilib turgan matn (205 A1.3).
+  const [draft, setDraft] = useState(() => peekComposerText(channelId));
   // Tahrir boshlandi yoki tugadi — maydon shu xabar matni bilan to'ladi / bo'shaydi.
   const [editingId, setEditingId] = useState<number | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
@@ -74,6 +76,15 @@ export function ChatComposer({
 
   const captionEdit = editing !== null && editing.file !== null;
 
+  /*
+   * Qoralama xona (manfiy id): yozilayotgan matn eslab turiladi — kanal ochilib
+   * haqiqiy xonaga o'tilganda o'sha maydonga ko'chadi. Haqiqiy xonada ko'chgan
+   * matn maydonga tushgach unutiladi (keyingi ochilishda eski matn qaytmasin).
+   */
+  useEffect(() => {
+    rememberComposerText(channelId, channelId < 0 ? draft : "");
+  }, [channelId, draft]);
+
   const stopTyping = () => {
     if (typingAt.current === 0) return;
     typingAt.current = 0;
@@ -81,6 +92,8 @@ export function ChatComposer({
   };
 
   const pingTyping = () => {
+    // Qoralama xona (manfiy id, 205 A1.3) — kanal hali yo'q, «yozmoqda» yuborilmaydi.
+    if (channelId <= 0) return;
     const now = Date.now();
     if (now - typingAt.current < TYPING_EVERY_MS) return;
     typingAt.current = now;

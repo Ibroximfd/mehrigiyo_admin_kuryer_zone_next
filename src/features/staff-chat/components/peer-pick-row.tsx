@@ -5,8 +5,9 @@ import { LoaderCircle, MessageCircle } from "lucide-react";
 import { InitialsAvatar } from "@/components/kit/initials-avatar";
 import { cn } from "@/lib/utils";
 
-import { hasConversation, peerScopeText } from "../chief-chat";
+import { hasConversation, peerScopeText, presenceLabel } from "../chief-chat";
 import type { ChiefPeerRow } from "../chief-chat";
+import { PresenceText, WithOnlineDot } from "./peer-presence";
 
 /**
  * Suhbatdosh tanlash qatori — «Yangi chat» paneli, qidiruvdagi «Yangi chat
@@ -27,6 +28,8 @@ export function PeerPickRow({
   className?: string;
 }) {
   const scope = peerScopeText(row.peer);
+  // Onlayn holat (205 A4): nuqta va matn; noma'lum — hech narsa.
+  const presence = presenceLabel(row.peer.presence);
   return (
     <li>
       <button
@@ -39,14 +42,18 @@ export function PeerPickRow({
           className,
         )}
       >
-        <InitialsAvatar name={row.peer.fullName} personId={row.peer.peerId} src={row.peer.avatarUrl} size="md" />
+        <WithOnlineDot online={row.peer.presence?.online ?? false}>
+          <InitialsAvatar name={row.peer.fullName} personId={row.peer.peerId} src={row.peer.avatarUrl} size="md" />
+        </WithOnlineDot>
         <span className="min-w-0 flex-1">
           <span className="text-ink block truncate text-dense font-semibold" data-no-translit>
             {row.peer.fullName || row.peer.roleLabel}
           </span>
-          {scope ? (
-            <span className="text-ink-faint block truncate text-meta" data-no-translit title={scope}>
-              {scope}
+          {scope || presence ? (
+            <span className="text-ink-faint block truncate text-meta" title={scope || undefined}>
+              {scope ? <span data-no-translit>{scope}</span> : null}
+              {scope && presence ? " · " : null}
+              <PresenceText presence={row.peer.presence} />
             </span>
           ) : null}
         </span>

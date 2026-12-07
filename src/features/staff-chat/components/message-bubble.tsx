@@ -34,13 +34,14 @@ import { avatarHueOf } from "@/lib/avatar-hue";
 import { formatClock, formatSom, parseDate } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
-import { formatDuration, kindLabel } from "../display";
+import { kindLabel } from "../display";
 import { formatSize } from "../error-hints";
 import { myReaction, REACTIONS } from "../reactions";
 import type { ReactionKind } from "../reactions";
 import { canDeleteStaffMessage, canEditStaffMessage, isLocalStaffMessage, staffRoleLabel } from "../types";
 import type { StaffMessage, StaffMessageOrder, StaffOrderRef } from "../types";
 import { MessageReactions, REACTION_LABELS, REACTION_TONE, ReactionIcon } from "./message-reactions";
+import { VoicePlayer } from "./voice-player";
 
 export type BubbleActions = {
   onReply: (message: StaffMessage) => void;
@@ -421,10 +422,16 @@ function Attachment({
   }
 
   if (kind === "audio") {
+    // 205 A3: server to'lqini bo'lsa — o'sha ustunlar, hali yo'q bo'lsa — barqaror shakl (logistdagi pleyer).
     return (
-      <div className={cn("flex basis-full items-center gap-2 rounded-lg px-2 py-1.5", mine ? "bg-brand-ink/14" : "bg-surface")}>
-        <audio src={file.url} controls={!pending} preload="metadata" className="h-9 min-w-0 flex-1" />
-        {file.duration ? <span className="tabular shrink-0 text-meta opacity-70">{formatDuration(file.duration)}</span> : null}
+      <div className="basis-full">
+        <VoicePlayer
+          src={file.url}
+          durationSeconds={file.duration}
+          waveform={file.waveform}
+          mine={mine}
+          disabled={pending}
+        />
       </div>
     );
   }

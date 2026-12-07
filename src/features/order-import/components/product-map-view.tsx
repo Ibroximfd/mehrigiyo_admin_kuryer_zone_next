@@ -11,15 +11,16 @@ import { SelectField } from "@/components/kit/select-field";
 import { EmptyView, TableSkeleton } from "@/components/kit/state-views";
 import { StatusPill } from "@/components/kit/status-pill";
 import { Button } from "@/components/ui/button";
-import { useSalesCenters } from "@/features/sales-centers/use-sales-centers";
 import { formatDateTime } from "@/lib/format";
 import { queryKeys } from "@/lib/query-keys";
 
 import { deleteProductMapping, fetchProductMap } from "../api";
 import { UNIT_LABEL } from "../display";
 import { importErrorText } from "../failure";
+import { logisticsHint } from "../filials";
 import { matchesMapping } from "../product-map";
 import type { ProductMapping } from "../product-map";
+import { useImportFilials } from "../use-import-filials";
 
 import { ImportQueryState } from "./import-state";
 
@@ -33,11 +34,11 @@ const BOX = "border-line bg-surface rounded-2xl border";
  * ko'rinishni qisqartiradi.
  */
 export function ProductMapView({ filialId, onFilial }: { filialId: number | null; onFilial: (id: number | null) => void }) {
-  const { centers } = useSalesCenters();
+  const filials = useImportFilials();
   const [search, setSearch] = useState("");
   const [removing, setRemoving] = useState<ProductMapping | null>(null);
   const queryClient = useQueryClient();
-  const selected = filialId ?? (centers?.length === 1 ? (centers[0]?.id ?? null) : null);
+  const selected = filialId ?? (filials?.length === 1 ? (filials[0]?.id ?? null) : null);
 
   const list = useQuery({
     queryKey: queryKeys.chiefImportProductMap(selected ?? 0),
@@ -68,14 +69,14 @@ export function ProductMapView({ filialId, onFilial }: { filialId: number | null
         tanlaganingizda. Noto&apos;g&apos;ri moslikni o&apos;chirsangiz, keyingi faylda bu nom qayta aniqlanadi.
       </p>
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <Field label="Filial">
+        <Field label="Filial" hint={logisticsHint(filials?.find((filial) => filial.id === selected))}>
           <SelectField
             label="Filial"
             allLabel="Filialni tanlang"
             value={selected === null ? null : String(selected)}
-            options={(centers ?? []).map((center) => ({
-              value: String(center.id),
-              label: center.name,
+            options={(filials ?? []).map((filial) => ({
+              value: String(filial.id),
+              label: filial.name,
               translate: false,
             }))}
             onChange={(value) => onFilial(value === null ? null : Number(value))}
@@ -93,9 +94,9 @@ export function ProductMapView({ filialId, onFilial }: { filialId: number | null
         </Field>
       </div>
 
-      {centers === null ? (
+      {filials === null ? (
         <TableSkeleton rows={6} className={BOX} />
-      ) : centers.length === 0 ? (
+      ) : filials.length === 0 ? (
         <EmptyView
           Icon={Building2}
           title="Sizga filial bog'lanmagan"

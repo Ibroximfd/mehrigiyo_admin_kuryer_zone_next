@@ -59,6 +59,11 @@ export const queryKeys = {
   /** Sotuv jadvali (hujjat 83) — ildiz: kuryer xizmati, skidka, Click, «Oldim» yoki kuryerga mol berilsa hamma davr qayta so'raladi. */
   chiefSalesSheets: ["chief", "sales-sheet"] as const,
   chiefSalesSheet: (params: Record<string, unknown>) => ["chief", "sales-sheet", params] as const,
+  /**
+   * Kuryer-kun logistikalari (206 §5) — skidka/Click `400` dagi tanlov ro'yxati eslab qolinadi
+   * (serverdan so'ralmaydi). Ildizi `sales-sheet` emas: jadval yangilanganda o'chib ketmasin.
+   */
+  chiefCourierDayLogistics: (courierId: number, date: string) => ["chief", "courier-day-logistics", courierId, date] as const,
   /** Berish rejasi — `chiefSklad` ostida: kuryerga mol berilsa (sklad hujjati) reja ham yangilanadi. */
   chiefIssuePlan: (date: string) => ["chief", "sklad", "issue-plan", date] as const,
   /** «Filiallar hisoboti» (hujjat 187) — ildiz: «Topshirdim» yozilsa yoki bekor qilinsa kartalar ham, sahifa ham yangilanadi. */
@@ -100,6 +105,8 @@ export const queryKeys = {
   chiefImportOrders: (id: number, page: number) => ["chief", "imports", "orders", id, page] as const,
   /** AI holati — yuklash oynasi ochilganda (kesh qisqa). */
   chiefImportParserStatus: ["chief", "imports", "parser-status"] as const,
+  /** Yuklash filiallari va ularning logistikasi (hujjat 206 §3) — kam o'zgaradi. */
+  chiefImportFilials: ["chief", "imports", "filials"] as const,
   /** Mahsulot mosliklari — filial bo'yicha (javob 192 §4.5). */
   chiefImportProductMap: (filialId: number) => ["chief", "imports", "product-map", filialId] as const,
 };

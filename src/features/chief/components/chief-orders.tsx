@@ -42,7 +42,7 @@ import { useOrderFilters } from "@/features/chief/use-order-filters";
 import { useUrgentOrders } from "@/features/chief/use-urgent-orders";
 import { formatDeliveryAddress } from "@/features/orders/address";
 import { isTransferPending } from "@/features/orders/courier-transfer";
-import { isInReview, reviewLabel } from "@/features/orders/review";
+import { isInReview, reviewLabel, reviewRequesterText } from "@/features/orders/review";
 import { orderStatusInfo } from "@/features/orders/types";
 import type { LogistOrder } from "@/features/orders/types";
 import { StopsSheet } from "@/features/stops/components/stops-sheet";
@@ -417,7 +417,12 @@ function ChiefOrderRow({
             {isTransferPending(order.courierTransfer) ? (
               <StatusPill label="Kuryer almashish so'raldi" color="var(--warn)" size="sm" Icon={ArrowLeftRight} />
             ) : null}
-            {isInReview(order) ? <StatusPill label={reviewLabel(order)} color="var(--order-review)" size="sm" /> : null}
+            {/* 205 C2: kim so'ragani — belgi ustidagi izohda. */}
+            {isInReview(order) ? (
+              <span title={reviewRequesterText(order.review) ?? undefined} className="inline-flex">
+                <StatusPill label={reviewLabel(order)} color="var(--order-review)" size="sm" />
+              </span>
+            ) : null}
             {changedBy ? <StatusPill label="Manzil o'zgardi" color="var(--warn)" size="sm" Icon={MapPinned} /> : null}
             {district ? <StatusPill label={district.label} color={district.color} size="sm" Icon={MapPinOff} /> : null}
             {zoneMoved ? <StatusPill label={zoneMoved.label} color={zoneMoved.color} size="sm" Icon={ArrowRightLeft} /> : null}

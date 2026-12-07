@@ -124,7 +124,8 @@ function DetailBody({
           description={
             own
               ? "Alohida hisob: pulni filialga o'zingiz topshirasiz va «Topshirdim» bilan yozasiz."
-              : "Bu filial puli logist Kassasi orqali — hub filiallar bilan birga."
+              : // 206: zanjir har logistika bilan alohida — u Filiallar sahifasidagi pul blokida.
+                "Bu filial puli logist Kassasi orqali — pul zanjiri Filiallar sahifasida."
           }
           action={own ? <HandoverAction detail={detail} range={range} /> : undefined}
         >

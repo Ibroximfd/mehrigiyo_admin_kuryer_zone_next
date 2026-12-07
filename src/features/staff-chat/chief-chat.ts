@@ -1,4 +1,5 @@
 import { staffAvatarUrl } from "@/lib/avatar";
+import { formatRelative, parseDate } from "@/lib/format";
 import {
   asArray,
   asBool,
@@ -34,6 +35,12 @@ export type ChatPeerChannel = {
   pinned: boolean;
   muted: boolean;
   canWrite: boolean;
+  /**
+   * Lichkada kamida bitta xabar bor (205 A1.1) — ro'yxatga kirish belgisi.
+   * `last_message: null` bo'lsa ham `true` bo'lishi mumkin (hammasi o'chirilgan).
+   * Eski server kalitni bermaydi — `null` (avvalgi qoida: oxirgi xabar bo'yicha).
+   */
+  hasMessages: boolean | null;
   lastMessage: {
     text: string;
     kind: string;
@@ -42,6 +49,12 @@ export type ChatPeerChannel = {
     isRead: boolean;
   } | null;
 };
+
+/**
+ * Onlayn holat (205 A4): `is_online` va `last_seen_at`. Server bermasa yoki
+ * keshi ishlamasa ikkalasi `null` — holat `null`, ekranda hech narsa chizilmaydi.
+ */
+export type PeerPresence = { online: boolean; lastSeenAt: string | null };
 
 export type ChatPeer = {
   /** Logistga `chief`, bosh kuryerga `staff` (logist). */
@@ -59,8 +72,23 @@ export type ChatPeer = {
   regions: string[];
   /** Rol «hamma viloyat» qamrovida. */
   allRegions: boolean;
+  /** 205 A4; noma'lum — `null`. */
+  presence: PeerPresence | null;
   channel: ChatPeerChannel | null;
 };
+
+/** `is_online: bool` bo'lsa — holat bor; ikkalasi `null`/yo'q — noma'lum. */
+export function mapPeerPresence(raw: unknown): PeerPresence | null {
+  if (!isRecord(raw)) return null;
+  const lastSeenAt = asOptionalString(raw.last_seen_at);
+  const online = raw.is_online;
+  if (typeof online === "boolean") return { online, lastSeenAt };
+  return lastSeenAt ? { online: false, lastSeenAt } : null;
+}
+
+function asKnownBool(value: unknown): boolean | null {
+  return typeof value === "boolean" ? value : null;
+}
 
 function mapPeerChannel(raw: unknown): ChatPeerChannel | null {
   if (!isRecord(raw)) return null;
@@ -73,6 +101,7 @@ function mapPeerChannel(raw: unknown): ChatPeerChannel | null {
     pinned: asBool(raw.pinned),
     muted: asBool(raw.muted),
     canWrite: asBool(raw.can_write, true),
+    hasMessages: asKnownBool(raw.has_messages),
     lastMessage: isRecord(last)
       ? {
           text: asString(last.text),
@@ -100,6 +129,7 @@ export function mapChatPeer(raw: unknown): ChatPeer | null {
     filial: mapFilialRef(raw.filial),
     regions: asArray(raw.regions).map((item) => asString(item)).filter(Boolean),
     allRegions: asBool(raw.all_regions),
+    presence: mapPeerPresence(raw),
     channel: mapPeerChannel(raw.channel),
   };
 }
@@ -247,9 +277,18 @@ export function withoutChiefDirects(channels: readonly StaffChannel[]): StaffCha
 // Yozishmalar va «Yangi chat» (egasi, 2026-12-06)
 // ─────────────────────────────────────────────────────────────────────────────
 
-/** Suhbatdosh bilan kamida bitta xabar bor (yoki o'qilmagan son) — chat ro'yxatda turadi. */
+/**
+ * Suhbatdosh bilan yozishma bor — chat ro'yxatda turadi. Asosiy belgi —
+ * `peers/` dagi `has_messages` (205 A1.1): hamma xabar o'chirilsa ham
+ * (`last_message: null`) chat ro'yxatda qoladi. O'qilmagan son yoki keshdagi
+ * lichkaning oxirgi xabari — ham yozishma. Eski server kalitni bermasa —
+ * avvalgi qoida (oxirgi xabar bo'yicha).
+ */
 export function hasConversation(row: ChiefPeerRow): boolean {
-  return row.channel?.lastMessage != null || row.peer.channel?.lastMessage != null || row.unread > 0;
+  if (row.unread > 0 || row.channel?.lastMessage != null) return true;
+  const known = row.peer.channel?.hasMessages ?? null;
+  if (known !== null) return known;
+  return row.peer.channel?.lastMessage != null;
 }
 
 /**
@@ -289,6 +328,54 @@ export function filterPeerRows(rows: readonly ChiefPeerRow[], search: string): C
       row.peer.fullName.toLowerCase().includes(needle) ||
       (row.peer.filial?.name ?? "").toLowerCase().includes(needle),
   );
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Onlayn holat — `peers/` va `staff_presence` hodisasi (205 A4)
+// ─────────────────────────────────────────────────────────────────────────────
+
+/** Ekrandagi holat: «Onlayn» yoki «Faol edi: 5 daqiqa oldin»; noma'lum — `null`. */
+export type PresenceLabel = { online: boolean; text: string };
+
+export function presenceLabel(presence: PeerPresence | null): PresenceLabel | null {
+  if (!presence) return null;
+  if (presence.online) return { online: true, text: "Onlayn" };
+  const seen = parseDate(presence.lastSeenAt);
+  return seen ? { online: false, text: `Faol edi: ${formatRelative(seen)}` } : null;
+}
+
+/**
+ * `{"type": "staff_presence", "peer_kind", "peer_id", "is_online", "last_seen_at"}`.
+ * `peer_id` — foydalanuvchi id si (`peers/[].peer_id` bilan bir fazoda).
+ */
+export type PresenceEvent = { peerKind: StaffPeerKind; peerId: number; online: boolean; lastSeenAt: string | null };
+
+export function readPresenceEvent(raw: unknown): PresenceEvent | null {
+  const json = asRecord(raw);
+  const peerId = asOptionalInt(json.peer_id);
+  if (peerId === null || typeof json.is_online !== "boolean") return null;
+  return {
+    peerKind: parsePeerKind(json.peer_kind),
+    peerId,
+    online: json.is_online,
+    lastSeenAt: asOptionalString(json.last_seen_at),
+  };
+}
+
+/**
+ * Hodisani suhbatdoshlar keshiga qo'llaydi. Mos kelmasa — o'sha massiv
+ * (kesh qayta chizilmaydi). Uzilishda server vaqt bermasa — avvalgisi qoladi.
+ */
+export function applyPresenceEvent(peers: ChatPeer[], event: PresenceEvent): ChatPeer[] {
+  let changed = false;
+  const next = peers.map((peer) => {
+    if (peer.kind !== event.peerKind || peer.peerId !== event.peerId) return peer;
+    const lastSeenAt = event.lastSeenAt ?? peer.presence?.lastSeenAt ?? null;
+    if (peer.presence?.online === event.online && peer.presence.lastSeenAt === lastSeenAt) return peer;
+    changed = true;
+    return { ...peer, presence: { online: event.online, lastSeenAt } };
+  });
+  return changed ? next : peers;
 }
 
 // ─────────────────────────────────────────────────────────────────────────────

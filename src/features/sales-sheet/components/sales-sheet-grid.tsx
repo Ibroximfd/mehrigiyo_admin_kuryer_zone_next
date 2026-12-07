@@ -27,6 +27,7 @@ import type { CellMap, CourierFee, CourierRef, CourierSheet, CourierlessSheet, I
 import { CourierDiscountEditor } from "./courier-discount-editor";
 import { CourierFeeEditor } from "./courier-fee-editor";
 import { CourierOnlineEditor } from "./courier-online-editor";
+import { LogisticsSplit } from "./logistics-entry-editor";
 import { CourierlessOrders } from "./courierless-orders";
 import { IssueRowCells } from "./issue-row";
 import type { GiveSource } from "./issue-row";
@@ -606,7 +607,15 @@ function MoneyCells({
         <Amount value={money.sales} hint="sovg'asiz" strong />
       </td>
       <td rowSpan={rowSpan} className={cn(MONEY, editing ? "bg-subtle" : surface, "text-right")}>
-        {editing ? <CourierOnlineEditor courier={edit.courier} date={edit.date} cash={cash} /> : <Amount value={money.online} hint="Click · Payme" />}
+        {editing ? (
+          <CourierOnlineEditor courier={edit.courier} date={edit.date} cash={cash} />
+        ) : (
+          <>
+            <Amount value={money.online} hint="Click · Payme" />
+            {/* 206 §5: qo'lda Click logistikalar bo'yicha — server bo'linishi. */}
+            <LogisticsSplit entry={cash?.onlineEntry ?? null} />
+          </>
+        )}
       </td>
       {withCard ? (
         // Kuryer eshikda belgilaydi (javob 176) — qo'lda yozilmaydi, pul bosh kuryer kartasida, topshiradigan pulga kirmaydi.
@@ -615,7 +624,14 @@ function MoneyCells({
         </td>
       ) : null}
       <td rowSpan={rowSpan} className={cn(MONEY, editing ? "bg-subtle" : surface, "text-right")}>
-        {editing ? <CourierDiscountEditor courier={edit.courier} date={edit.date} cash={cash} /> : <Amount value={money.discount} hint="ball + qo'lda" />}
+        {editing ? (
+          <CourierDiscountEditor courier={edit.courier} date={edit.date} cash={cash} />
+        ) : (
+          <>
+            <Amount value={money.discount} hint="ball + qo'lda" />
+            <LogisticsSplit entry={cash?.discountEntry ?? null} />
+          </>
+        )}
       </td>
       <td rowSpan={rowSpan} className={cn(MONEY, "bg-subtle")}>
         {fee}

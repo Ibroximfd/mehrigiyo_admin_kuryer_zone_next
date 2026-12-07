@@ -23,12 +23,15 @@ function isTransferEventType(value: string): value is TransferEventType {
   return (TRANSFER_EVENT_TYPES as readonly string[]).includes(value);
 }
 
-/** Boshqa hodisa yoki buzuq yuk — `null`. */
-export function readTransferEvent(raw: unknown): TransferEvent | null {
+/**
+ * Boshqa hodisa yoki buzuq yuk — `null`. `receivedAt` — hodisa kelgan lahza;
+ * ortga sanoq hodisadagi `server_time` bo'yicha (205 E5).
+ */
+export function readTransferEvent(raw: unknown, receivedAt: number = Date.now()): TransferEvent | null {
   if (!isRecord(raw)) return null;
   const type = asString(raw.type);
   if (!isTransferEventType(type)) return null;
-  const transfer = mapCourierTransfer(raw.courier_transfer);
+  const transfer = mapCourierTransfer(raw.courier_transfer, receivedAt, raw.server_time);
   if (!transfer) return null;
   const orderId = asString(raw.order_id) || transfer.orderId;
   return { type, orderId, transfer };

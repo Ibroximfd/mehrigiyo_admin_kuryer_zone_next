@@ -11,10 +11,11 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { parseDate } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
-import { groupPeerRows, peerScopeText } from "../chief-chat";
+import { groupPeerRows, peerScopeText, presenceLabel } from "../chief-chat";
 import type { ChiefPeerRow, PeerRowGroup } from "../chief-chat";
 import { kindLabel, listTime } from "../display";
 import { PeerPickRow } from "./peer-pick-row";
+import { PresenceText, WithOnlineDot } from "./peer-presence";
 
 export type PeerListState = "loading" | "error" | "ready";
 
@@ -23,7 +24,8 @@ export type PeerListState = "loading" | "error" | "ready";
  * oldindan ochiq turmaydi). Yangi suhbat — sarlavhadagi «Yangi chat» yoki
  * qidiruvdagi «Yangi chat boshlash» bo'limidan. Tartib serverda (qadalgan →
  * oxirgi xabar); qator logist saytidagi «Bosh kuryerlar» qatori bilan bir xil.
- * Onlayn holat yo'q (185 B.10). Bir nechta filial kelsa (192 §2.3) — filial
+ * Onlayn holat — `peers/` va `staff_presence` dan (205 A4); server bermasa
+ * chizilmaydi. Bir nechta filial kelsa (192 §2.3) — filial
  * sarlavhalari bilan, o'z hubimiz tepada; bitta filial — avvalgidek tekis.
  */
 export function ChatPeerList({
@@ -211,6 +213,7 @@ const PeerRow = memo(function PeerRow({
   const { peer } = row;
   const at = parseDate(row.previewAt);
   const scope = peerScopeText(peer);
+  const presence = presenceLabel(peer.presence);
   const count = row.unread;
 
   return (
@@ -228,7 +231,9 @@ const PeerRow = memo(function PeerRow({
         aria-busy={pending || undefined}
         className="focus-visible:ring-brand/45 flex min-w-0 flex-1 items-center gap-3 rounded-xl p-2.5 text-left outline-none focus-visible:ring-2"
       >
-        <InitialsAvatar name={peer.fullName} personId={peer.peerId} src={peer.avatarUrl} size="lg" />
+        <WithOnlineDot online={peer.presence?.online ?? false}>
+          <InitialsAvatar name={peer.fullName} personId={peer.peerId} src={peer.avatarUrl} size="lg" />
+        </WithOnlineDot>
         <span className="flex min-w-0 flex-1 flex-col gap-0.5">
           <span className="flex items-baseline gap-2">
             <span className="text-ink min-w-0 flex-1 truncate text-body font-semibold" data-no-translit>
@@ -240,9 +245,11 @@ const PeerRow = memo(function PeerRow({
               <span className="text-ink-faint tabular shrink-0 font-mono text-meta">{listTime(at)}</span>
             ) : null}
           </span>
-          {scope ? (
-            <span className="text-ink-faint truncate text-meta" data-no-translit title={scope}>
-              {scope}
+          {scope || presence ? (
+            <span className="text-ink-faint truncate text-meta" title={scope || undefined}>
+              {scope ? <span data-no-translit>{scope}</span> : null}
+              {scope && presence ? " · " : null}
+              <PresenceText presence={peer.presence} />
             </span>
           ) : null}
           <span className="flex items-center gap-2">

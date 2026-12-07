@@ -7,6 +7,8 @@ import { ENDPOINTS } from "@/lib/api-constants";
 import { asPage } from "@/lib/paginate";
 import { saveBlob } from "@/lib/save-file";
 
+import { mapImportFilials } from "./filials";
+import type { ImportFilial } from "./filials";
 import { mapProductMappings } from "./product-map";
 import type { ProductMapping } from "./product-map";
 import {
@@ -59,6 +61,21 @@ export async function fetchParserStatus(signal?: AbortSignal): Promise<ParserSta
     );
   } catch (error) {
     if (error instanceof ApiError && (error.status === 404 || error.status === 403)) return null;
+    throw error;
+  }
+}
+
+/**
+ * Yuklash filiallari (206 §3). Eski server (marshrutsiz 404) — `null`: chaqiruvchi
+ * avvalgi manbaga (`sales-centers/`) qaytadi.
+ */
+export async function fetchImportFilials(signal?: AbortSignal): Promise<ImportFilial[] | null> {
+  try {
+    return mapImportFilials(
+      await api.get<unknown>(ENDPOINTS.chiefImportFilials, { signal, fallbackError: "Filiallar ro'yxatini yuklashda xatolik" }),
+    );
+  } catch (error) {
+    if (isEndpointMissing(error)) return null;
     throw error;
   }
 }

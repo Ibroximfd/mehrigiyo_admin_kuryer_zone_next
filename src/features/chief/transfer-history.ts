@@ -1,6 +1,6 @@
 import { transferCloseText } from "@/features/orders/courier-transfer";
 import type { TransferCloseText } from "@/features/orders/courier-transfer";
-import { asOptionalString, asRecord, asString, isRecord } from "@/lib/parse";
+import { asOptionalInt, asOptionalString, asRecord, asString, isRecord } from "@/lib/parse";
 import type { Json } from "@/lib/parse";
 
 /**
@@ -24,6 +24,11 @@ export type TransferHistory = {
   closeReason: string | null;
   /** Qatorni yozgan (A, logist); seed yoki tizim qatorida `null`. */
   actor: string | null;
+  /**
+   * Qaysi so'rov (205 E3): `courier_transfer_id` — qatorda yoki `payload` da.
+   * Tasdiq va qayta biriktirish juftligi shu bo'yicha; eski qatorda `null`.
+   */
+  transferId: number | null;
 };
 
 const KIND_BY_ACTION: Readonly<Record<string, TransferHistoryKind>> = {
@@ -51,33 +56,53 @@ const REASSIGNED_TITLE = "Kuryer almashdi — logist so'rovni tasdiqladi";
 /** Tasdiqdagi qayta biriktirish belgisi (`payload.reason`). */
 export const COURIER_TRANSFER_REASON = "courier_transfer";
 
-/** Tarixdagi shaxs — satr yoki `{full_name}`. */
+/** Tarixdagi shaxs — satr (205 E2: bosh kuryer tarixida ism MATN) yoki `{full_name}`. */
 function personName(value: unknown): string | null {
   return isRecord(value) ? asOptionalString(value.full_name ?? value.name) : asOptionalString(value);
+}
+
+/** Birinchi bo'sh bo'lmagan matn — bo'sh satr (`""`) keyingisiga o'tkazadi. */
+function firstText(...values: unknown[]): string | null {
+  for (const value of values) {
+    const text = asOptionalString(value);
+    if (text) return text;
+  }
+  return null;
 }
 
 function actionCode(action: string): string {
   return action.replace(/^order\./, "");
 }
 
-/** Uzatish qatori bo'lmasa — `null` (tarix oddiy yorliq bilan chiziladi). */
+/**
+ * Uzatish qatori bo'lmasa — `null` (tarix oddiy yorliq bilan chiziladi).
+ *
+ * 205 E2: bosh kuryer tarixi qatorida `from_courier`/`to_courier`/`actor` —
+ * ism MATN, yonida `payload` (logist lentasidagi tekis kalitlar:
+ * `from_courier_name`, `to_courier_name`, `reason`, `note`, `close_reason`,
+ * `courier_transfer_id`). Ustunlik `payload` niki; obyekt shakli ham o'qiladi.
+ */
 export function mapTransferHistory(row: Json): TransferHistory | null {
   const payload = asRecord(row.payload);
-  const read = (key: string): unknown => row[key] ?? payload[key];
+  const text = (key: string): string | null => firstText(payload[key], row[key]);
+  const person = (key: string): string | null =>
+    firstText(payload[`${key}_name`]) ?? personName(payload[key]) ?? personName(row[key]);
   const code = actionCode(asString(row.action));
-  const kind =
-    KIND_BY_ACTION[code] ??
-    (code === "courier_reassigned" && asString(read("reason")) === COURIER_TRANSFER_REASON ? "reassigned" : undefined);
+  const reassigned =
+    code === "courier_reassigned" &&
+    [payload.reason, row.reason].some((value) => asString(value) === COURIER_TRANSFER_REASON);
+  const kind = KIND_BY_ACTION[code] ?? (reassigned ? "reassigned" : undefined);
   if (!kind) return null;
   return {
     kind,
-    fromCourier: personName(read("from_courier")),
-    toCourier: personName(read("to_courier")),
+    fromCourier: person("from_courier"),
+    toCourier: person("to_courier"),
     // `reassigned` da `reason` — belgi (`courier_transfer`), kuryer matni emas.
-    reason: kind === "requested" ? asOptionalString(read("reason")) : null,
-    note: kind === "approved" || kind === "rejected" ? asOptionalString(read("note")) : null,
-    closeReason: kind === "auto_closed" ? asOptionalString(read("close_reason")) : null,
-    actor: personName(read("actor")),
+    reason: kind === "requested" ? text("reason") : null,
+    note: kind === "approved" || kind === "rejected" ? text("note") : null,
+    closeReason: kind === "auto_closed" ? text("close_reason") : null,
+    actor: personName(row.actor) ?? personName(payload.actor),
+    transferId: asOptionalInt(row.courier_transfer_id ?? payload.courier_transfer_id),
   };
 }
 
@@ -97,16 +122,21 @@ export function transferHistoryQuote(history: TransferHistory): string | null {
   return history.reason ?? history.note;
 }
 
-/** Tasdiq va qayta biriktirish qatorlari orasidagi eng katta farq — «bir daqiqa ichida». */
+/** Eski qatorlar zaxirasi: tasdiq va qayta biriktirish orasidagi eng katta farq — «bir daqiqa ichida». */
 const TWIN_WINDOW_MS = 60_000;
 
 type TimedTransferRow = { at: Date | null; transfer: TransferHistory | null };
 
-/** `reassigned` qatori yonidagi `approved` qatorining egizagimi: o'sha kuryerlar, bir daqiqa ichida. */
-function isApprovedTwin(reassigned: TimedTransferRow, neighbour: TimedTransferRow | undefined): boolean {
+/**
+ * Zaxira (id siz eski qator): `reassigned` yonidagi `approved` qatorining
+ * egizagimi — o'sha kuryerlar, bir daqiqa ichida. Ikkalasida id bo'lsa vaqtga
+ * tayanilmaydi (205 E3) — juftlikni faqat id hal qiladi.
+ */
+function isLegacyApprovedTwin(reassigned: TimedTransferRow, neighbour: TimedTransferRow | undefined): boolean {
   const a = reassigned.transfer;
   const b = neighbour?.transfer;
   if (!a || !b || b.kind !== "approved" || !reassigned.at || !neighbour?.at) return false;
+  if (a.transferId !== null && b.transferId !== null) return false;
   if (!a.fromCourier || !a.toCourier) return false;
   return (
     a.fromCourier === b.fromCourier &&
@@ -118,13 +148,21 @@ function isApprovedTwin(reassigned: TimedTransferRow, neighbour: TimedTransferRo
 /**
  * Tasdiqda server ikki qator yozadi (203 §7.2): `courier_transfer_approved` va
  * `courier_reassigned` (`reason: "courier_transfer"`) — ekranda bir xil «A → B».
- * Yonma-yon turgan, o'sha kuryerlar va bir daqiqa ichidagi juftlikda faqat tasdiq
- * qatori ko'rsatiladi; mos tasdiq qatori bo'lmasa qayta biriktirish qatori qoladi.
- * Faqat ko'rinish — ma'lumot o'zgarmaydi. Sof funksiya.
+ * 205 E3: qayta biriktirish yashiriladi, agar uning `courier_transfer_id` si
+ * biror tasdiq qatorinikiga teng bo'lsa (vaqt va joyidan qat'i nazar). Biror
+ * tomonda id yo'q (eski qator) — zaxira: yonma-yon, o'sha kuryerlar, bir daqiqa
+ * ichida. Mos tasdiq bo'lmasa qayta biriktirish qoladi; `courier_assigned`
+ * qatoriga tegilmaydi. Faqat ko'rinish — ma'lumot o'zgarmaydi. Sof funksiya.
  */
 export function collapseTransferHistory<T extends TimedTransferRow>(entries: readonly T[]): T[] {
+  const approvedIds = new Set<number>();
+  for (const entry of entries) {
+    if (entry.transfer?.kind === "approved" && entry.transfer.transferId !== null) approvedIds.add(entry.transfer.transferId);
+  }
   return entries.filter((entry, index) => {
-    if (entry.transfer?.kind !== "reassigned") return true;
-    return !isApprovedTwin(entry, entries[index - 1]) && !isApprovedTwin(entry, entries[index + 1]);
+    const transfer = entry.transfer;
+    if (transfer?.kind !== "reassigned") return true;
+    if (transfer.transferId !== null && approvedIds.has(transfer.transferId)) return false;
+    return !isLegacyApprovedTwin(entry, entries[index - 1]) && !isLegacyApprovedTwin(entry, entries[index + 1]);
   });
 }

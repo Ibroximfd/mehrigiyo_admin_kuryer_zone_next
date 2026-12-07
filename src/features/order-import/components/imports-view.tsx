@@ -5,9 +5,8 @@ import { parseAsInteger, parseAsStringLiteral, useQueryStates } from "nuqs";
 
 import { FilterChips } from "@/components/kit/filter-chips";
 import { Button } from "@/components/ui/button";
-import { useSalesCenters } from "@/features/sales-centers/use-sales-centers";
-
 import type { HistoryFilters } from "../api";
+import { useImportFilials } from "../use-import-filials";
 
 import { ImportDetailView } from "./import-detail";
 import { ImportHistoryView } from "./import-history";
@@ -41,10 +40,10 @@ const PARAMS = {
 /** «Fayldan yuklash» (hujjat 178-B, javob 189): tarix ↔ bitta yuklash, ustida yuklash oynasi. */
 export function ImportsView() {
   const [state, setState] = useQueryStates(PARAMS);
-  const { centers } = useSalesCenters();
+  const filials = useImportFilials();
   const filters: HistoryFilters = { filialId: state.f, page: Math.max(1, state.page) };
   // Oyna faqat ma'lum filial bilan: ro'yxatda yo'q (eski havola) yoki filialsiz — ochilmaydi.
-  const uploadFilial = state.upload === 1 ? (centers?.find((center) => center.id === state.filial) ?? null) : null;
+  const uploadFilial = state.upload === 1 ? (filials?.find((filial) => filial.id === state.filial) ?? null) : null;
 
   const historyFilial = state.f;
   // Yuklash faqat filial tanlanganda — o'sha filialga (filialsiz yuklash yo'q).

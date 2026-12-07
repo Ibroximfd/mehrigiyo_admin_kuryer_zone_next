@@ -1,10 +1,9 @@
 "use client";
 
-import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { LoaderCircle, MessageSquarePlus } from "lucide-react";
+import { useQuery } from "@tanstack/react-query";
+import { MessageSquarePlus } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { toast } from "sonner";
 
 import { InitialsAvatar } from "@/components/kit/initials-avatar";
 import { SearchInput } from "@/components/kit/search-input";
@@ -15,29 +14,39 @@ import { useChiefMe } from "@/features/chief/use-chief-me";
 import { queryKeys } from "@/lib/query-keys";
 import { ROUTES } from "@/lib/routes";
 
-import { fetchChatPeers, openDirectChannel } from "../api";
+import { fetchChatPeers } from "../api";
 import { chiefPeerRows, filterPeerRows } from "../chief-chat";
 import type { ChiefPeerRow } from "../chief-chat";
-import { staffChatErrorMessage } from "../error-hints";
+import { directTargetParam } from "../direct-draft";
+import type { DirectTarget } from "../direct-draft";
 import { PeerPickRow } from "./peer-pick-row";
 
-/** Chat havolasi: lichka va birinchi xabarga biriktiriladigan zakaz. */
-export function logistChatHref(channelId: number, order: { id: string; orderNumber: string }): string {
-  const query = new URLSearchParams({ channel: String(channelId), attach: order.id, attach_no: order.orderNumber });
+/**
+ * Chat havolasi va birinchi xabarga biriktiriladigan zakaz: lichka bor —
+ * `?channel=`, yo'q — `?to=staff:12` (205 A1.3: kanal birinchi xabar bilan ochiladi).
+ */
+export function logistChatHref(
+  target: { channelId: number } | DirectTarget,
+  order: { id: string; orderNumber: string },
+): string {
+  const query = new URLSearchParams(
+    "channelId" in target ? { channel: String(target.channelId) } : { to: directTargetParam(target) },
+  );
+  query.set("attach", order.id);
+  query.set("attach_no", order.orderNumber);
   return `${ROUTES.chat}?${query.toString()}`;
 }
 
 /** Zakazni bergan logist (javob 192 §2.1, `dispatched_by.user_id`) — ro'yxat tepasida, bir bosishda lichka. */
 export type DispatcherPeer = { id: number; fullName: string };
 
-const DISPATCHER_KEY = "dispatcher";
-
 /**
  * Zakaz oynasidagi «Logistga yozish» (hujjat 179 §F.2): logist tanlanadi
- * (`peers/`), lichka ochiladi va chat zakaz kartasi bilan ochiladi — karta
- * birinchi xabarga biriktiriladi. Zakazni bergan logist ma'lum bo'lsa
- * (192 §2.1) — u oldindan tanlangan qator: `POST channels/direct/
- * {peer_kind: "staff", peer_id: user_id}`; boshqasini ro'yxatdan tanlash
+ * (`peers/`) va chat zakaz kartasi bilan ochiladi — karta birinchi xabarga
+ * biriktiriladi. Tanlashda kanal OCHILMAYDI (205 A1.3): lichka bor — o'sha,
+ * yo'q — qoralama xona, kanal birinchi xabar bilan paydo bo'ladi. Zakazni
+ * bergan logist ma'lum bo'lsa (192 §2.1) — u oldindan tanlangan qator
+ * (`peer_kind: "staff", peer_id: user_id`); boshqasini ro'yxatdan tanlash
  * mumkin. `null` — eski oqim. Chat yo'q serverda tugma chiqmaydi.
  */
 export function WriteLogistButton({
@@ -48,10 +57,8 @@ export function WriteLogistButton({
   dispatcher?: DispatcherPeer | null;
 }) {
   const router = useRouter();
-  const queryClient = useQueryClient();
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState("");
-  const [pendingKey, setPendingKey] = useState<string | null>(null);
   // 192 §2.3: hamma filial logistlari — o'z hub tepada (chat ekrani bilan bir xil).
   const ownFilialId = useChiefMe().me?.filial?.id ?? null;
 
@@ -63,29 +70,27 @@ export function WriteLogistButton({
   });
   if (peers.isError) return null;
 
+  const allRows = chiefPeerRows(peers.data ?? [], [], ownFilialId);
+  const isDispatcher = (row: ChiefPeerRow) =>
+    Boolean(dispatcher && row.peer.kind === "staff" && row.peer.peerId === dispatcher.id);
   // Bergan logist tepada alohida — ro'yxatda takrorlanmaydi.
-  const rows = filterPeerRows(chiefPeerRows(peers.data ?? [], [], ownFilialId), search).filter(
-    (row) => !(dispatcher && row.peer.kind === "staff" && row.peer.peerId === dispatcher.id),
-  );
+  const rows = filterPeerRows(allRows, search).filter((row) => !isDispatcher(row));
 
-  const openChat = async (key: string, resolve: () => Promise<number>) => {
-    setPendingKey(key);
-    try {
-      const channelId = await resolve();
-      // Yangi lichka — ro'yxat (faqat yozishmasi borlar + ochiq chat) kanal id sini bilsin.
-      void queryClient.invalidateQueries({ queryKey: queryKeys.staffChatPeers });
-      setOpen(false);
-      router.push(logistChatHref(channelId, order));
-    } catch (error) {
-      toast.error(staffChatErrorMessage(error, "Logist bilan chatni ochib bo'lmadi"));
-    } finally {
-      setPendingKey(null);
-    }
+  const go = (href: string) => {
+    setOpen(false);
+    router.push(href);
   };
   const pick = (row: ChiefPeerRow) =>
-    openChat(row.key, async () => row.channelId ?? (await openDirectChannel({ kind: row.peer.kind, id: row.peer.peerId })).id);
-  const pickDispatcher = (peer: DispatcherPeer) =>
-    openChat(DISPATCHER_KEY, async () => (await openDirectChannel({ kind: "staff", id: peer.id })).id);
+    go(
+      logistChatHref(
+        row.channelId !== null ? { channelId: row.channelId } : { by: "peer", kind: row.peer.kind, id: row.peer.peerId },
+        order,
+      ),
+    );
+  const pickDispatcher = (peer: DispatcherPeer) => {
+    const row = allRows.find(isDispatcher);
+    go(logistChatHref(row?.channelId != null ? { channelId: row.channelId } : { by: "peer", kind: "staff", id: peer.id }, order));
+  };
 
   return (
     <Popover open={open} onOpenChange={setOpen}>
@@ -109,19 +114,14 @@ export function WriteLogistButton({
             <p className="text-ink-faint px-2 text-meta font-medium">Zakazni bergan logist</p>
             <button
               type="button"
-              disabled={pendingKey !== null}
-              onClick={() => void pickDispatcher(dispatcher)}
+              onClick={() => pickDispatcher(dispatcher)}
               className="bg-brand-soft hover:bg-subtle focus-visible:ring-brand/40 flex w-full items-center gap-2.5 rounded-lg px-2 py-2 text-left outline-none transition-colors focus-visible:ring-2 disabled:opacity-60"
             >
               <InitialsAvatar name={dispatcher.fullName} personId={dispatcher.id} size="md" />
               <span className="text-ink min-w-0 flex-1 truncate text-dense font-semibold" data-no-translit>
                 {dispatcher.fullName || "Logist"}
               </span>
-              {pendingKey === DISPATCHER_KEY ? (
-                <LoaderCircle className="text-ink-faint size-4 shrink-0 animate-spin" aria-hidden />
-              ) : (
-                <MessageSquarePlus className="text-brand size-4 shrink-0" aria-hidden />
-              )}
+              <MessageSquarePlus className="text-brand size-4 shrink-0" aria-hidden />
             </button>
             <p className="text-ink-faint px-2 pt-1 text-meta font-medium">Boshqa logist</p>
           </div>
@@ -137,9 +137,9 @@ export function WriteLogistButton({
               <PeerPickRow
                 key={row.key}
                 row={row}
-                pending={pendingKey === row.key}
-                disabled={pendingKey !== null}
-                onPick={(picked) => void pick(picked)}
+                pending={false}
+                disabled={false}
+                onPick={pick}
                 className="rounded-lg px-2"
               />
             ))}

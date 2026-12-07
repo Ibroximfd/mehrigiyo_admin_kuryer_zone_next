@@ -1,11 +1,10 @@
 "use client";
 
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { MessagesSquare, ServerCog, SquarePen } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { parseAsInteger, parseAsString, useQueryStates } from "nuqs";
-import { useMemo, useState } from "react";
-import { toast } from "sonner";
+import { useEffect, useMemo, useState } from "react";
 
 import { EmptyView, ErrorView } from "@/components/kit/state-views";
 import { Button } from "@/components/ui/button";
@@ -18,13 +17,27 @@ import { queryKeys } from "@/lib/query-keys";
 import { ROUTES } from "@/lib/routes";
 import { cn } from "@/lib/utils";
 
-import { fetchChatPeers, fetchStaffChannel, openDirectChannel } from "../api";
+import { fetchChatPeers, fetchStaffChannel } from "../api";
+import type { MessagesData } from "../cache";
 import { chiefPeerRows, conversationRows, filterPeerRows, newChatMatches, staffPeerOf } from "../chief-chat";
 import type { ChatPeer, ChiefPeerRow } from "../chief-chat";
+import {
+  directTargetParam,
+  draftChannelId,
+  findTargetRow,
+  isDraftTargetFor,
+  parseDirectTarget,
+  peerTarget,
+  withPeerConversation,
+} from "../direct-draft";
+import type { DirectTarget } from "../direct-draft";
 import { staffChatErrorMessage } from "../error-hints";
 import type { StaffChannel } from "../types";
+import { moveComposerText } from "../use-direct-draft";
+import type { DraftOpened } from "../use-direct-draft";
 import { ChatPeerList } from "./chat-peer-list";
 import { ChatRoom } from "./chat-room";
+import { DraftChatRoom } from "./draft-chat-room";
 import { NewChatPanel } from "./new-chat-panel";
 
 /** Ro'yxatdagi suhbatdoshdan — kanal javobi kelguncha xona sarlavhasi uchun. */
@@ -48,6 +61,14 @@ function channelFromPeer(peer: ChatPeer, channelId: number): StaffChannel {
   };
 }
 
+/**
+ * Onlayn holat yangilanishi (205 A4): soket toza yopilmasa `staff_presence(false)`
+ * kelmaydi — server 120 s dan keyin faqat `peers/` da «oflayn» beradi. Chat
+ * ekrani ochiq turganda ro'yxat shu oraliqda (va tabga qaytganda — global
+ * `refetchOnWindowFocus`) qayta so'raladi.
+ */
+export const PEERS_PRESENCE_REFRESH_MS = 60_000;
+
 /** Endpoint yo'q yoki rolga yopiq — qayta urinish foydasiz. */
 function isPermanent(error: unknown): boolean {
   return error instanceof ApiError && (error.status === 404 || error.status === 403);
@@ -57,7 +78,9 @@ function isPermanent(error: unknown): boolean {
  * Logistlar bilan chat (hujjat 179 §F.2): chapda logistlar, o'ngda lichka.
  * Telefonda bittadan: ro'yxat yoki ochiq suhbat. Holat URLda: `?channel=`;
  * zakaz tafsilotidagi «Logistga yozish» — `&attach=&attach_no=` (karta
- * birinchi xabarga). Guruh, zakaz, lid muhokamalari bosh kuryerda yo'q.
+ * birinchi xabarga). Lichkasi yo'q logistga — `?to=staff:12` (205 A1.3):
+ * kanal ochilmaydi, qoralama xona; kanal birinchi xabar bilan yaratiladi.
+ * Guruh, zakaz, lid muhokamalari bosh kuryerda yo'q.
  */
 export function ChatScreen() {
   const queryClient = useQueryClient();
@@ -68,6 +91,7 @@ export function ChatScreen() {
   const [composing, setComposing] = useState(false);
   const [params, setParams] = useQueryStates({
     channel: parseAsInteger,
+    to: parseAsString,
     attach: parseAsString,
     attach_no: parseAsString,
   });
@@ -78,6 +102,8 @@ export function ChatScreen() {
     queryFn: ({ signal }) => fetchChatPeers(null, signal),
     staleTime: 30_000,
     retry: (count, error) => !isPermanent(error) && count < 2,
+    // 205 A4: «Faol edi …» eskirmasin — ekran ochiq turganda.
+    refetchInterval: (query) => (isPermanent(query.state.error) ? false : PEERS_PRESENCE_REFRESH_MS),
   });
 
   // O'z hubimiz logistlari tepada (192 §2.3); `chief/me` ChiefGate'da allaqachon keshda.
@@ -97,34 +123,70 @@ export function ChatScreen() {
     retry: (count, error) => !isPermanent(error) && count < 2,
   });
 
-  const [pendingKey, setPendingKey] = useState<string | null>(null);
-  const open = useMutation({
-    mutationFn: (row: ChiefPeerRow) => openDirectChannel({ kind: row.peer.kind, id: row.peer.peerId }),
-    onMutate: (row) => setPendingKey(row.key),
-    onSuccess: (opened) => {
-      queryClient.setQueryData(queryKeys.staffChatChannel(opened.id), opened);
-      void queryClient.invalidateQueries({ queryKey: queryKeys.staffChatPeers });
-      // Panel chat ochilgandan keyin yopiladi — kutish belgisi ko'rinadi, xatoda tanlov joyida qoladi.
-      setComposing(false);
-      setSearch("");
-      void setParams({ channel: opened.id });
-    },
-    onError: (error) => toast.error(staffChatErrorMessage(error, "Chatni ochib bo'lmadi")),
-    onSettled: () => setPendingKey(null),
-  });
+  /*
+   * 205 A1.3: lichkasi yo'q logistga yozish — `?to=`. Kanal OCHILMAYDI: lichka
+   * bor bo'lsa (`peers/` da) o'shanga o'tiladi, bo'lmasa qoralama xona.
+   */
+  const draftTarget = useMemo(() => {
+    const parsed = parseDirectTarget(params.to);
+    return parsed && isDraftTargetFor(parsed, "staff") ? parsed : null;
+  }, [params.to]);
+  const drafting = draftTarget !== null && channelId === null;
+  const draftRow = draftTarget ? findTargetRow(allRows, draftTarget) : null;
+  /** Qoralamadan yozish boshlangan — navbat tugaguncha xona almashmaydi (`onOpened` o'zi o'tkazadi). */
+  const [startedDraft, setStartedDraft] = useState<string | null>(null);
 
-  const select = (row: ChiefPeerRow) => {
-    if (row.channelId !== null) {
-      setComposing(false);
-      setSearch("");
-      void setParams({ channel: row.channelId });
-      return;
+  useEffect(() => {
+    // Buzuq qiymat yoki logist bo'lmagan suhbatdosh — parametr olib tashlanadi.
+    if (params.to !== null && draftTarget === null) void setParams({ to: null });
+  }, [params.to, draftTarget, setParams]);
+
+  useEffect(() => {
+    if (!drafting || !draftTarget || draftRow?.channelId == null || startedDraft === params.to) return;
+    // Lichka bor (yoki suhbatdosh hozirgina birinchi yozdi) — o'sha ochiladi; zakaz
+    // kartasi (`attach`) unga o'tadi, qoralama maydonida yozilib turgan matn ham.
+    moveComposerText(draftChannelId(draftTarget), draftRow.channelId);
+    void setParams({ channel: draftRow.channelId, to: null });
+  }, [drafting, draftTarget, draftRow?.channelId, startedDraft, params.to, setParams]);
+
+  /** Qoralamadan kanal ochildi: kanal, lenta va ro'yxat keshi — keyin haqiqiy xona. */
+  const onDraftOpened = (target: DirectTarget, opened: DraftOpened, mounted: boolean, peer: ChatPeer | null) => {
+    const channel: StaffChannel = {
+      ...opened.channel,
+      peer: opened.channel.peer ?? (peer ? staffPeerOf(peer) : null),
+    };
+    queryClient.setQueryData(queryKeys.staffChatChannel(channel.id), channel);
+    const messagesKey = queryKeys.staffChatMessages(channel.id);
+    if (!queryClient.getQueryData<MessagesData>(messagesKey)) {
+      // Xona darhol chizilsin: yuborilganlar birinchi sahifa, tarix keyin serverdan.
+      queryClient.setQueryData<MessagesData>(messagesKey, {
+        pages: [{ messages: opened.messages, hasMore: false, oldestId: null }],
+        pageParams: [null],
+      });
     }
-    if (open.isPending) return;
-    open.mutate(row);
+    void queryClient.invalidateQueries({ queryKey: messagesKey });
+    const last = opened.messages.at(-1);
+    if (last) {
+      queryClient.setQueryData<ChatPeer[]>(queryKeys.staffChatPeers, (current) =>
+        current ? withPeerConversation(current, target, channel.id, last) : current,
+      );
+    }
+    void queryClient.invalidateQueries({ queryKey: queryKeys.staffChatPeers });
+    if (mounted) void setParams({ channel: channel.id, to: null, attach: null, attach_no: null });
   };
 
-  const closeRoom = () => void setParams({ channel: null, attach: null, attach_no: null });
+  /** Lichka bor — o'sha; yo'q — qoralama xona (205 A1.3), kanal shu bosishda emas, birinchi xabar bilan. */
+  const select = (row: ChiefPeerRow) => {
+    setComposing(false);
+    setSearch("");
+    if (row.channelId !== null) {
+      void setParams({ channel: row.channelId, to: null });
+      return;
+    }
+    void setParams({ channel: null, to: directTargetParam(peerTarget(row.peer)), attach: null, attach_no: null });
+  };
+
+  const closeRoom = () => void setParams({ channel: null, to: null, attach: null, attach_no: null });
 
   // Kanal javobida suhbatdosh bo'lmasa (eski server) — ro'yxatdagisidan.
   const active: StaffChannel | null =
@@ -152,7 +214,7 @@ export function ChatScreen() {
   }
 
   const listState = peers.isPending ? "loading" : peers.isError ? "error" : "ready";
-  const roomOpen = channelId !== null;
+  const roomOpen = channelId !== null || drafting;
 
   return (
     <div className="flex h-full min-h-0">
@@ -168,7 +230,7 @@ export function ChatScreen() {
             ownFilialId={ownFilialId}
             state={listState}
             errorText={peers.isError ? staffChatErrorMessage(peers.error, "Logistlar ro'yxatini yuklab bo'lmadi") : null}
-            pendingKey={pendingKey}
+            pendingKey={null}
             onPick={select}
             onBack={() => setComposing(false)}
             onRetry={() => void peers.refetch()}
@@ -185,7 +247,7 @@ export function ChatScreen() {
             search={search}
             onSearchChange={setSearch}
             activeChannelId={channelId}
-            pendingKey={pendingKey}
+            pendingKey={null}
             onSelect={select}
             onRetry={() => void peers.refetch()}
             onCompose={() => setComposing(true)}
@@ -207,6 +269,23 @@ export function ChatScreen() {
             onBack={closeRoom}
             onOpenOrder={(orderId) => router.push(ROUTES.orderDetail(orderId))}
           />
+        ) : drafting && draftTarget ? (
+          // `peers/` hali kelmagan — lichka bor-yo'qligi noma'lum, qoralama ochilmaydi.
+          peers.isPending ? (
+            <RoomSkeleton />
+          ) : (
+            <DraftChatRoom
+              key={params.to}
+              target={draftTarget}
+              peer={draftRow?.peer ?? null}
+              contextOrder={contextOrder}
+              onContextConsumed={() => void setParams({ attach: null, attach_no: null })}
+              onStarted={() => setStartedDraft(params.to)}
+              onBack={closeRoom}
+              onOpened={(opened, context) => onDraftOpened(draftTarget, opened, context.mounted, draftRow?.peer ?? null)}
+              onOpenOrder={(orderId) => router.push(ROUTES.orderDetail(orderId))}
+            />
+          )
         ) : channelId !== null && channel.isError ? (
           <ErrorView
             message={staffChatErrorMessage(channel.error, "Chatni yuklab bo'lmadi")}
@@ -214,12 +293,7 @@ export function ChatScreen() {
             className="h-full"
           />
         ) : channelId !== null ? (
-          <div className="space-y-3 p-4" aria-hidden>
-            <Skeleton className="h-12 rounded-xl" />
-            <Skeleton className="h-10 w-3/5 rounded-2xl" />
-            <Skeleton className="ml-auto h-10 w-2/5 rounded-2xl" />
-            <Skeleton className="h-10 w-1/2 rounded-2xl" />
-          </div>
+          <RoomSkeleton />
         ) : (
           <EmptyView
             Icon={MessagesSquare}
@@ -235,6 +309,18 @@ export function ChatScreen() {
           />
         )}
       </section>
+    </div>
+  );
+}
+
+/** Xona ochilmoqda — xona shaklidagi skelet. */
+function RoomSkeleton() {
+  return (
+    <div className="space-y-3 p-4" aria-hidden>
+      <Skeleton className="h-12 rounded-xl" />
+      <Skeleton className="h-10 w-3/5 rounded-2xl" />
+      <Skeleton className="ml-auto h-10 w-2/5 rounded-2xl" />
+      <Skeleton className="h-10 w-1/2 rounded-2xl" />
     </div>
   );
 }

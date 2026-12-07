@@ -81,11 +81,15 @@ function mapOrderSummary(raw: unknown): TransferOrderSummary | null {
   };
 }
 
-export function mapCourierTransferPage(raw: unknown): CourierTransferPage {
+/**
+ * `receivedAt` — javob olingan lahza; ildizdagi `server_time` (205 E5) har
+ * qatorning ortga sanog'iga qo'llanadi. `pending_count` filtrsiz (205 E6).
+ */
+export function mapCourierTransferPage(raw: unknown, receivedAt: number = Date.now()): CourierTransferPage {
   const json = asRecord(raw);
   const list = Array.isArray(raw) ? raw : asArray(json.results);
   const rows = list.flatMap((item): CourierTransferRow[] => {
-    const transfer = mapCourierTransfer(item);
+    const transfer = mapCourierTransfer(item, receivedAt, json.server_time);
     return transfer ? [{ transfer, order: mapOrderSummary(asRecord(item).order) }] : [];
   });
   return {

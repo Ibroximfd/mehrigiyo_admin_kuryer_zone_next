@@ -96,6 +96,9 @@ function sumCash(blocks: ReadonlyArray<CourierCash | null>): CourierCash | null 
     closingDebt: field((cash) => cash.closingDebt),
     receipts: list.flatMap((cash) => cash.receipts),
     since: list[0]?.since ?? null,
+    // Logistikalar bo'linishi (206 §5) viloyatda qo'shilmaydi — faqat server soni, bu yerda yo'q.
+    discountEntry: null,
+    onlineEntry: null,
   };
 }
 

@@ -1,7 +1,7 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { Building2, Landmark, Layers } from "lucide-react";
+import { Building2, Landmark, Layers, Route } from "lucide-react";
 import { parseAsInteger, parseAsString, parseAsStringLiteral, useQueryStates } from "nuqs";
 
 import { Reveal } from "@/components/fx/reveal";
@@ -15,7 +15,8 @@ import { dayTitle } from "@/lib/iso-day";
 import { queryKeys } from "@/lib/query-keys";
 
 import { fetchFilialReport } from "../api";
-import { hubCardView, moneyText } from "../display";
+import { carryInNote, chainStartLabel, hubCardView, moneyText, settlementsView } from "../display";
+import type { SettlementsView } from "../display";
 import { DRILL_KINDS } from "../links";
 import type { DrillKind, DrillRange } from "../links";
 import { shownFilialName } from "../names";
@@ -145,7 +146,7 @@ function FilialCards({
                 />
               ))}
             </div>
-            {data.hubSettlement ? <HubSettlementBlock hub={data.hubSettlement} report={data} names={names} /> : null}
+            <SettlementsBlock report={data} names={names} />
           </>
         )
       }
@@ -154,77 +155,137 @@ function FilialCards({
 }
 
 /**
- * Hub filiallar puli — bosh kuryer ↔ hub logisti zanjiri (logist Kassasidagi
- * shu bosh kuryer qatori, 187 §3). Faqat o'qish: «Oldim»ni logist yozadi.
+ * Pul zanjirlari (187 §3, hujjat 206 §2): har LOGISTIKA bilan alohida zanjir —
+ * logist Kassasidagi shu bosh kuryer qatori bilan aynan bir xil. Faqat o'qish:
+ * «Oldim»ni o'sha logistika logisti yozadi. Eski server — yagona hub bloki.
+ * Hamma son serverdan; Jami qatori yo'q (server zanjirlar jamisini bermaydi).
  */
-function HubSettlementBlock({ hub, report, names }: { hub: HubSettlement; report: FilialReport; names: FilialNames }) {
+function SettlementsBlock({ report, names }: { report: FilialReport; names: FilialNames }) {
+  const view = settlementsView(report);
+  if (!view) return null;
+  return (
+    <Reveal index={report.filials.length + 1}>
+      <Section
+        title={view.perLogistics ? "Logistikalar bo'yicha pul" : "Hub filiallar puli"}
+        description={
+          view.perLogistics
+            ? "Har logistika bilan alohida pul zanjiri — o'sha logist Kassasidagi qatoringiz bilan bir xil. Pulni o'sha logistga topshirasiz, «Oldim»ni logist yozadi."
+            : "Logist Kassasidagi qatoringiz bilan bir xil. Pulni logistga topshirasiz, «Oldim»ni logist yozadi."
+        }
+      >
+        <SettlementCards view={view} report={report} names={names} />
+      </Section>
+    </Reveal>
+  );
+}
+
+function SettlementCards({ view, report, names }: { view: SettlementsView; report: FilialReport; names: FilialNames }) {
+  if (view.items.length === 0) {
+    return (
+      <EmptyView
+        Icon={Route}
+        title="Logistikalar bilan pul zanjiri yo'q"
+        description="Bu davrda hech bir logistika zakazini yetkazmagansiz yoki zanjir hali boshlanmagan."
+        className="border-line bg-surface rounded-2xl border"
+      />
+    );
+  }
+  return (
+    <div className="grid gap-4 xl:grid-cols-2">
+      {view.items.map((hub, index) => (
+        <SettlementCard key={hub.logistics?.id ?? `hub-${index}`} hub={hub} report={report} names={names} />
+      ))}
+    </div>
+  );
+}
+
+/** Bitta zanjir: qarz cheki, zanjir boshi belgisi va kesim izohi. */
+function SettlementCard({ hub, report, names }: { hub: HubSettlement; report: FilialReport; names: FilialNames }) {
   const members = report.filials
     .filter((card) => hub.filialIds.includes(card.filial.id))
     .map((card) => shownFilialName(names, card.filial).name);
   const cardView = hubCardView(hub);
   // Eski server: karta qatori yo'q — «sotuv ichida» shu yerda aytiladi.
   const legacyCardHint = !cardView.card && !cardView.deducted && hub.cardInDue === true ? "karta sotuv ichida" : undefined;
+  const carryIn = carryInNote(hub.cutoverCarryIn);
+  const since = hub.chainSince ?? hub.since;
   return (
-    <Reveal index={report.filials.length + 1}>
-      <Section
-        title="Hub filiallar puli"
-        description="Logist Kassasidagi qatoringiz bilan bir xil. Pulni logistga topshirasiz, «Oldim»ni logist yozadi."
-      >
-        <div className="border-line bg-surface shadow-e1 flex flex-col gap-3 rounded-2xl border p-4 sm:p-5">
-          {members.length > 0 ? (
-            <p className="text-ink-muted flex flex-wrap items-center gap-1.5 text-meta">
-              <Landmark aria-hidden className="text-ink-faint size-4" />
-              <span>Filiallar:</span>
-              <span className="text-ink" data-no-translit>
-                {members.join(", ")}
-              </span>
-            </p>
+    <article className="border-line bg-surface shadow-e1 flex flex-col gap-3 rounded-2xl border p-4 sm:p-5">
+      {hub.logistics ? (
+        <header className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+          <span aria-hidden className="bg-brand-soft text-brand flex size-9 shrink-0 items-center justify-center rounded-xl">
+            <Route className="size-4" />
+          </span>
+          <h3 className="text-ink text-title min-w-0 break-words" data-no-translit>
+            {hub.logistics.name}
+          </h3>
+          {hub.chainStart ? (
+            <span className="bg-warn-soft text-warn rounded-full px-2.5 py-0.5 text-meta font-medium">
+              {chainStartLabel(hub.chainStart)}
+            </span>
           ) : null}
-          <Receipt
-            rows={[
-              { key: "opening", label: "O'tgan qarz", value: hub.openingDebt },
-              { key: "due", sign: "+", label: "Davrda topshirish kerak", hint: legacyCardHint, value: hub.dueAmount },
-              { key: "due_total", sign: "=", label: "Jami topshirish kerak", value: hub.dueTotal },
-              { key: "handed", sign: "−", label: "Topshirildi", value: hub.handedOver, tone: "ok" },
-              {
-                key: "closing",
-                sign: "=",
-                label: "Qarz",
-                value: hub.closingDebt,
-                total: true,
-                tone: hub.closingDebt === null ? undefined : hub.closingDebt > 0 ? "warn" : "ok",
-              },
-            ]}
-            footnotes={
-              <>
-                {/* 192 §3.5: karta qatorlari logist Kassasi bilan bir xil; kesim kuni — `card_included_from`. */}
-                {cardView.card ? (
-                  <p>
-                    {"Karta (bosh kuryer yozgan): "}
-                    <span className="tabular">{moneyText(cardView.card.value)}</span>
-                    {` — ${cardView.card.note}`}
-                  </p>
-                ) : null}
-                {cardView.deducted ? (
-                  <p>
-                    {"Ayirilgan karta: "}
-                    <span className="tabular">{`− ${moneyText(cardView.deducted.value)}`}</span>
-                    {cardView.deducted.note ? ` — ${cardView.deducted.note}` : null}
-                  </p>
-                ) : null}
-                {cardView.footnote ? <p>{cardView.footnote}</p> : null}
-                {hub.since ? (
-                  <p>
-                    {"Zanjir boshlangan kun: "}
-                    <span className="tabular">{dayTitle(hub.since)}</span>
-                  </p>
-                ) : null}
-              </>
-            }
-          />
-        </div>
-      </Section>
-    </Reveal>
+        </header>
+      ) : null}
+      {members.length > 0 ? (
+        <p className="text-ink-muted flex flex-wrap items-center gap-1.5 text-meta">
+          <Landmark aria-hidden className="text-ink-faint size-4" />
+          <span>Filiallar:</span>
+          <span className="text-ink" data-no-translit>
+            {members.join(", ")}
+          </span>
+        </p>
+      ) : null}
+      <Receipt
+        rows={[
+          { key: "opening", label: "O'tgan qarz", value: hub.openingDebt },
+          { key: "due", sign: "+", label: "Davrda topshirish kerak", hint: legacyCardHint, value: hub.dueAmount },
+          { key: "due_total", sign: "=", label: "Jami topshirish kerak", value: hub.dueTotal },
+          { key: "handed", sign: "−", label: "Topshirildi", value: hub.handedOver, tone: "ok" },
+          {
+            key: "closing",
+            sign: "=",
+            label: "Qarz",
+            value: hub.closingDebt,
+            total: true,
+            tone: hub.closingDebt === null ? undefined : hub.closingDebt > 0 ? "warn" : "ok",
+          },
+        ]}
+        footnotes={
+          <>
+            {/* 206 §1: egasi qo'ygan zanjir boshi izohi — o'zbekcha emas bo'lishi mumkin, tarjima qilinmaydi. */}
+            {hub.chainStart?.note ? (
+              <p>
+                {"Izoh: "}
+                <span data-no-translit>{hub.chainStart.note}</span>
+              </p>
+            ) : null}
+            {carryIn ? <p className="text-warn font-medium">{carryIn}</p> : null}
+            {/* 192 §3.5: karta qatorlari logist Kassasi bilan bir xil; kesim kuni — `card_included_from`. */}
+            {cardView.card ? (
+              <p>
+                {"Karta (bosh kuryer yozgan): "}
+                <span className="tabular">{moneyText(cardView.card.value)}</span>
+                {` — ${cardView.card.note}`}
+              </p>
+            ) : null}
+            {cardView.deducted ? (
+              <p>
+                {"Ayirilgan karta: "}
+                <span className="tabular">{`− ${moneyText(cardView.deducted.value)}`}</span>
+                {cardView.deducted.note ? ` — ${cardView.deducted.note}` : null}
+              </p>
+            ) : null}
+            {cardView.footnote ? <p>{cardView.footnote}</p> : null}
+            {since ? (
+              <p>
+                {"Zanjir boshlangan kun: "}
+                <span className="tabular">{dayTitle(since)}</span>
+              </p>
+            ) : null}
+          </>
+        }
+      />
+    </article>
   );
 }
 

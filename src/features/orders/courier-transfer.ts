@@ -1,6 +1,8 @@
 import { parseDate } from "@/lib/format";
 import { asOptionalInt, asOptionalNumber, asOptionalString, asString, isRecord } from "@/lib/parse";
 
+import { localDeadline, serverClock } from "./server-clock";
+
 /**
  * Kuryerdan kuryerga uzatish so'rovi (hujjat 203 §4) — hamma endpoint va WS
  * hodisasida bir xil shakl. Kuryer A so'raydi, faqat logist tasdiqlaydi yoki
@@ -30,10 +32,10 @@ export type CourierTransfer = {
   expiresAt: Date | null;
   /**
    * Ortga sanoq tugaydigan payt — SHU kompyuter soatida (§4: qurilma soatiga
-   * ishonilmaydi). Bosh kuryer javobida `server_time` yo'q, shuning uchun
-   * `seconds_left` (server hisobi) javob olingan lahzaga qo'shiladi — kompyuter
-   * soati adashgan bo'lsa ham sanoq to'g'ri. `seconds_left` kelmasa —
-   * `expires_at`. Ochiq bo'lmagan so'rovda `null`.
+   * ishonilmaydi). Ro'yxat va WS da `server_time` bor (205 E5): `expires_at −
+   * (server_time − olingan payt)`. U yo'q (zakaz kartasi, eski server) —
+   * olingan payt + `seconds_left`; u ham yo'q — `expires_at`. Ochiq bo'lmagan
+   * so'rovda `null`.
    */
   deadline: Date | null;
   decidedAt: Date | null;
@@ -55,22 +57,22 @@ function asTransferStatus(value: unknown): TransferStatus {
   return (TRANSFER_STATUSES as readonly string[]).includes(text) ? (text as TransferStatus) : "auto_closed";
 }
 
-function deadlineOf(status: TransferStatus, secondsLeft: number | null, expiresAt: Date | null, receivedAt: number): Date | null {
-  if (status !== "pending") return null;
-  if (secondsLeft !== null) return new Date(receivedAt + Math.max(0, secondsLeft) * 1000);
-  return expiresAt;
-}
-
 /**
  * `null` — obyekt yo'q yoki id siz (zakazda ochiq so'rov yo'q). `receivedAt` —
- * javob olingan lahza (kompyuter soatida; testda qat'iy beriladi).
+ * javob olingan lahza (kompyuter soatida; testda qat'iy beriladi);
+ * `serverTime` — javob yoki hodisa ildizidagi `server_time` (205 E5).
  */
-export function mapCourierTransfer(raw: unknown, receivedAt: number = Date.now()): CourierTransfer | null {
+export function mapCourierTransfer(
+  raw: unknown,
+  receivedAt: number = Date.now(),
+  serverTime: unknown = null,
+): CourierTransfer | null {
   if (!isRecord(raw)) return null;
   const id = asOptionalInt(raw.id);
   if (id === null) return null;
   const status = asTransferStatus(raw.status);
   const expiresAt = parseDate(raw.expires_at);
+  const clock = serverClock(serverTime, receivedAt);
   return {
     id,
     orderId: asString(raw.order_id),
@@ -83,7 +85,7 @@ export function mapCourierTransfer(raw: unknown, receivedAt: number = Date.now()
     reason: asString(raw.reason).trim(),
     requestedAt: parseDate(raw.requested_at),
     expiresAt,
-    deadline: deadlineOf(status, asOptionalNumber(raw.seconds_left), expiresAt, receivedAt),
+    deadline: status === "pending" ? localDeadline(expiresAt, asOptionalNumber(raw.seconds_left), clock) : null,
     decidedAt: parseDate(raw.decided_at),
     decidedBy: mapPerson(raw.decided_by),
     decisionNote: asOptionalString(raw.decision_note),

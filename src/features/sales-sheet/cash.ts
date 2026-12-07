@@ -2,6 +2,8 @@ import { fieldErrors } from "@/features/chief/order-action-rules";
 import { ApiError, errorMessage } from "@/lib/api-client";
 import { isEndpointMissing } from "@/lib/api-availability";
 import { parseDate } from "@/lib/format";
+import { mapLogisticsList, mapLogisticsRef } from "@/lib/logistics";
+import type { LogisticsRef } from "@/lib/logistics";
 import { asArray, asInt, asOptionalBool, asOptionalNumber, asOptionalString, asRecord, asString, isRecord } from "@/lib/parse";
 
 /**
@@ -35,6 +37,24 @@ export type CashReceipt = {
   note: string;
   /** Server aytsa (`can_delete`) — o'sha; aytmasa `null`, qoida «faqat o'sha kuni» (`cash-view`). */
   canDelete: boolean | null;
+};
+
+/** Bitta logistika ulushi (206 §5, `by_logistics[]`) — server soni. */
+export type LogisticsAmount = { logistics: LogisticsRef; amount: number | null; note: string | null };
+
+/**
+ * Bosh kuryer yozgan skidka yoki qo'lda Click (`cash.discount`, `cash.online`,
+ * 206 §5). 07.12 dan har yozuv bitta LOGISTIKAGA tegishli: bir kuryer + kun +
+ * logistika = bitta yozuv. `amount` — kuryer-kun JAMI (server; sayt qo'shmaydi),
+ * `byLogistics` — logistikalar bo'yicha bo'linish (eski logistikasiz yozuv kirmaydi).
+ * Tarix (`history[]`) jadval `cash` blokida kelmaydi — faqat `GET …/discount/`
+ * javobining ildizida (test server, 2026-12-07); sayt uni so'ramaydi.
+ */
+export type CashEntry = {
+  amount: number | null;
+  /** Yozuv bitta bo'lsa — uning logistikasi; aks holda `null`. */
+  logistics: LogisticsRef | null;
+  byLogistics: LogisticsAmount[];
 };
 
 /**
@@ -89,7 +109,75 @@ export type CourierCash = {
    * faqat `totals.cash` da beradi; yo'q — `null`.
    */
   since: string | null;
+  /** Skidka yozuvi va uning logistikalar bo'linishi (206 §5); obyekt kelmasa — `null`. */
+  discountEntry: CashEntry | null;
+  /** Qo'lda Click yozuvi (206 §5); obyekt kelmasa — `null`. */
+  onlineEntry: CashEntry | null;
 };
+
+function mapLogisticsAmount(raw: unknown): LogisticsAmount | null {
+  const json = asRecord(raw);
+  const logistics = mapLogisticsRef(json.logistics);
+  return logistics ? { logistics, amount: asOptionalNumber(json.amount), note: asOptionalString(json.note) } : null;
+}
+
+/** `discount` / `online` obyekti; `null` yoki obyekt emas (eski server) — `null`. */
+export function mapCashEntry(raw: unknown): CashEntry | null {
+  if (!isRecord(raw)) return null;
+  return {
+    amount: asOptionalNumber(raw.amount),
+    logistics: mapLogisticsRef(raw.logistics),
+    byLogistics: asArray(raw.by_logistics)
+      .map(mapLogisticsAmount)
+      .filter((part): part is LogisticsAmount => part !== null),
+  };
+}
+
+/** Yozuvdagi logistikalar — oldindan tanlagich uchun (`by_logistics` va yagona `logistics`). */
+export function entryLogistics(entry: CashEntry | null): LogisticsRef[] {
+  if (!entry) return [];
+  const refs = entry.byLogistics.map((part) => part.logistics);
+  return entry.logistics && !refs.some((ref) => ref.id === entry.logistics?.id) ? [...refs, entry.logistics] : refs;
+}
+
+/**
+ * Tanlangan logistika yozuvi summasi (server soni); yozuv yo'q — `null`. Server
+ * yagona yozuvni faqat `logistics` bilan bersa (`by_logistics` bo'sh) — o'sha
+ * yozuv summasi `amount`: maydon bo'sh ko'rinib, yozuv ustiga yozib yuborilmasin.
+ */
+export function logisticsAmountOf(entry: CashEntry | null, logisticsId: number): number | null {
+  if (!entry) return null;
+  const part = entry.byLogistics.find((item) => item.logistics.id === logisticsId);
+  if (part) return part.amount;
+  return entry.byLogistics.length === 0 && entry.logistics?.id === logisticsId ? entry.amount : null;
+}
+
+/**
+ * Skidka/Click maydoni nimani tahrirlaydi (206 §5). Logistikalar ikkita va ko'p —
+ * faqat tanlangan logistika yozuvi: maydon uning server summasini ko'rsatadi va
+ * `logistics_id` bilan yuboriladi; tanlanmaguncha yozib bo'lmaydi (jami — faqat
+ * o'qish). Bitta yoki noma'lum — avvalgidek kuryer-kun jami, `logistics_id` siz
+ * (server o'zi tanlaydi yoki `400` bilan ro'yxat beradi). `draftKey` — maydon
+ * qoralamasi shu kalitga bog'liq: logistika almashsa qoralama tashlanadi (bir
+ * logistika yoki jami uchun yozilgan summa boshqa logistika yozuviga tushmasin).
+ */
+export type EntryTarget = { multi: boolean; chosen: LogisticsRef | null; saved: number | null; draftKey: string };
+
+export function entryTarget(input: {
+  choices: readonly LogisticsRef[];
+  chosenId: number | null;
+  entry: CashEntry | null;
+  total: number;
+}): EntryTarget {
+  const multi = input.choices.length >= 2;
+  const chosen = multi ? (input.choices.find((choice) => choice.id === input.chosenId) ?? null) : null;
+  return {
+    multi,
+    chosen,
+    saved: chosen ? logisticsAmountOf(input.entry, chosen.id) : input.total,
+    draftKey: chosen ? `logistics-${chosen.id}` : "total",
+  };
+}
 
 function mapReceipt(raw: unknown): CashReceipt | null {
   const json = asRecord(raw);
@@ -129,12 +217,27 @@ export function mapCourierCash(raw: unknown): CourierCash {
       .map(mapReceipt)
       .filter((receipt): receipt is CashReceipt => receipt !== null),
     since: asOptionalString(json.since),
+    discountEntry: mapCashEntry(json.discount),
+    onlineEntry: mapCashEntry(json.online),
   };
 }
 
 /** Blok yo'q (server hali chiqarmagan) — `null`: pul kataklari «—», jadval yiqilmaydi. */
 export function mapOptionalCash(raw: unknown): CourierCash | null {
   return isRecord(raw) ? mapCourierCash(raw) : null;
+}
+
+const LOGISTICS_REQUIRED = "Kuryer bu kuni bir nechta logistika zakazini yetkazgan — logistikani tanlang";
+
+/**
+ * Skidka/Click `400 validation_error` dagi tanlov ro'yxati (206 §5,
+ * `fields.logistics = [{id, name}]`): `logistics_id` berilmagan yoki ro'yxatda
+ * yo'q. Boshqa xato — `null`.
+ */
+export function logisticsChoiceOf(error: unknown): LogisticsRef[] | null {
+  if (!(error instanceof ApiError) || error.status !== 400) return null;
+  const list = mapLogisticsList(asRecord(asRecord(error.data).fields).logistics);
+  return list.length > 0 ? list : null;
 }
 
 /**
@@ -144,6 +247,8 @@ export function mapOptionalCash(raw: unknown): CourierCash | null {
  */
 export function cashErrorText(error: unknown, texts: { fallback: string; forbidden: string }): string {
   if (error instanceof ApiError) {
+    // 206 §5: kuryer bu kuni bir nechta logistika zakazini yetkazgan — tanlov kerak.
+    if (logisticsChoiceOf(error) || fieldErrors(error.data, ["logistics_id"] as const).logistics_id) return LOGISTICS_REQUIRED;
     const fields = fieldErrors(error.data, ["amount", "date", "courier_id", "note"] as const);
     const field = fields.amount ?? fields.date ?? fields.courier_id ?? fields.note;
     if (field) return field;

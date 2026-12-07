@@ -159,6 +159,8 @@ describe("yig'indi qoidalari", () => {
     closingDebt: 5,
     receipts: [],
     since: null,
+    discountEntry: null,
+    onlineEntry: null,
     ...patch,
   });
   const figures = (patch: Partial<SheetFigures>): SheetFigures => ({

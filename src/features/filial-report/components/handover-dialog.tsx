@@ -11,10 +11,12 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/compone
 import type { FieldErrors } from "@/features/chief/order-action-rules";
 import { formatMoneyInput, formatSom, parseMoneyInput, todayIso } from "@/lib/format";
 import { queryKeys } from "@/lib/query-keys";
+import { cn } from "@/lib/utils";
 
 import { createHandover } from "../api";
+import { moneyText } from "../display";
 import { HANDOVER_NOTE_MAX, handoverErrors, handoverFailure } from "../handover";
-import type { HandoverField } from "../handover";
+import type { HandoverChoice, HandoverField } from "../handover";
 import type { DrillRange } from "../links";
 
 /**
@@ -22,6 +24,11 @@ import type { DrillRange } from "../links";
  * Bir kunda bir nechta yozuv yig'iladi; ortiqcha topshirish mumkin (qarz
  * manfiy bo'lib keyingi kunga o'tadi). `client_action_id` oyna ochilganda bir
  * marta yaratiladi — tarmoq uzilib qayta bosilsa ham ikkinchi yozuv tushmaydi.
+ *
+ * Hujjat 206: qarz bir nechta logistikada bo'lsa server `400 filial_required`
+ * va tanlov ro'yxatini (har birining qarzi bilan) qaytaradi — oyna ro'yxatni
+ * ko'rsatadi, tanlangani `filial_id` bilan qayta yuboriladi (o'sha
+ * `client_action_id` — birinchi urinish yozilmagan).
  */
 export function HandoverDialog({
   filial,
@@ -41,9 +48,13 @@ export function HandoverDialog({
   const [touched, setTouched] = useState(false);
   const [serverErrors, setServerErrors] = useState<FieldErrors<HandoverField>>({});
   const [serverMessage, setServerMessage] = useState<string | null>(null);
+  const [choices, setChoices] = useState<HandoverChoice[] | null>(null);
+  const [chosenId, setChosenId] = useState<number | null>(null);
+  const chosen = choices?.find((choice) => choice.id === chosenId) ?? null;
   const amount = parseMoneyInput(amountText);
   const formErrors = handoverErrors({ date, amount, note }, { today, since: filial.since });
-  const valid = Object.keys(formErrors).length === 0;
+  // Tanlov ro'yxati kelgan bo'lsa — logistika tanlanmaguncha yuborilmaydi.
+  const valid = Object.keys(formErrors).length === 0 && (choices === null || chosen !== null);
   const errorOf = (field: HandoverField) => (touched ? formErrors[field] : undefined) ?? serverErrors[field];
   const clearServer = (field: HandoverField) => {
     setServerErrors((errors) => ({ ...errors, [field]: undefined }));
@@ -51,9 +62,9 @@ export function HandoverDialog({
   };
 
   const save = useMutation({
-    mutationFn: () => createHandover(filial.id, { date, amount, note, clientActionId }, range),
+    mutationFn: () => createHandover(filial.id, { date, amount, note, clientActionId, chosenFilialId: chosen?.id ?? null }, range),
     onSuccess: () => {
-      toast.success(`Topshirildi: ${formatSom(amount)}`, { description: filial.name });
+      toast.success(`Topshirildi: ${formatSom(amount)}`, { description: chosen?.name ?? filial.name });
       void queryClient.invalidateQueries({ queryKey: queryKeys.chiefFilialReports });
       onClose();
     },
@@ -61,6 +72,10 @@ export function HandoverDialog({
       const failure = handoverFailure(error, "Topshirilgan pulni yozishda xatolik");
       setServerErrors(failure.fields);
       setServerMessage(failure.message);
+      if (failure.choices) {
+        setChoices(failure.choices);
+        setChosenId(null);
+      }
       if (failure.stale) void queryClient.invalidateQueries({ queryKey: queryKeys.chiefFilialReports });
     },
   });
@@ -132,6 +147,10 @@ export function HandoverDialog({
             </Field>
           </fieldset>
 
+          {choices ? (
+            <LogisticsChoice choices={choices} value={chosenId} disabled={save.isPending} onChange={setChosenId} />
+          ) : null}
+
           {serverMessage ? (
             <p role="alert" className="bg-danger-soft text-danger text-meta mt-4 rounded-lg px-3 py-2 font-medium">
               {serverMessage}
@@ -150,5 +169,56 @@ export function HandoverDialog({
         </form>
       </DialogContent>
     </Dialog>
+  );
+}
+
+/**
+ * `filial_required` tanlovi: har logistika va unga topshirilishi kerak bo'lgan
+ * summa (server soni, sayt qo'shmaydi). Tanlanmaguncha «Yozish» o'chiq.
+ */
+function LogisticsChoice({
+  choices,
+  value,
+  disabled,
+  onChange,
+}: {
+  choices: readonly HandoverChoice[];
+  value: number | null;
+  disabled: boolean;
+  onChange: (id: number) => void;
+}) {
+  return (
+    <fieldset className="mt-4 flex flex-col gap-2" disabled={disabled}>
+      <legend className="text-ink text-dense font-medium">Qaysi logistikaga topshirdingiz?</legend>
+      <p role="status" className="bg-warn-soft text-warn text-meta rounded-lg px-3 py-2 font-medium">
+        Qarzingiz bir nechta logistikada — pul faqat tanlangan logistika qarzidan ayiriladi.
+      </p>
+      <div className="flex flex-col gap-1.5">
+        {choices.map((choice) => (
+          <label
+            key={choice.id}
+            className={cn(
+              "border-line hover:border-line-strong flex cursor-pointer items-center gap-3 rounded-lg border px-3 py-2 transition-colors",
+              value === choice.id && "border-brand bg-brand-soft",
+            )}
+          >
+            <input
+              type="radio"
+              name="handover-logistics"
+              checked={value === choice.id}
+              onChange={() => onChange(choice.id)}
+              className="accent-brand size-4 shrink-0"
+            />
+            <span className="text-ink min-w-0 flex-1 text-dense font-medium" data-no-translit>
+              {choice.name}
+            </span>
+            <span className="text-ink-muted text-meta shrink-0">
+              {"topshirish kerak "}
+              <span className="text-ink tabular font-semibold">{moneyText(choice.toHandOver)}</span>
+            </span>
+          </label>
+        ))}
+      </div>
+    </fieldset>
   );
 }

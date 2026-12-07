@@ -20,8 +20,10 @@ export async function fetchCourierTransfers(
 }
 
 /**
- * Menyudagi son — ochiq so'rovlar (`pending_count`, bosh kuryer bo'yicha). Bitta
- * qatorli so'rov: qatorlar kerak emas. Kalit kelmasa — `pending` filtridagi `count`.
+ * Menyudagi son — ochiq so'rovlar (`pending_count`, bosh kuryer jamoasi,
+ * FILTRSIZ — 205 E6). Bitta qatorli so'rov: qatorlar kerak emas. Kalit
+ * kelmasa — `pending` filtridagi `count`. Ro'yxat ochiq bo'lsa son uning
+ * javobidan ham yoziladi (`useCourierTransfers`).
  */
 export async function fetchPendingTransferCount(signal?: AbortSignal): Promise<number> {
   const page = mapCourierTransferPage(

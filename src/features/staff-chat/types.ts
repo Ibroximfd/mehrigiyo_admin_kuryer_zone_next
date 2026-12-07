@@ -273,7 +273,7 @@ function mapFile(raw: unknown): StaffFile | null {
     url: resolveMediaUrl(url),
     name: asOptionalString(raw.name ?? raw.file_name) ?? (url.split("/").pop()?.split("?")[0] || null),
     size: asOptionalNumber(raw.size ?? raw.file_size),
-    duration: asOptionalNumber(raw.duration),
+    duration: fileDuration(raw),
     mimeType: asOptionalString(raw.mime_type ?? raw.mime ?? raw.content_type),
     width: positiveOrNull(asOptionalInt(raw.width)),
     height: positiveOrNull(asOptionalInt(raw.height)),
@@ -283,6 +283,31 @@ function mapFile(raw: unknown): StaffFile | null {
       return level === null ? [] : [Math.max(0, Math.min(100, level))];
     }),
   };
+}
+
+/**
+ * Soniya: `duration`, bo'lmasa `duration_ms` (205 A3 — server keyin to'ldiradi).
+ * `duration` butun son: bir soniyadan qisqa ovozda `0` — aniq qiymat `duration_ms` da.
+ */
+function fileDuration(raw: Record<string, unknown>): number | null {
+  const seconds = asOptionalNumber(raw.duration);
+  if (seconds !== null && seconds > 0) return seconds;
+  const ms = asOptionalNumber(raw.duration_ms);
+  return ms !== null && ms > 0 ? ms / 1000 : seconds;
+}
+
+/**
+ * Ovoz ma'lumoti keyin keladi (205 A3): POST javobida `waveform: []`, so'ng
+ * `staff_message_updated` va tarix to'liq nusxani beradi. Ikki nusxa
+ * qo'shilganda bo'sh to'lqin yoki davomiylik to'liq nusxani o'chirmaydi.
+ * Fayl almashgan bo'lsa (boshqa manzil) — `next` o'zgarmaydi.
+ */
+export function withServerVoiceData(next: StaffFile | null, other: StaffFile | null | undefined): StaffFile | null {
+  if (!next || !other || next.url !== other.url) return next;
+  const waveform = next.waveform?.length ? next.waveform : other.waveform?.length ? other.waveform : next.waveform;
+  const duration = next.duration ?? other.duration;
+  if (waveform === next.waveform && duration === next.duration) return next;
+  return { ...next, waveform, duration };
 }
 
 function mapOrderRef(raw: unknown): StaffOrderRef | null {

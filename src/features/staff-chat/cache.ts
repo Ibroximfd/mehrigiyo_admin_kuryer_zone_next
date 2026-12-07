@@ -3,7 +3,7 @@ import type { InfiniteData, QueryClient } from "@tanstack/react-query";
 import { queryKeys } from "@/lib/query-keys";
 
 import type { ChatPeer } from "./chief-chat";
-import { matchesPendingStaffMessage } from "./types";
+import { matchesPendingStaffMessage, withServerVoiceData } from "./types";
 import type { StaffMessage, StaffMessagesPage } from "./types";
 
 /**
@@ -36,6 +36,11 @@ function mapPages(data: MessagesData, map: (messages: StaffMessage[]) => StaffMe
   return { ...data, pages: data.pages.map((page) => ({ ...page, messages: map(page.messages) })) };
 }
 
+function withVoiceDataOf(message: StaffMessage, known: StaffMessage): StaffMessage {
+  const file = withServerVoiceData(message.file, known.file);
+  return file === message.file ? message : { ...message, file };
+}
+
 function hasMessage(data: MessagesData, id: number): boolean {
   return data.pages.some((page) => page.messages.some((message) => message.id === id));
 }
@@ -57,7 +62,10 @@ function appendNewest(data: MessagesData, message: StaffMessage): MessagesData {
  */
 export function upsertServerMessage(data: MessagesData, message: StaffMessage): MessagesData {
   if (hasMessage(data, message.id)) {
-    return mapPages(data, (messages) => messages.map((item) => (item.id === message.id ? message : item)));
+    // Ovoz to'lqini keyin to'ldiriladi (205 A3): kech kelgan bo'sh nusxa to'liqini yo'qotmaydi.
+    return mapPages(data, (messages) =>
+      messages.map((item) => (item.id === message.id ? withVoiceDataOf(message, item) : item)),
+    );
   }
   let replaced = false;
   const next = mapPages(data, (messages) =>
