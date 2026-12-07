@@ -41,7 +41,7 @@ import type { BulkReassignRequest, BulkReassignResponse } from "./bulk-reassign"
 import { mapBulkReopenResult, reopenInChunks } from "./bulk-reopen";
 import type { BulkReopenResult } from "./bulk-reopen";
 import type { ReopenReason } from "./closed-fix";
-import { courierOrdersFileName } from "./courier-orders-export";
+import { asCourierOrdersPdf, courierOrdersFileName } from "./courier-orders-export";
 import { mapCourierCredentials, mapSetPasswordResult } from "./credentials";
 import type { CourierCredentials } from "./credentials";
 import { orderFilterParams } from "./order-params";
@@ -131,6 +131,21 @@ export async function downloadCourierOrdersExcel(courierId: number): Promise<str
   const name = file.fileName ?? courierOrdersFileName(courierId, todayIso());
   saveBlob(file.blob, name);
   return name;
+}
+
+/**
+ * Xuddi shu ro'yxat PDF da — Telegram'ga ulashish uchun (egasi, 2026-12-07: Chrome `.xlsx` ni
+ * ulashmaydi). Fayl serverda yasaladi (`format=pdf`). Server PDF bermasa (eski server Excel
+ * qaytaradi) — kodsiz 404 kabi «hali yoqilmagan». Qaytaradi: ulashishga tayyor fayl.
+ */
+export async function fetchCourierOrdersPdf(courierId: number): Promise<File> {
+  const file = await api.download(ENDPOINTS.chiefCourierOrdersExport, {
+    searchParams: { courier_id: courierId, format: "pdf" },
+    fallbackError: "PDF faylini tayyorlab bo'lmadi",
+  });
+  const pdf = asCourierOrdersPdf(file.blob, file.fileName, courierOrdersFileName(courierId, todayIso(), "pdf"));
+  if (pdf === null) throw new ApiError("PDF serverda hali yoqilmagan", 404, {});
+  return pdf;
 }
 
 /** Filtr uchun mahsulot: id va nomi (nom — server tilida, `Accept-Language`). */

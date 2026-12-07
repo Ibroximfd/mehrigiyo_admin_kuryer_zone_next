@@ -788,4 +788,14 @@ export const CHIEF: Dictionary = {
   "Kuryer qo'lidagi, hali yetkazilmagan zakazlar — tumanlar bo'yicha":
     "Заказы на руках у курьера, ещё не доставленные — по районам",
   "Kuryerda yo'ldagi zakaz yo'q": "У курьера нет заказов в пути",
+  // Yo'ldagi zakazlar PDF da — Telegram'ga ulashish (egasi, 2026-12-07).
+  "Telegramga yuborish": "Отправить в Telegram",
+  "PDF — telefon yoki kompyuterning «Ulashish» oynasi orqali Telegram'ga":
+    "PDF — через окно «Поделиться» телефона или компьютера в Telegram",
+  "PDF tayyor — yuborish uchun yana bosing": "PDF готов — нажмите ещё раз, чтобы отправить",
+  "Bu brauzerda ulashish yo'q — PDF yuklab olindi, Telegram'da biriktiring":
+    "В этом браузере нельзя поделиться — PDF скачан, прикрепите его в Telegram",
+  "PDF serverda hali yoqilmagan": "PDF на сервере ещё не включён",
+  "PDF faylini tayyorlab bo'lmadi": "Не удалось подготовить PDF",
+  "PDF ni ulashib bo'lmadi": "Не удалось поделиться PDF",
 };

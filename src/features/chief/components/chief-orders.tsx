@@ -64,6 +64,7 @@ import { AutoAssignPreview } from "./auto-assign-preview";
 import { BulkAssignDialog } from "./bulk-assign-dialog";
 import { ChiefAssignDialog } from "./chief-assign-dialog";
 import { CourierOrdersExcelButton } from "./courier-orders-excel-button";
+import { CourierOrdersShareButton } from "./courier-orders-share-button";
 import { OrderDetailSheet } from "./order-detail-sheet";
 import { OrderFilters } from "./order-filters";
 import { OrderProductsLine } from "./order-products-line";
@@ -172,9 +173,15 @@ export function ChiefOrders({ me }: { me: ChiefMe }) {
           onChange={(next) => controls.set({ scope: next === "incoming" ? null : next })}
           className="min-w-0 flex-1"
         />
-        {/* Kuryer tanlanganda — uning yo'ldagi zakazlari Excel'da (hujjat 149). */}
+        {/*
+          Kuryer tanlanganda — uning yo'ldagi zakazlari: Excel yuklab olish (hujjat 149) va PDF ni
+          Telegram'ga ulashish (egasi, 2026-12-07).
+        */}
         {controls.state.courier !== null ? (
-          <CourierOrdersExcelButton courierId={controls.state.courier} className="w-full sm:w-auto" />
+          <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto">
+            <CourierOrdersExcelButton courierId={controls.state.courier} />
+            <CourierOrdersShareButton courierId={controls.state.courier} />
+          </div>
         ) : null}
         <Button variant="outline" onClick={() => setMerging(true)} className="w-full sm:w-auto">
           <Combine />
