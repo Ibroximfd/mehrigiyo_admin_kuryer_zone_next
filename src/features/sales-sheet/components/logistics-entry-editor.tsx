@@ -5,12 +5,11 @@ import { useId, useState } from "react";
 
 import { inputClass } from "@/components/kit/field";
 import { groupThousands } from "@/lib/format";
-import { mergeLogistics } from "@/lib/logistics";
 import type { LogisticsRef } from "@/lib/logistics";
 import { cn } from "@/lib/utils";
 
 import type { CourierCashEntryInput } from "../api";
-import { entryLogistics, entryTarget, logisticsAmountOf } from "../cash";
+import { editorLogistics, entryTarget, logisticsAmountOf } from "../cash";
 import type { CashEntry, CourierCash } from "../cash";
 import { moneyText } from "../display";
 import type { CourierRef } from "../types";
@@ -18,8 +17,9 @@ import { AmountEditor } from "./amount-editor";
 
 /**
  * Skidka va qo'lda Click — logistika bilan (206 §5, egasi qarori B). Bir kuryer +
- * kun + logistika = bitta yozuv. Logistikalar ma'lum bo'lsa (avvalgi `400`
- * ro'yxati yoki javobdagi `by_logistics`, ikkitadan ko'p) — tanlagich oldindan:
+ * kun + logistika = bitta yozuv. Logistikalar ma'lum bo'lsa (javobdagi
+ * `logistics_choices` — javob 208 F1, avvalgi `400` ro'yxati yoki
+ * `by_logistics`, ikkitadan ko'p — `editorLogistics`) — tanlagich oldindan:
  * maydon tanlangan logistika yozuvini tahrirlaydi, `0` — faqat o'sha yozuvni
  * o'chiradi. Bilinmasa — avvalgidek kuryer-kun summasi; server `400` bilan
  * ro'yxat bersa tanlagich chiqadi va qayta yuboriladi. Jami va bo'linish —
@@ -60,8 +60,7 @@ export function LogisticsEntryEditor({
   warning?: string | null;
   confirmBefore?: (amount: number | null) => string | null;
 }) {
-  // Ikkala maydon (skidka, Click) bir kuryer-kun logistikalarini bo'lishadi.
-  const choices = mergeLogistics(known, entryLogistics(cash.discountEntry), entryLogistics(cash.onlineEntry));
+  const choices = editorLogistics(cash, known);
   const [chosenId, setChosenId] = useState<number | null>(null);
   const { multi, chosen, saved, draftKey } = entryTarget({ choices, chosenId, entry, total });
 

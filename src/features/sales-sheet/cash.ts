@@ -2,7 +2,7 @@ import { fieldErrors } from "@/features/chief/order-action-rules";
 import { ApiError, errorMessage } from "@/lib/api-client";
 import { isEndpointMissing } from "@/lib/api-availability";
 import { parseDate } from "@/lib/format";
-import { mapLogisticsList, mapLogisticsRef } from "@/lib/logistics";
+import { mapLogisticsList, mapLogisticsRef, mergeLogistics } from "@/lib/logistics";
 import type { LogisticsRef } from "@/lib/logistics";
 import { asArray, asInt, asOptionalBool, asOptionalNumber, asOptionalString, asRecord, asString, isRecord } from "@/lib/parse";
 
@@ -113,6 +113,13 @@ export type CourierCash = {
   discountEntry: CashEntry | null;
   /** Qo'lda Click yozuvi (206 §5); obyekt kelmasa — `null`. */
   onlineEntry: CashEntry | null;
+  /**
+   * Kuryer shu kun (davr)da zakazini yetkazgan logistikalar (javob 208 F1,
+   * `logistics_choices`) — `400 fields.logistics` bilan aynan bir xil to'plam,
+   * id tartibida. Ikkita va ko'p bo'lsa skidka/Click maydonida tanlagich
+   * oldindan chiqadi. Kalit kelmasa yoki kesimdan oldingi kun — `[]`.
+   */
+  logisticsChoices: LogisticsRef[];
 };
 
 function mapLogisticsAmount(raw: unknown): LogisticsAmount | null {
@@ -138,6 +145,16 @@ export function entryLogistics(entry: CashEntry | null): LogisticsRef[] {
   if (!entry) return [];
   const refs = entry.byLogistics.map((part) => part.logistics);
   return entry.logistics && !refs.some((ref) => ref.id === entry.logistics?.id) ? [...refs, entry.logistics] : refs;
+}
+
+/**
+ * Skidka/Click maydonidagi logistika tanlovi. Birinchi — serverning
+ * `logistics_choices` (javob 208 F1, id tartibida), keyin avvalgi `400`
+ * ro'yxati (`known`) va yozuvlardagi logistikalar — takrorsiz. Ikkala maydon
+ * (skidka, Click) bir kuryer-kun logistikalarini bo'lishadi.
+ */
+export function editorLogistics(cash: Pick<CourierCash, "logisticsChoices" | "discountEntry" | "onlineEntry">, known: readonly LogisticsRef[]): LogisticsRef[] {
+  return mergeLogistics(cash.logisticsChoices, known, entryLogistics(cash.discountEntry), entryLogistics(cash.onlineEntry));
 }
 
 /**
@@ -219,6 +236,7 @@ export function mapCourierCash(raw: unknown): CourierCash {
     since: asOptionalString(json.since),
     discountEntry: mapCashEntry(json.discount),
     onlineEntry: mapCashEntry(json.online),
+    logisticsChoices: mapLogisticsList(json.logistics_choices),
   };
 }
 

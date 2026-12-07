@@ -161,6 +161,7 @@ describe("yig'indi qoidalari", () => {
     since: null,
     discountEntry: null,
     onlineEntry: null,
+    logisticsChoices: [],
     ...patch,
   });
   const figures = (patch: Partial<SheetFigures>): SheetFigures => ({

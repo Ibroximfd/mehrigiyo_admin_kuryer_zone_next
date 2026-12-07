@@ -11,6 +11,9 @@ import { logisticsChoiceOf } from "./cash";
 const NONE: LogisticsRef[] = [];
 
 /**
+ * Javob 208 F1 dan keyin asosiy manba — javobdagi `logistics_choices`; bu
+ * eslab qolish faqat zaxira (kalitni hali bermaydigan server uchun).
+ *
  * Kuryer-kun logistikalari (206 §5): skidka yoki Click `400` bilan qaytgan
  * tanlov ro'yxati shu kuryer va kun uchun eslab qolinadi — ikkala maydon
  * (skidka, Click) keyingi safar uni oldindan taklif qiladi. Serverdan

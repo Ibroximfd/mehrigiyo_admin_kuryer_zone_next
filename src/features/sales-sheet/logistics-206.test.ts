@@ -4,7 +4,16 @@ import { api, ApiError } from "@/lib/api-client";
 import { ENDPOINTS } from "@/lib/api-constants";
 
 import { addCashReceipt, cashEntryBody, mapCashReceiptResult, saveCourierDiscount, saveCourierOnline } from "./api";
-import { cashErrorText, entryLogistics, entryTarget, logisticsAmountOf, logisticsChoiceOf, mapCashEntry, mapCourierCash } from "./cash";
+import {
+  cashErrorText,
+  editorLogistics,
+  entryLogistics,
+  entryTarget,
+  logisticsAmountOf,
+  logisticsChoiceOf,
+  mapCashEntry,
+  mapCourierCash,
+} from "./cash";
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -144,6 +153,29 @@ describe("hujjat 206 §5: skidka va Click yozuvi logistika bilan", () => {
       ENDPOINTS.chiefSalesSheetOnline,
       expect.objectContaining({ json: { courier_id: 5, date: "2026-12-07", amount: 150_000, logistics_id: 2 } }),
     );
+  });
+});
+
+describe("javob 208 F1: `logistics_choices` — tanlagich oldindan", () => {
+  it("javobdan o'qiladi (id tartibida, takrorsiz); kalit yo'q yoki `[]` — bo'sh", () => {
+    expect(mapCourierCash({ logistics_choices: [TOSHKENT, QOQON, TOSHKENT] }).logisticsChoices).toEqual([TOSHKENT, QOQON]);
+    expect(mapCourierCash({ logistics_choices: [] }).logisticsChoices).toEqual([]);
+    expect(mapCourierCash({}).logisticsChoices).toEqual([]);
+  });
+
+  it("2 va ko'p — `400` kutilmasdan tanlagich; 0 yoki 1 — tanlagich yo'q", () => {
+    const two = mapCourierCash({ logistics_choices: [TOSHKENT, QOQON] });
+    const choices = editorLogistics(two, []);
+    expect(choices).toEqual([TOSHKENT, QOQON]);
+    expect(entryTarget({ choices, chosenId: null, entry: two.discountEntry, total: 0 })).toMatchObject({ multi: true, chosen: null });
+
+    const one = mapCourierCash({ logistics_choices: [QOQON] });
+    expect(entryTarget({ choices: editorLogistics(one, []), chosenId: null, entry: null, total: 0 }).multi).toBe(false);
+  });
+
+  it("server ro'yxati birinchi, keyin avvalgi `400` ro'yxati — takrorsiz", () => {
+    const cash = mapCourierCash({ logistics_choices: [QOQON] });
+    expect(editorLogistics(cash, [TOSHKENT, QOQON])).toEqual([QOQON, TOSHKENT]);
   });
 });
 

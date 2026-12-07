@@ -144,6 +144,7 @@ describe("Telegram matni — oraliq va bitta viloyat", () => {
       since: null,
       discountEntry: null,
       onlineEntry: null,
+      logisticsChoices: [],
     };
     const text = salesSheetTelegram({ ...base, regions: null, totals: { ...base.totals, cash } });
     expect(text).toContain("💰 Topshirishi kerak: 10 565 000 · Topshirdi: —");

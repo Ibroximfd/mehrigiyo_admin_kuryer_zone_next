@@ -93,6 +93,7 @@ describe("Telegram matni — markaz bilan", () => {
     since: null,
     discountEntry: null,
     onlineEntry: null,
+    logisticsChoices: [],
   };
 
   it("sarlavhada markaz; pul topshirig'i (umumiy) yozilmaydi", () => {
