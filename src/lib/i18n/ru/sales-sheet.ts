@@ -252,6 +252,8 @@ export const SALES_SHEET: Dictionary = {
     "Только след: товар и деньги не меняются — товар списывается со склада курьера при доставке заказа.",
   "tuman zonasi o'zgardi": "район сменил зону",
   "belgilanganlar bilan birga": "вместе с отмеченными",
+  // Javob 224 §6 — logist zakazni o'zi boshqa kuryerga berdi.
+  "logist almashtirdi": "сменил логист",
   // Manzillar to'rtga bo'linishi (149-javob Q2) — izoh.
   "— logistdagidek: yetkazildi — zakaz soni (har zakaz 1), qo'shimcha — zakazdagi ortiqcha va logist yozgan manzillar, borganda atkaz — atkaz zakazlar; jami manzil — uchalasi":
     "— как у логиста: доставлено — число заказов (каждый заказ 1), дополнительные — лишние адреса в заказе и записанные логистом, отказ на месте — заказы с отказом; итого адресов — все три",

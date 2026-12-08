@@ -226,7 +226,8 @@ export type CourierSheet = SheetFigures & {
   reassignedAway: ReassignedAway | null;
 };
 
-export const REASSIGN_REASONS = ["manual", "bulk", "zone_pull"] as const;
+/** `logist_reassign` — logist zakazni o'zi boshqa kuryerga berdi (javob 224 §6). */
+export const REASSIGN_REASONS = ["manual", "bulk", "zone_pull", "logist_reassign"] as const;
 export type ReassignReason = (typeof REASSIGN_REASONS)[number];
 
 /**

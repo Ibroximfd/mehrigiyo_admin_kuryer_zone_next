@@ -136,10 +136,12 @@ describe("so'rov parametrlari va fayl nomi (§2, §5)", () => {
 });
 
 describe("o'tkazish sababi (147-javob B4 `reason`)", () => {
-  it("uchala sababning yorlig'i bor, notanish — `null`; rus tilida tarjima qilinadi", () => {
+  it("har sababning yorlig'i bor, notanish — `null`; rus tilida tarjima qilinadi", () => {
     expect(reassignReasonLabel("zone_pull")).toBe("tuman zonasi o'zgardi");
+    // Javob 224 §6: logist o'zi almashtirgan zakaz.
+    expect(reassignReasonLabel("logist_reassign")).toBe("logist almashtirdi");
     expect(reassignReasonLabel(null)).toBeNull();
-    for (const reason of ["manual", "bulk", "zone_pull"] as const) {
+    for (const reason of ["manual", "bulk", "zone_pull", "logist_reassign"] as const) {
       const label = reassignReasonLabel(reason)!;
       expect(translateText(label, "ru")).not.toBe(label);
     }

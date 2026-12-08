@@ -91,6 +91,7 @@ const REASSIGN_REASON_LABELS: Record<ReassignReason, string> = {
   manual: "qo'lda",
   bulk: "belgilanganlar bilan birga",
   zone_pull: "tuman zonasi o'zgardi",
+  logist_reassign: "logist almashtirdi",
 };
 
 /** Nega o'tgan (147-javob B4 `reason`); notanish — `null`. */
