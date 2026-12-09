@@ -37,6 +37,25 @@ export function readTransferEvent(raw: unknown, receivedAt: number = Date.now())
   return { type, orderId, transfer };
 }
 
+/** Bosh kuryerga xabar: sarlavha (tarjima qilinadi) va «#N · A → B» (tarjima qilinmaydi). */
+export type DirectTransferNotice = { title: string; description: string };
+
+export const DIRECT_TRANSFER_TITLE = "Kuryer zakazni boshqa kuryerga berdi";
+
+/**
+ * Kuryer o'zi berdi, logist tasdig'isiz (hujjat 226 §A4) — bosh kuryer xabardor
+ * bo'ladi. Boshqa o'tishlar jim: ro'yxat o'zi yangilanadi.
+ */
+export function directTransferNotice(event: TransferEvent): DirectTransferNotice | null {
+  const { transfer } = event;
+  if (transfer.status !== "approved" || transfer.mode !== "direct") return null;
+  const number = transfer.orderNumber ? `#${transfer.orderNumber}` : "";
+  const from = transfer.fromCourier?.fullName ?? "";
+  const to = transfer.toCourier?.fullName ?? "";
+  const couriers = from || to ? `${from || "—"} → ${to || "—"}` : "";
+  return { title: DIRECT_TRANSFER_TITLE, description: [number, couriers].filter(Boolean).join(" · ") };
+}
+
 /** Bitta o'tish kaliti: so'rov id si + holati. */
 export function transferEventKey(event: TransferEvent): string {
   return `${event.transfer.id}:${event.transfer.status}`;

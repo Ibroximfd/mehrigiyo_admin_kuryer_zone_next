@@ -22,8 +22,8 @@ import { TransferList } from "./transfer-list";
 const BOX = "border-line bg-surface rounded-2xl border";
 
 /**
- * «Kuryer almashish» (hujjat 203 §7.4): bosh kuryer jamoasidagi uzatish so'rovlari —
- * faqat ko'rish, tasdiqlash va rad etish logistda. Filtr (holat, kuryer) URLda.
+ * «Kuryer almashish» (hujjat 203 §7.4, 226 §A4): bosh kuryer jamoasidagi uzatishlar —
+ * faqat ko'rish; kuryer o'zi beradi, eski ochiq so'rovni logist hal qiladi. Filtr (holat, kuryer) URLda.
  * Holatlar: skelet · bo'sh · topilmadi · xato + qayta urinish · oflayn · tayyor.
  * Ro'yxat soket hodisasi bilan o'zi yangilanadi (`CourierTransferLive`).
  */
@@ -134,8 +134,8 @@ function TransferListBody({
     ) : (
       <EmptyView
         Icon={ArrowLeftRight}
-        title="Ochiq so'rov yo'q"
-        description="Kuryer ilovada «Boshqa kuryerga berish» ni bossa, so'rov shu yerda chiqadi. Tasdiqlash va rad etish — logistda."
+        title="Hali uzatish yo'q"
+        description="Kuryer ilovada zakazni «Boshqa kuryerga berish» bilan bersa, shu yerda chiqadi."
         className={BOX}
       />
     );
@@ -157,7 +157,7 @@ function TransferListBody({
         <p className="text-ink-faint border-line border-b px-4 py-2 text-meta">
           {total !== null ? <span>{`${total} ta so'rov`}</span> : null}
           {total !== null ? " · " : null}
-          <span>Tasdiqlash va rad etish — logistda, bu yerda faqat kuzatasiz</span>
+          <span>Kuryerlar zakazni o&apos;zi beradi — bu yerda faqat kuzatasiz</span>
         </p>
         <TransferList rows={rows} />
         <NextPageSentinel

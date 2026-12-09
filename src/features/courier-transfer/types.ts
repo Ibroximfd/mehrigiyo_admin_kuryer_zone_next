@@ -9,13 +9,17 @@ import { asArray, asBool, asOptionalInt, asOptionalNumber, asOptionalString, asR
  * `{count, next, previous, pending_count, results: [§4 + order{…}]}`. Sof modul.
  */
 
-/** Holat filtri — server qiymatlari; `all` — hammasi. Sukut — `pending` (server sukuti ham). */
-export const TRANSFER_STATUS_FILTERS = ["pending", "approved", "rejected", "cancelled", "expired", "auto_closed", "all"] as const;
+/**
+ * Holat filtri — server qiymatlari; `all` — hammasi. Sukut — `all`, birinchi
+ * chip (hujjat 226: kuryer o'zi beradi, yangi `pending` ochilmaydi).
+ */
+export const TRANSFER_STATUS_FILTERS = ["all", "pending", "approved", "rejected", "cancelled", "expired", "auto_closed"] as const;
 export type TransferStatusFilter = (typeof TRANSFER_STATUS_FILTERS)[number];
 
 export const TRANSFER_STATUS_FILTER_LABELS: Record<TransferStatusFilter, string> = {
   pending: "Kutilmoqda",
-  approved: "Tasdiqlangan",
+  // Kuryer o'zi berganlari ham shu yerda (hujjat 226) — logist sayti bilan bir xil so'z.
+  approved: "Uzatilgan",
   rejected: "Rad etilgan",
   // Logist sayti bilan bir xil so'zlar.
   cancelled: "Kuryer qaytarib olgan",
@@ -30,7 +34,7 @@ export type TransferFilters = {
   courierId: number | null;
 };
 
-export const DEFAULT_TRANSFER_FILTERS: TransferFilters = { status: "pending", courierId: null };
+export const DEFAULT_TRANSFER_FILTERS: TransferFilters = { status: "all", courierId: null };
 
 /** Sukutdan farqli filtr bormi — bo'sh ro'yxat «topilmadi» (no-results) bo'ladi, «hali yo'q» (empty) emas. */
 export function hasActiveTransferFilters(filters: TransferFilters): boolean {
