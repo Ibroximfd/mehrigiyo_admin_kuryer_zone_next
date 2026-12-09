@@ -16,19 +16,11 @@ export type TransferStatus = (typeof TRANSFER_STATUSES)[number];
 /** Kuryer, bosh kuryer yoki logist; o'chirilgan bo'lsa `null` (§4). */
 export type TransferPerson = { id: number | null; fullName: string };
 
-/**
- * Uzatish tartibi (hujjat 226 §A1): `direct` — kuryer o'zi berdi, logist
- * tasdig'isiz (darhol `approved`); `approval` — eski tartib. Kalit yo'q yoki
- * notanish — `approval`.
- */
-export type TransferMode = "direct" | "approval";
-
 export type CourierTransfer = {
   id: number;
   orderId: string;
   orderNumber: string;
   status: TransferStatus;
-  mode: TransferMode;
   /** Faqat `auto_closed` da (§3); boshqasida `null`. */
   closeReason: string | null;
   fromCourier: TransferPerson | null;
@@ -86,7 +78,6 @@ export function mapCourierTransfer(
     orderId: asString(raw.order_id),
     orderNumber: asString(raw.order_number),
     status,
-    mode: asString(raw.mode).trim() === "direct" ? "direct" : "approval",
     closeReason: asOptionalString(raw.close_reason),
     fromCourier: mapPerson(raw.from_courier),
     toCourier: mapPerson(raw.to_courier),
@@ -114,16 +105,6 @@ export const TRANSFER_STATUS_LABELS: Record<TransferStatus, string> = {
   expired: "Muddati tugadi",
   auto_closed: "Avtomatik yopildi",
 };
-
-/** Kuryer o'zi bergani (hujjat 226) — logist tasdig'isiz. */
-export function isDirectTransfer(transfer: Pick<CourierTransfer, "status" | "mode">): boolean {
-  return transfer.status === "approved" && transfer.mode === "direct";
-}
-
-/** Qator belgisi: kuryer o'zi bergani — «Uzatildi», qolgani holat bo'yicha. */
-export function transferStatusLabel(transfer: Pick<CourierTransfer, "status" | "mode">): string {
-  return isDirectTransfer(transfer) ? "Uzatildi" : TRANSFER_STATUS_LABELS[transfer.status];
-}
 
 /** Holat nishonchasi rangi — token o'zgaruvchisi. */
 export function transferStatusColor(status: TransferStatus): string {

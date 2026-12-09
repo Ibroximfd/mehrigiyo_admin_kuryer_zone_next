@@ -3,12 +3,11 @@
 import { useQueryClient } from "@tanstack/react-query";
 import type { QueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
-import { toast } from "sonner";
 
 import { listenOperatorSocket } from "@/lib/operator-socket-bus";
 import { queryKeys } from "@/lib/query-keys";
 
-import { acceptTransferEvent, directTransferNotice, readTransferEvent } from "./live";
+import { acceptTransferEvent, readTransferEvent } from "./live";
 import type { SeenTransferEvents } from "./live";
 
 /** Hodisalar to'lqini (beat bir daqiqada bir nechtasini yopadi) — oxirgisidan keyin bitta qayta so'rov. */
@@ -44,8 +43,7 @@ function createRefresher(queryClient: QueryClient) {
  * ro'yxat va menyudagi son (serverdan), zakaz detali (tarix qatorlari, belgi) va
  * zakaz ro'yxatlari (belgi; tasdiqda kuryer B ga o'tadi) qayta so'raladi.
  * Uzilishdan keyin ham — uzilish paytidagi hodisalar qaytmaydi.
- * Ro'yxatning o'zi mahalliy tahrirlanmaydi: tartib va son serverniki. Kuryer
- * zakazni o'zi bersa (hujjat 226 §A4) — qisqa xabar (toast).
+ * Ro'yxatning o'zi mahalliy tahrirlanmaydi: tartib va son serverniki.
  *
  * Soket alohida ochilmaydi — chat soketi (`staff-chat/use-chat-live`) hodisani
  * `operator-socket-bus` orqali beradi. Faqat server bo'limni bilganda tinglanadi
@@ -66,9 +64,6 @@ export function useCourierTransferLive(enabled: boolean) {
         const result = acceptTransferEvent(seen, event);
         seen = result.seen;
         if (!result.fresh) return;
-        // Takror tashlangandan keyin — ikki guruhdan kelgan bir hodisa bitta xabar.
-        const notice = directTransferNotice(event);
-        if (notice) toast.info(notice.title, { description: notice.description, duration: 8_000 });
         refresher.schedule(queryKeys.chiefCourierTransfers);
         refresher.schedule(queryKeys.chiefOrderLists);
         if (event.orderId) refresher.schedule(queryKeys.chiefOrderDetail(event.orderId));

@@ -106,7 +106,6 @@ describe("205 E2: tarix qatori shakli", () => {
       closeReason: null,
       actor: "TEST kuryer A",
       transferId: 20601,
-      direct: false,
     });
   });
 

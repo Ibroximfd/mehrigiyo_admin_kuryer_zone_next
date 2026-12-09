@@ -76,16 +76,4 @@ export const COURIER_TRANSFER_203: Dictionary = {
   // ── Javob 205 C2: natijani kim so'ragani («So'radi: Sotuvchi · <ism>») ───
   "So'radi": "Запросил",
   Sotuvchi: "Продавец",
-
-  // ── Hujjat 226: kuryer o'zi beradi, logist tasdig'isiz ───────────────────
-  "Kuryerlaringiz zakazni bir-biriga o'zi beradi — siz kuzatasiz":
-    "Ваши курьеры сами передают заказы друг другу — вы наблюдаете",
-  "Kuryerlar zakazni o'zi beradi — bu yerda faqat kuzatasiz": "Курьеры передают заказы сами — здесь вы только наблюдаете",
-  "Hali uzatish yo'q": "Передач пока нет",
-  "Kuryer ilovada zakazni «Boshqa kuryerga berish» bilan bersa, shu yerda chiqadi.":
-    "Когда курьер передаст заказ в приложении через «Передать другому курьеру», это появится здесь.",
-  Uzatildi: "Передан",
-  Uzatilgan: "Переданные",
-  "Kuryer o'zi berdi": "Курьер передал сам",
-  "Kuryer zakazni boshqa kuryerga berdi": "Курьер передал заказ другому курьеру",
 };
