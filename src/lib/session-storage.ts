@@ -68,6 +68,14 @@ function readLocation(): { lat: number; lng: number } | null {
   return lat !== null && lng !== null ? { lat, lng } : null;
 }
 
+/**
+ * Boshqa oynadagi o'zgarish sessiya egasiga tegadimi (`storage` hodisasi):
+ * token yoki xodim id si; `null` — butun `localStorage` tozalandi.
+ */
+export function isSessionIdentityKey(key: string | null): boolean {
+  return key === null || key === KEYS.token || key === KEYS.id;
+}
+
 export const sessionStorage = {
   get accessToken(): string | null {
     return read(KEYS.token);

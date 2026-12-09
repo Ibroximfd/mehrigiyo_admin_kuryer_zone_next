@@ -3,8 +3,9 @@ import { create } from "zustand";
 import * as authApi from "@/features/auth/api";
 import type { CurrentUser } from "@/features/auth/types";
 import { asRole } from "@/features/auth/types";
+import { crossTabAction, rememberSessionOwner } from "@/lib/account-switch";
 import { ApiError, errorMessage, setOnSessionExpired } from "@/lib/api-client";
-import { sessionStorage } from "@/lib/session-storage";
+import { isSessionIdentityKey, sessionStorage } from "@/lib/session-storage";
 
 /**
  * Sessiya holati — bosh kuryer sayti.
@@ -24,6 +25,12 @@ type AuthState = {
   error: string | null;
   /** `429 too_many_attempts` — shu vaqtgacha (ms) kirish tugmasi o'chiq. */
   retryUntil: number | null;
+  /**
+   * Oxirgi kirish shu sahifada boshqa xodimning sessiyasidan keyin bo'ldi —
+   * xotirada (kesh, hisoblagichlar) uning ma'lumoti qolgan, login sahifasi
+   * panelni to'liq yuklaydi (hujjat 229).
+   */
+  accountSwitched: boolean;
 
   restoreSession: () => void;
   login: (username: string, password: string) => Promise<boolean>;
@@ -32,12 +39,19 @@ type AuthState = {
   clearError: () => void;
 };
 
+/**
+ * Shu sahifa xotirasi kimniki: sessiyasi tiklangan yoki kirgan oxirgi xodim.
+ * Reaktiv emas — faqat kirishdagi qaror uchun.
+ */
+let memoryOwner: string | null = null;
+
 export const useAuthStore = create<AuthState>()((set, get) => ({
   status: "unknown",
   user: null,
   isSubmitting: false,
   error: null,
   retryUntil: null,
+  accountSwitched: false,
 
   restoreSession() {
     if (get().status !== "unknown") return;
@@ -65,6 +79,7 @@ export const useAuthStore = create<AuthState>()((set, get) => ({
       filialLocation: stored.filialLocation,
     };
 
+    memoryOwner = user.id;
     set({ status: "authenticated", user });
   },
 
@@ -90,11 +105,14 @@ export const useAuthStore = create<AuthState>()((set, get) => ({
         filialLocation: result.user.filialLocation,
       });
 
+      const switched = memoryOwner !== null && memoryOwner !== result.user.id;
+      memoryOwner = result.user.id;
       set({
         status: "authenticated",
         user: result.user,
         isSubmitting: false,
         error: null,
+        accountSwitched: switched,
       });
       return true;
     } catch (error) {
@@ -116,6 +134,8 @@ export const useAuthStore = create<AuthState>()((set, get) => ({
   logout() {
     // Operator API'da logout endpointi yo'q — token mahalliy tozalanadi.
     sessionStorage.clear();
+    // O'zi chiqdi — keyingi kirgan (u yoki boshqasi) bosh sahifaga tushadi.
+    rememberSessionOwner(null);
     set({
       status: "unauthenticated",
       user: null,
@@ -127,6 +147,8 @@ export const useAuthStore = create<AuthState>()((set, get) => ({
   sessionExpired() {
     if (get().status === "unauthenticated") return;
     sessionStorage.clear();
+    // Token eskirdi — o'sha xodim qaytsa, qolgan sahifasiga tushadi.
+    rememberSessionOwner(get().user?.id ?? null);
     set({ status: "unauthenticated", user: null });
   },
 
@@ -177,3 +199,30 @@ function loginFailure(error: unknown): {
 
 // Tarmoq qatlami refresh rad etilganda shu callback'ni chaqiradi.
 setOnSessionExpired(() => useAuthStore.getState().sessionExpired());
+
+/*
+ * Boshqa oynada kirish/chiqish (bitta brauzer — bitta sessiya). Saqlash bir
+ * necha kalitni ketma-ket yozadi — hodisalar 50 ms ichida bittaga yig'iladi,
+ * qaror sessiya to'liq yozilgandan keyin olinadi.
+ */
+function syncWithOtherTabs() {
+  const { status, user } = useAuthStore.getState();
+  const storedId = sessionStorage.read()?.id ?? null;
+  const action = crossTabAction({ status, userId: user?.id ?? null }, storedId);
+  if (action === "sign-out") {
+    // Sessiya u oynada allaqachon tozalangan — bu yerda faqat holat. Xotira
+    // egasi qoladi: keyin boshqa xodim kirsa, sahifa to'liq yuklanadi.
+    useAuthStore.setState({ status: "unauthenticated", user: null });
+  } else if (action === "reload") {
+    window.location.reload();
+  }
+}
+
+if (typeof window !== "undefined") {
+  let pending: ReturnType<typeof setTimeout> | undefined;
+  window.addEventListener("storage", (event) => {
+    if (event.storageArea !== window.localStorage || !isSessionIdentityKey(event.key)) return;
+    clearTimeout(pending);
+    pending = setTimeout(syncWithOtherTabs, 50);
+  });
+}

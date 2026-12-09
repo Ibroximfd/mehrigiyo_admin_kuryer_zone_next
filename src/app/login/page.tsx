@@ -17,6 +17,7 @@ import { LOGIN_SCENE } from "@/components/fx/scenes";
 import { TiltCard } from "@/components/fx/tilt-card";
 import { LocaleSwitcher } from "@/components/locale-switcher";
 import { SplashScreen } from "@/components/splash-screen";
+import { landingPath, readSessionOwner } from "@/lib/account-switch";
 import { credentials } from "@/lib/credentials";
 import { DEMO_CREDENTIALS, DEMO_MODE } from "@/lib/demo/mode";
 import { cn } from "@/lib/utils";
@@ -56,6 +57,8 @@ const normalizePhone = (value: string) =>
 
 export default function LoginPage() {
   const status = useAuthStore((state) => state.status);
+  const userId = useAuthStore((state) => state.user?.id ?? null);
+  const accountSwitched = useAuthStore((state) => state.accountSwitched);
   const isSubmitting = useAuthStore((state) => state.isSubmitting);
   const waitSeconds = useRetryCountdown(
     useAuthStore((state) => state.retryUntil),
@@ -74,14 +77,24 @@ export default function LoginPage() {
     if (status === "unknown") restoreSession();
   }, [status, restoreSession]);
 
-  // Kirgan operatorni u ketayotgan sahifaga qaytaramiz (`?from=`), bo'lmasa
-  // boshqaruv paneliga. `app_router.dart` dagi `restore()` ning o'rni.
+  /*
+   * Kirgan xodim bosh sahifaga o'tadi; qolgan sahifasiga (`?from=`) faqat
+   * sessiyasi uzilgan O'SHA xodim qaytadi (`lib/account-switch.ts`).
+   *
+   * Shu oynada akkaunt almashgan bo'lsa — panel to'liq yuklanadi: kesh va
+   * hisoblagichlar oldingi akkauntdan o'tmaydi.
+   */
   useEffect(() => {
-    if (status !== "authenticated") return;
+    if (status !== "authenticated" || userId === null) return;
 
-    const from = new URLSearchParams(window.location.search).get("from");
-    router.replace(from && from.startsWith("/") ? from : "/");
-  }, [status, router]);
+    const target = landingPath({
+      from: new URLSearchParams(window.location.search).get("from"),
+      userId,
+      owner: readSessionOwner(),
+    });
+    if (accountSwitched) window.location.replace(target);
+    else router.replace(target);
+  }, [status, userId, accountSwitched, router]);
 
   /**
    * Brauzer saqlagan hisob bilan jim kirish: Chrome'da "avtomatik kirish"
