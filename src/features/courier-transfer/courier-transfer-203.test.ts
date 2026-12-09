@@ -14,12 +14,19 @@ import {
   transferCloseText,
   transferMinutesLeft,
   TRANSFER_STATUS_LABELS,
+  transferStatusLabel,
   UNKNOWN_CLOSE_TEXT,
 } from "@/features/orders/courier-transfer";
 import { mapLogistOrder } from "@/features/orders/types";
 import { translateText } from "@/lib/i18n/translate";
 
-import { acceptTransferEvent, readTransferEvent, SEEN_TRANSFER_EVENTS_LIMIT, transferEventKey } from "./live";
+import {
+  acceptTransferEvent,
+  directTransferNotice,
+  readTransferEvent,
+  SEEN_TRANSFER_EVENTS_LIMIT,
+  transferEventKey,
+} from "./live";
 import type { SeenTransferEvents } from "./live";
 import {
   DEFAULT_TRANSFER_FILTERS,
@@ -219,12 +226,12 @@ describe("203 §7.1 — ro'yxat", () => {
     expect(visibleTransferRows([...first.rows, ...second.rows]).map((row) => row.transfer.id)).toEqual([9, 8, 7]);
   });
 
-  it("filtr: sukut — `pending`; boshqa holat yoki kuryer — «topilmadi» holati", () => {
+  it("filtr: sukut — `all` (hujjat 226); boshqa holat yoki kuryer — «topilmadi» holati", () => {
     expect(hasActiveTransferFilters(DEFAULT_TRANSFER_FILTERS)).toBe(false);
-    expect(hasActiveTransferFilters({ status: "all", courierId: null })).toBe(true);
-    expect(hasActiveTransferFilters({ status: "pending", courierId: 12 })).toBe(true);
+    expect(hasActiveTransferFilters({ status: "pending", courierId: null })).toBe(true);
+    expect(hasActiveTransferFilters({ status: "all", courierId: 12 })).toBe(true);
     expect(transferSearchParams({ status: "expired", courierId: 12 })).toEqual({ status: "expired", courier_id: 12 });
-    expect(transferSearchParams(DEFAULT_TRANSFER_FILTERS)).toEqual({ status: "pending", courier_id: null });
+    expect(transferSearchParams(DEFAULT_TRANSFER_FILTERS)).toEqual({ status: "all", courier_id: null });
   });
 });
 
@@ -386,6 +393,55 @@ describe("203 §7.2 — tasdiq va qayta biriktirish egizagi (faqat ko'rinish)", 
   it("oddiy (uzatishsiz) almashtirish tegilmaydi", () => {
     const manual = { at: "2026-12-06T10:12:00Z", action: "courier_reassigned", text: "A dan B ga", payload: { ...pair("V2 kuryer 1", "V2 kuryer 2"), reason: "manual" } };
     expect(actions([approvedRow("2026-12-06T10:12:00Z"), manual])).toHaveLength(2);
+  });
+});
+
+describe("hujjat 226 — kuryer o'zi beradi, logist tasdig'isiz", () => {
+  const direct = closed("approved", { id: 77, mode: "direct", expires_at: null, decided_at: "2026-12-09T10:00:00Z" });
+
+  it("`mode` o'qiladi; kalit yo'q yoki notanish — eski tartib", () => {
+    expect(mapCourierTransfer(direct)?.mode).toBe("direct");
+    expect(mapCourierTransfer(TRANSFER_JSON)?.mode).toBe("approval");
+    expect(mapCourierTransfer({ ...TRANSFER_JSON, mode: "auto" })?.mode).toBe("approval");
+  });
+
+  it("belgi: o'zi bergani — «Uzatildi», logist tasdiqlagani — avvalgidek", () => {
+    expect(transferStatusLabel(mapCourierTransfer(direct)!)).toBe("Uzatildi");
+    expect(transferStatusLabel(mapCourierTransfer(closed("approved"))!)).toBe(TRANSFER_STATUS_LABELS.approved);
+  });
+
+  it("soket: o'zi bergani — bitta xabar; boshqa o'tish — jim", () => {
+    const event = readTransferEvent({ type: "courier_transfer_updated", order_id: "o", courier_transfer: direct })!;
+    expect(directTransferNotice(event)).toEqual({
+      title: "Kuryer zakazni boshqa kuryerga berdi",
+      description: "#8C3643BA · Aziz Karimov → Bobur Aliyev",
+    });
+    const approved = readTransferEvent({ type: "courier_transfer_updated", courier_transfer: closed("approved") })!;
+    expect(directTransferNotice(approved)).toBeNull();
+    expect(directTransferNotice(readTransferEvent({ type: "courier_transfer_requested", courier_transfer: TRANSFER_JSON })!)).toBeNull();
+  });
+
+  it("tarix: «logist tasdiqladi» emas — kuryer o'zi berdi, kuryer sababi bilan", () => {
+    const detail = mapChiefOrderDetail({
+      id: "x",
+      status: "shipping",
+      history: [
+        {
+          action: "courier_transfer_approved",
+          actor: "Aziz Karimov",
+          payload: { from_courier_name: "Aziz Karimov", to_courier_name: "Bobur Aliyev", reason: "Mashinam buzildi", mode: "direct" },
+        },
+      ],
+    });
+    const history = detail.history[0]?.transfer;
+    expect(history?.direct).toBe(true);
+    expect(transferHistoryTitle(history!)).toBe("Kuryer zakazni boshqa kuryerga berdi");
+    expect(transferHistoryQuote(history!)).toBe("Mashinam buzildi");
+  });
+
+  it("rus tarjimasi", () => {
+    expect(translateText("Uzatildi", "ru")).toBe("Передан");
+    expect(translateText("Kuryer zakazni boshqa kuryerga berdi", "ru")).toBe("Курьер передал заказ другому курьеру");
   });
 });
 

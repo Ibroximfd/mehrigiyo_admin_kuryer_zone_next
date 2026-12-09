@@ -7,10 +7,11 @@ import { StatusPill } from "@/components/kit/status-pill";
 import { TransferCloseReason, TransferPair } from "@/features/chief/components/transfer-parts";
 import {
   closeTextOf,
-  TRANSFER_STATUS_LABELS,
+  isDirectTransfer,
   TRANSFER_TICK_MS,
   transferMinutesLeft,
   transferStatusColor,
+  transferStatusLabel,
 } from "@/features/orders/courier-transfer";
 import type { CourierTransfer } from "@/features/orders/courier-transfer";
 import { useNowTick } from "@/hooks/use-now-tick";
@@ -116,13 +117,17 @@ function OrderCell({ transfer, order }: { transfer: CourierTransfer; order: Tran
   );
 }
 
-/** Holat: ochiq — qolgan daqiqa; yopiq — natija, logist, izoh yoki yopilish sababi. */
+/**
+ * Holat: ochiq — qolgan daqiqa; yopiq — natija, logist, izoh yoki yopilish
+ * sababi; kuryer o'zi bergani (hujjat 226) — «Kuryer o'zi berdi».
+ */
 function StatusCell({ transfer, now }: { transfer: CourierTransfer; now: Date }) {
   const left = transferMinutesLeft(transfer, now);
   const decidedBy = transfer.decidedBy?.fullName || null;
   return (
     <span className="flex flex-col items-start gap-1">
-      <StatusPill label={TRANSFER_STATUS_LABELS[transfer.status]} color={transferStatusColor(transfer.status)} size="sm" />
+      <StatusPill label={transferStatusLabel(transfer)} color={transferStatusColor(transfer.status)} size="sm" />
+      {isDirectTransfer(transfer) ? <span className="text-ink-muted text-meta">Kuryer o&apos;zi berdi</span> : null}
       {left === null ? null : left > 0 ? (
         <span className="text-warn tabular text-meta font-medium">{`${left} daq qoldi`}</span>
       ) : (

@@ -24,6 +24,8 @@ export type TransferHistory = {
   closeReason: string | null;
   /** Qatorni yozgan (A, logist); seed yoki tizim qatorida `null`. */
   actor: string | null;
+  /** Kuryer o'zi berdi, logist tasdig'isiz (hujjat 226): `mode: "direct"` — qatorda yoki `payload` da. */
+  direct: boolean;
   /**
    * Qaysi so'rov (205 E3): `courier_transfer_id` — qatorda yoki `payload` da.
    * Tasdiq va qayta biriktirish juftligi shu bo'yicha; eski qatorda `null`.
@@ -52,6 +54,9 @@ export const TRANSFER_HISTORY_LABELS: Readonly<Record<string, string>> = {
 
 /** Tasdiqdagi qayta biriktirish — server `text` i o'rniga (u oddiy almashtirishdagidek yozadi). */
 const REASSIGNED_TITLE = "Kuryer almashdi — logist so'rovni tasdiqladi";
+
+/** Kuryer o'zi bergani (hujjat 226) — «logist tasdiqladi» deyilmaydi. */
+const DIRECT_TITLE = "Kuryer zakazni boshqa kuryerga berdi";
 
 /** Tasdiqdagi qayta biriktirish belgisi (`payload.reason`). */
 export const COURIER_TRANSFER_REASON = "courier_transfer";
@@ -93,20 +98,23 @@ export function mapTransferHistory(row: Json): TransferHistory | null {
     [payload.reason, row.reason].some((value) => asString(value) === COURIER_TRANSFER_REASON);
   const kind = KIND_BY_ACTION[code] ?? (reassigned ? "reassigned" : undefined);
   if (!kind) return null;
+  const direct = text("mode") === "direct";
   return {
     kind,
     fromCourier: person("from_courier"),
     toCourier: person("to_courier"),
     // `reassigned` da `reason` — belgi (`courier_transfer`), kuryer matni emas.
-    reason: kind === "requested" ? text("reason") : null,
-    note: kind === "approved" || kind === "rejected" ? text("note") : null,
+    reason: kind === "requested" || (kind === "approved" && direct) ? text("reason") : null,
+    note: (kind === "approved" && !direct) || kind === "rejected" ? text("note") : null,
     closeReason: kind === "auto_closed" ? text("close_reason") : null,
     actor: personName(row.actor) ?? personName(payload.actor),
     transferId: asOptionalInt(row.courier_transfer_id ?? payload.courier_transfer_id),
+    direct,
   };
 }
 
 export function transferHistoryTitle(history: TransferHistory): string {
+  if (history.direct && (history.kind === "approved" || history.kind === "reassigned")) return DIRECT_TITLE;
   if (history.kind === "reassigned") return REASSIGNED_TITLE;
   return TRANSFER_HISTORY_LABELS[`courier_transfer_${history.kind}`] ?? REASSIGNED_TITLE;
 }
@@ -117,7 +125,7 @@ export function transferHistoryClose(history: TransferHistory): TransferCloseTex
   return transferCloseText(history.closeReason, { from: history.fromCourier, to: history.toCourier });
 }
 
-/** Qatorda ko'rsatiladigan iqtibos: kuryer sababi yoki logist izohi. */
+/** Qatorda ko'rsatiladigan iqtibos: kuryer sababi (so'rov, o'zi bergani) yoki logist izohi. */
 export function transferHistoryQuote(history: TransferHistory): string | null {
   return history.reason ?? history.note;
 }
