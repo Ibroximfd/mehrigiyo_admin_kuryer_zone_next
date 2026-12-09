@@ -54,6 +54,11 @@ export function isFileTooLargeError(error: unknown): boolean {
   return error instanceof ApiError && (error.status === 413 || errorCode(error) === "file_too_large");
 }
 
+/** Endpoint yo'q (eski server) yoki rolga yopiq — qayta urinish foydasiz. */
+export function isChatUnavailable(error: unknown): boolean {
+  return error instanceof ApiError && (error.status === 404 || error.status === 403);
+}
+
 export function isPeerInactiveError(error: unknown): boolean {
   return errorCode(error) === "peer_inactive";
 }

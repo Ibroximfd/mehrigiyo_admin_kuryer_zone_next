@@ -5,7 +5,7 @@ import { queryKeys } from "@/lib/query-keys";
 import type { SocketEvent } from "@/lib/reconnecting-socket";
 
 import {
-  clearPeerUnread,
+  clearChannelUnread,
   markDeletedIn,
   markReadUpTo,
   patchMessage,
@@ -46,9 +46,16 @@ function scheduleRefresh(queryClient: QueryClient, queryKey: readonly unknown[])
   );
 }
 
-/** Ro'yxat va menyudagi son — ikkalasi ham serverdan. */
-export function refreshChatCounts(queryClient: QueryClient): void {
+/** Suhbatdoshlar va kuryerlar guruhi qatorlari — serverdan. */
+function refreshChatRows(queryClient: QueryClient): void {
   scheduleRefresh(queryClient, queryKeys.staffChatPeers);
+  // Guruh yo'q serverda (403/404) har xabarda bekorga so'ralmaydi.
+  if (queryClient.getQueryData(queryKeys.staffChatTeam)) scheduleRefresh(queryClient, queryKeys.staffChatTeam);
+}
+
+/** Ro'yxat va menyudagi son — hammasi serverdan. */
+export function refreshChatCounts(queryClient: QueryClient): void {
+  refreshChatRows(queryClient);
   scheduleRefresh(queryClient, queryKeys.staffChatUnread);
 }
 
@@ -64,8 +71,9 @@ export function readEventMessage(event: SocketEvent): StaffMessage | null {
 }
 
 /**
- * O'qigan kim: lichkada ikki kishi — bosh kuryer (men) va logist. `kind: chief`
- * — boshqa oynam; turi kelmagan eski hodisada login bilan solishtiriladi.
+ * O'qigan kim: lichkada ikki kishi — bosh kuryer (men) va logist; kuryerlar
+ * guruhida ham bosh kuryer bitta (har biriga o'z guruhi). `kind: chief` —
+ * boshqa oynam; turi kelmagan eski hodisada login bilan solishtiriladi.
  */
 export function isOwnRead(event: SocketEvent, username: string | null): boolean {
   const by = asRecord(event.by ?? event.user ?? event.reader);
@@ -134,7 +142,7 @@ export function applyChatEvent(queryClient: QueryClient, event: SocketEvent, con
       updateMessages(queryClient, message.channelId, (data) =>
         patchMessage(data, message.id, () => withKnownRead(data, message)),
       );
-      scheduleRefresh(queryClient, queryKeys.staffChatPeers);
+      refreshChatRows(queryClient);
       return true;
     }
     case "staff_message_deleted": {
@@ -151,7 +159,7 @@ export function applyChatEvent(queryClient: QueryClient, event: SocketEvent, con
       const lastRead = asOptionalInt(event.last_message_id ?? event.last_read_message_id ?? event.message_id);
       if (channelId === null) return false;
       if (isOwnRead(event, context.username)) {
-        clearPeerUnread(queryClient, channelId);
+        clearChannelUnread(queryClient, channelId);
         refreshChatCounts(queryClient);
         return true;
       }
@@ -172,7 +180,7 @@ export function applyChatEvent(queryClient: QueryClient, event: SocketEvent, con
       } else if (type === "staff_profile_updated") {
         scheduleRefresh(queryClient, ["staff-chat", "channel"]);
       }
-      scheduleRefresh(queryClient, queryKeys.staffChatPeers);
+      refreshChatRows(queryClient);
       return true;
     }
     case "staff_reaction": {

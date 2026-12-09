@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeft, FileUp, Link2, LoaderCircle, Receipt, RefreshCw, Unlink } from "lucide-react";
+import { ArrowLeft, FileUp, Link2, LoaderCircle, Receipt, RefreshCw, Unlink, UsersRound } from "lucide-react";
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { DragEvent } from "react";
 import { toast } from "sonner";
@@ -19,6 +19,7 @@ import { presenceLabel } from "../chief-chat";
 import type { ChatPeer, PeerPresence } from "../chief-chat";
 import { groupByDay } from "../display";
 import { staffChatErrorMessage, writeBlockText } from "../error-hints";
+import { isTeamChannel } from "../types";
 import type { StaffChannel, StaffMessage, StaffOrderRef } from "../types";
 import { useChatRoom } from "../use-chat-room";
 import { useToggleReaction } from "../use-reactions";
@@ -40,6 +41,7 @@ const HIGHLIGHT_MS = 1600;
  * suhbatdosh rasmi, ismi, «Logist · filial»; lenta kunlar bo'yicha; pastda
  * yozish maydoni yoki yozish yopiq sababi (185 §3.1). «Logistga yozish» bilan
  * kelgan zakaz kartasi keyingi xabarga biriktiriladi (o'chirib qo'yish mumkin).
+ * Kuryerlar guruhi (228) ham shu xona: sarlavhada guruh nomi va `headerActions`.
  */
 export function ChatRoom({
   channel,
@@ -49,6 +51,7 @@ export function ChatRoom({
   onContextConsumed,
   onBack,
   onOpenOrder,
+  headerActions = null,
 }: {
   channel: StaffChannel;
   peers: readonly ChatPeer[];
@@ -57,6 +60,8 @@ export function ChatRoom({
   onContextConsumed: () => void;
   onBack: () => void;
   onOpenOrder: (orderId: string) => void;
+  /** Sarlavhadagi qo'shimcha tugmalar (guruhda — ovoz va a'zolar). */
+  headerActions?: React.ReactNode;
 }) {
   const room = useChatRoom(channel.id);
   const { messages, timeline } = room;
@@ -77,7 +82,8 @@ export function ChatRoom({
 
   const days = useMemo(() => groupByDay(timeline), [timeline]);
   const writeBlock = writeBlockText(channel, peerInactive);
-  const title = channel.peer?.fullName || channel.title || "Logist";
+  const isTeam = isTeamChannel(channel);
+  const title = channel.peer?.fullName || channel.title || (isTeam ? "Kuryerlar" : "Logist");
   // Onlayn holat `peers/` keshidan (205 A4) — soket uni jonli yangilaydi.
   const presence =
     peers.find((peer) => peer.kind === channel.peer?.kind && peer.peerId === channel.peer?.id)?.presence ?? null;
@@ -156,7 +162,8 @@ export function ChatRoom({
       setEditing(message);
     },
     onDelete: setDeleting,
-    onForward: setForwarding,
+    // Yo'naltirish — faqat logist lichkalari orasida (185 §3.7a).
+    onForward: isTeam ? undefined : setForwarding,
     onReact: react,
     onRetry: room.retry,
     onDiscard: room.discard,
@@ -199,6 +206,7 @@ export function ChatRoom({
         </div>
       ) : null}
       <ChatRoomHeader channel={channel} title={title} presence={presence} onBack={onBack}>
+        {headerActions}
         <button
           type="button"
           aria-label="Xabarlarni yangilash"
@@ -321,7 +329,7 @@ export function ChatRoom({
 /**
  * Xona sarlavhasi: suhbatdosh rasmi (onlayn nuqtasi bilan), ismi va «Logist ·
  * filial · Onlayn» (205 A4; holat noma'lum — faqat rol va filial). Qoralama
- * xona (205 A1.3) ham shu sarlavhani ishlatadi.
+ * xona (205 A1.3) ham shu sarlavhani ishlatadi. Guruhda — belgi va «Guruh chati».
  */
 export function ChatRoomHeader({
   channel,
@@ -347,15 +355,22 @@ export function ChatRoomHeader({
       >
         <ArrowLeft className="size-5" />
       </button>
-      <WithOnlineDot online={presence?.online ?? false}>
-        <InitialsAvatar name={title} personId={channel.peer?.id ?? null} src={channel.peer?.avatarUrl} size="lg" />
-      </WithOnlineDot>
+      {isTeamChannel(channel) ? (
+        <span aria-hidden className="bg-brand-soft text-brand flex size-11 shrink-0 items-center justify-center rounded-full">
+          <UsersRound className="size-5" />
+        </span>
+      ) : (
+        <WithOnlineDot online={presence?.online ?? false}>
+          <InitialsAvatar name={title} personId={channel.peer?.id ?? null} src={channel.peer?.avatarUrl} size="lg" />
+        </WithOnlineDot>
+      )}
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-        <h2 className="text-ink text-lg2 truncate font-bold" data-no-translit>
+        {/* Guruh nomi — tizim matni (tarjima qilinadi), odam ismi — yo'q. */}
+        <h2 className="text-ink text-lg2 truncate font-bold" data-no-translit={isTeamChannel(channel) ? undefined : true}>
           {title}
         </h2>
         <span className="text-ink-muted truncate text-dense">
-          <span>{channel.peer?.roleLabel || "Logist"}</span>
+          <span>{isTeamChannel(channel) ? "Guruh chati" : channel.peer?.roleLabel || "Logist"}</span>
           {channel.peer?.filial?.name ? (
             <>
               {" · "}

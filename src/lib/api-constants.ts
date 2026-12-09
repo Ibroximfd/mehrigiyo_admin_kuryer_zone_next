@@ -211,6 +211,9 @@ export const ENDPOINTS = {
   staffChatLookup: "/staff-chat/lookup/",
   staffChannels: "/staff-chat/channels/",
   staffDirectChannel: "/staff-chat/channels/direct/",
+  /** Kuryerlar guruhi — bosh kuryer va o'z kuryerlari (hujjat 228). */
+  staffTeamChannel: "/staff-chat/channels/team/",
+  staffTeamMembers: "/staff-chat/channels/team/members/",
   /** Hujjat 205 A1.3: birinchi xabar bilan lichka ochish (xabar o'tmasa kanal yaratilmaydi). */
   staffDirectMessages: "/staff-chat/channels/direct/messages/",
   staffChannel: (channelId: number) => `/staff-chat/channels/${channelId}/`,

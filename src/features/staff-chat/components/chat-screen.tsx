@@ -11,7 +11,6 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useChiefMe } from "@/features/chief/use-chief-me";
 import { useOnlineStatus } from "@/hooks/use-online-status";
-import { ApiError } from "@/lib/api-client";
 import { isEndpointMissing } from "@/lib/api-availability";
 import { queryKeys } from "@/lib/query-keys";
 import { ROUTES } from "@/lib/routes";
@@ -31,14 +30,17 @@ import {
   withPeerConversation,
 } from "../direct-draft";
 import type { DirectTarget } from "../direct-draft";
-import { staffChatErrorMessage } from "../error-hints";
+import { isChatUnavailable, staffChatErrorMessage } from "../error-hints";
 import type { StaffChannel } from "../types";
+import { useTeamChannel } from "../use-team-chat";
 import { moveComposerText } from "../use-direct-draft";
 import type { DraftOpened } from "../use-direct-draft";
 import { ChatPeerList } from "./chat-peer-list";
 import { ChatRoom } from "./chat-room";
 import { DraftChatRoom } from "./draft-chat-room";
 import { NewChatPanel } from "./new-chat-panel";
+import { TeamChannelSlot } from "./team-channel-row";
+import { TeamRoomActions } from "./team-room-actions";
 
 /** Ro'yxatdagi suhbatdoshdan — kanal javobi kelguncha xona sarlavhasi uchun. */
 function channelFromPeer(peer: ChatPeer, channelId: number): StaffChannel {
@@ -69,18 +71,13 @@ function channelFromPeer(peer: ChatPeer, channelId: number): StaffChannel {
  */
 export const PEERS_PRESENCE_REFRESH_MS = 60_000;
 
-/** Endpoint yo'q yoki rolga yopiq — qayta urinish foydasiz. */
-function isPermanent(error: unknown): boolean {
-  return error instanceof ApiError && (error.status === 404 || error.status === 403);
-}
-
 /**
- * Logistlar bilan chat (hujjat 179 §F.2): chapda logistlar, o'ngda lichka.
+ * Chat (hujjat 179 §F.2, 228): chapda kuryerlar guruhi va logistlar, o'ngda xona.
  * Telefonda bittadan: ro'yxat yoki ochiq suhbat. Holat URLda: `?channel=`;
  * zakaz tafsilotidagi «Logistga yozish» — `&attach=&attach_no=` (karta
  * birinchi xabarga). Lichkasi yo'q logistga — `?to=staff:12` (205 A1.3):
  * kanal ochilmaydi, qoralama xona; kanal birinchi xabar bilan yaratiladi.
- * Guruh, zakaz, lid muhokamalari bosh kuryerda yo'q.
+ * Xodimlar guruhi, zakaz, lid muhokamalari bosh kuryerda yo'q.
  */
 export function ChatScreen() {
   const queryClient = useQueryClient();
@@ -101,9 +98,9 @@ export function ChatScreen() {
     queryKey: queryKeys.staffChatPeers,
     queryFn: ({ signal }) => fetchChatPeers(null, signal),
     staleTime: 30_000,
-    retry: (count, error) => !isPermanent(error) && count < 2,
+    retry: (count, error) => !isChatUnavailable(error) && count < 2,
     // 205 A4: «Faol edi …» eskirmasin — ekran ochiq turganda.
-    refetchInterval: (query) => (isPermanent(query.state.error) ? false : PEERS_PRESENCE_REFRESH_MS),
+    refetchInterval: (query) => (isChatUnavailable(query.state.error) ? false : PEERS_PRESENCE_REFRESH_MS),
   });
 
   // O'z hubimiz logistlari tepada (192 §2.3); `chief/me` ChiefGate'da allaqachon keshda.
@@ -115,12 +112,16 @@ export function ChatScreen() {
   const suggestions = useMemo(() => newChatMatches(allRows, conversations, search), [allRows, conversations, search]);
   const activeRow = channelId === null ? null : (allRows.find((row) => row.channelId === channelId) ?? null);
 
+  // Kuryerlar guruhi (228) — kanal javobi tayyor, alohida so'ralmaydi.
+  const teamChat = useTeamChannel();
+  const openTeam = channelId !== null && teamChat.channel?.id === channelId ? teamChat.channel : null;
+
   const channel = useQuery({
     queryKey: queryKeys.staffChatChannel(channelId ?? 0),
     queryFn: ({ signal }) => fetchStaffChannel(channelId ?? 0, signal),
-    enabled: channelId !== null,
+    enabled: channelId !== null && openTeam === null,
     staleTime: 30_000,
-    retry: (count, error) => !isPermanent(error) && count < 2,
+    retry: (count, error) => !isChatUnavailable(error) && count < 2,
   });
 
   /*
@@ -186,12 +187,17 @@ export function ChatScreen() {
     void setParams({ channel: null, to: directTargetParam(peerTarget(row.peer)), attach: null, attach_no: null });
   };
 
+  const selectTeam = (team: StaffChannel) => {
+    setComposing(false);
+    void setParams({ channel: team.id, to: null, attach: null, attach_no: null });
+  };
+
   const closeRoom = () => void setParams({ channel: null, to: null, attach: null, attach_no: null });
 
   // Kanal javobida suhbatdosh bo'lmasa (eski server) — ro'yxatdagisidan.
   const active: StaffChannel | null =
-    channelId === null
-      ? null
+    channelId === null || openTeam
+      ? openTeam
       : channel.data
         ? channel.data.peer || !activeRow
           ? channel.data
@@ -252,6 +258,15 @@ export function ChatScreen() {
             onRetry={() => void peers.refetch()}
             onCompose={() => setComposing(true)}
             isRefreshing={peers.isRefetching}
+            pinned={
+              <TeamChannelSlot
+                channel={teamChat.channel}
+                state={teamChat.state}
+                active={openTeam !== null}
+                onSelect={selectTeam}
+                onRetry={() => void teamChat.refetch()}
+              />
+            }
           />
         )}
       </aside>
@@ -263,7 +278,8 @@ export function ChatScreen() {
             key={active.id}
             channel={active}
             peers={peers.data ?? []}
-            peerInactive={channel.data?.peer?.isActive === false}
+            peerInactive={!openTeam && channel.data?.peer?.isActive === false}
+            headerActions={openTeam ? <TeamRoomActions channel={openTeam} /> : null}
             contextOrder={contextOrder}
             onContextConsumed={() => void setParams({ attach: null, attach_no: null })}
             onBack={closeRoom}
@@ -289,7 +305,7 @@ export function ChatScreen() {
         ) : channelId !== null && channel.isError ? (
           <ErrorView
             message={staffChatErrorMessage(channel.error, "Chatni yuklab bo'lmadi")}
-            onRetry={isPermanent(channel.error) ? undefined : () => void channel.refetch()}
+            onRetry={isChatUnavailable(channel.error) ? undefined : () => void channel.refetch()}
             className="h-full"
           />
         ) : channelId !== null ? (

@@ -92,6 +92,9 @@ export const queryKeys = {
   staffChat: ["staff-chat"] as const,
   staffChatPeers: ["staff-chat", "peers"] as const,
   staffChatUnread: ["staff-chat", "unread"] as const,
+  /** Kuryerlar guruhi (hujjat 228). */
+  staffChatTeam: ["staff-chat", "team"] as const,
+  staffChatTeamMembers: ["staff-chat", "team-members"] as const,
   staffChatChannel: (channelId: number) => ["staff-chat", "channel", channelId] as const,
   staffChatMessages: (channelId: number) => ["staff-chat", "messages", channelId] as const,
   /** Raqam/telefon qidiruvi — `staff-chat` ostida emas: soket uni yangilamaydi. */

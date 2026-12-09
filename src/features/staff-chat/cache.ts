@@ -4,7 +4,7 @@ import { queryKeys } from "@/lib/query-keys";
 
 import type { ChatPeer } from "./chief-chat";
 import { matchesPendingStaffMessage, withServerVoiceData } from "./types";
-import type { StaffMessage, StaffMessagesPage } from "./types";
+import type { StaffChannel, StaffMessage, StaffMessagesPage } from "./types";
 
 /**
  * Lenta keshi — `useInfiniteQuery` sahifalari (`pages[0]` — eng yangisi).
@@ -114,11 +114,14 @@ export function updateMessages(
   return true;
 }
 
-/** Suhbatdosh qatoridagi sonni nolga tushiradi (o'qildi) — ro'yxat so'rovsiz yangilanadi. */
-export function clearPeerUnread(queryClient: QueryClient, channelId: number): void {
+/** Suhbatdosh yoki guruh qatoridagi sonni nolga tushiradi (o'qildi) — ro'yxat so'rovsiz yangilanadi. */
+export function clearChannelUnread(queryClient: QueryClient, channelId: number): void {
   queryClient.setQueryData<ChatPeer[]>(queryKeys.staffChatPeers, (peers) =>
     peers?.map((peer) =>
       peer.channel?.id === channelId && peer.channel.unread > 0 ? { ...peer, channel: { ...peer.channel, unread: 0 } } : peer,
     ),
+  );
+  queryClient.setQueryData<StaffChannel>(queryKeys.staffChatTeam, (team) =>
+    team?.id === channelId && team.unread > 0 ? { ...team, unread: 0 } : team,
   );
 }

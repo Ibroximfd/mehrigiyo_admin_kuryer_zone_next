@@ -60,7 +60,8 @@ export type BubbleActions = {
 function senderRoleLabel(message: StaffMessage): string {
   const sender = message.sender;
   if (!sender) return "";
-  return staffRoleLabel(sender.role) || (sender.kind === "chief" ? "Bosh kuryer" : sender.role ? sender.role : "");
+  // Guruhda kuryer ham yozadi (228) — rol kelmasa turidan.
+  return staffRoleLabel(sender.role) || (sender.kind === "staff" ? sender.role : staffRoleLabel(sender.kind));
 }
 
 /**

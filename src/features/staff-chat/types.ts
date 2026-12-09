@@ -20,8 +20,9 @@ import type { MessageReaction } from "./reactions";
  * Logistlar bilan chat (hujjat 179, backend javobi 185) — model va `fromJson`.
  *
  * Logist saytidagi `features/staff-chat/types.ts` ning bosh kuryerga keragi:
- * faqat `direct` kanal (juftlik «logist ↔ bosh kuryer»). Guruh, zakaz, lid
- * muhokamalari bosh kuryerga yopiq (185 §3.2) — ularning maydonlari yo'q.
+ * `direct` kanal (juftlik «logist ↔ bosh kuryer») va `team` — kuryerlar guruhi
+ * (hujjat 228). Xodimlar guruhi, zakaz, lid muhokamalari bosh kuryerga yopiq
+ * (185 §3.2) — ularning maydonlari yo'q.
  * Kalit nomlari va qoidalar logistdagidek: ikki sayt bir xil ishlasin.
  */
 
@@ -66,7 +67,8 @@ export type StaffChannel = {
   title: string;
   peer: StaffPeer | null;
   unread: number;
-  lastMessage: { text: string; at: string | null } | null;
+  /** `by` — kim yozgani (guruh qatorida ko'rinadi); server bermasa yo'q. */
+  lastMessage: { text: string; at: string | null; by?: string | null } | null;
   state: StaffChannelState;
   /** Yozish ochiqmi (185 §3.1); eski server — `true`. */
   canWrite: boolean;
@@ -237,7 +239,11 @@ export function mapStaffChannel(raw: unknown): StaffChannel {
     peer: mapStaffPeer(json.peer),
     unread: Math.max(0, asInt(json.unread ?? json.unread_count)),
     lastMessage: isRecord(last)
-      ? { text: asString(last.text), at: asOptionalString(last.at ?? last.created_at) }
+      ? {
+          text: asString(last.text),
+          at: asOptionalString(last.at ?? last.created_at),
+          by: asOptionalString(last.by),
+        }
       : null,
     state: mapChannelState(json.me),
     canWrite: asBool(json.can_write, true),
@@ -409,6 +415,11 @@ export function isChiefPairChannel(channel: Pick<StaffChannel, "kind" | "directP
   return channel.directPair === LOGIST_CHIEF_PAIR || channel.peer?.kind === "chief" || channel.peer?.kind === "staff";
 }
 
+/** Kuryerlar guruhi (hujjat 228) — lichka emas: sarlavhasi va a'zolari o'zicha. */
+export function isTeamChannel(channel: Pick<StaffChannel, "kind">): boolean {
+  return channel.kind.toLowerCase() === "team";
+}
+
 /** Mahalliy (serverda hali yo'q) xabar. */
 export function isLocalStaffMessage(message: StaffMessage): boolean {
   return message.id <= 0 || Boolean(message.pending || message.failed);
@@ -451,6 +462,7 @@ const ROLE_LABELS: Record<string, string> = {
   admin: "Admin",
   operator: "Operator",
   chief: "Bosh kuryer",
+  courier: "Kuryer",
   owner: "Rahbar",
 };
 

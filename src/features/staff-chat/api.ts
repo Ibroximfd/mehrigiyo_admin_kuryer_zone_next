@@ -9,12 +9,14 @@ import type { DirectTarget, FirstMessageInput, FirstMessageOutcome, FirstMessage
 import { mapReactions } from "./reactions";
 import type { MessageReaction, ReactionKind } from "./reactions";
 import { currentChatSelf } from "./self";
+import { mapTeamMembers } from "./team";
+import type { TeamMember } from "./team";
 import { mapStaffChannel, mapStaffMessage, mapStaffMessagesPage } from "./types";
 import type { StaffChannel, StaffMessage, StaffMessagesPage, StaffPeerKind } from "./types";
 
 /**
  * Logistlar bilan chat — tarmoq (hujjat 185 §3). Yo'llar logist saytidagi
- * `staff-chat` bilan bir xil; bosh kuryerga faqat o'z lichkalari ochiq.
+ * `staff-chat` bilan bir xil; bosh kuryerga o'z lichkalari va kuryerlar guruhi ochiq.
  */
 
 export const STAFF_PAGE_SIZE = 40;
@@ -143,6 +145,24 @@ export async function fetchStaffChannel(channelId: number, signal?: AbortSignal)
   return mapStaffChannel(raw);
 }
 
+/** Kuryerlar guruhi (hujjat 228) — bitta, server beradi; id saqlab qo'yilmaydi. */
+export async function fetchTeamChannel(signal?: AbortSignal): Promise<StaffChannel> {
+  const raw = await api.get<unknown>(ENDPOINTS.staffTeamChannel, {
+    signal,
+    fallbackError: "Kuryerlar chatini yuklab bo'lmadi",
+  });
+  return { ...mapStaffChannel(raw), kind: "team" };
+}
+
+/** Guruh a'zolari: bosh kuryer va kuryerlar. Tartib serverda. */
+export async function fetchTeamMembers(signal?: AbortSignal): Promise<TeamMember[]> {
+  const raw = await api.get<unknown>(ENDPOINTS.staffTeamMembers, {
+    signal,
+    fallbackError: "A'zolarni yuklab bo'lmadi",
+  });
+  return mapTeamMembers(raw);
+}
+
 export async function fetchStaffMessages(
   channelId: number,
   options: { beforeId?: number | null; signal?: AbortSignal } = {},
@@ -266,12 +286,15 @@ export async function forwardStaffMessage(messageId: number, channelIds: number[
   });
 }
 
-/** Menyudagi son — ovozi o'chirilmagan lichkalar (§3.11). */
+/**
+ * Menyudagi son: ovozi o'chirilmagan lichkalar (`unread`, §3.11) va kuryerlar
+ * guruhi (`team_unread`, 228 — server ularni alohida beradi).
+ */
 export async function fetchStaffUnread(signal?: AbortSignal): Promise<number> {
   const raw = asRecord(
     await api.get<unknown>(ENDPOINTS.staffUnreadCount, { signal, fallbackError: "O'qilmaganlar soni yuklanmadi" }),
   );
-  return Math.max(0, asInt(raw.unread));
+  return Math.max(0, asInt(raw.unread)) + Math.max(0, asInt(raw.team_unread));
 }
 
 /** Xabardagi zakaz raqami yoki telefon (§3.9). */

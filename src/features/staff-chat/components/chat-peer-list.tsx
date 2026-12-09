@@ -44,6 +44,7 @@ export function ChatPeerList({
   onRetry,
   onCompose,
   isRefreshing,
+  pinned = null,
 }: {
   /** Qidiruvga mos yozishmalar. */
   rows: ChiefPeerRow[];
@@ -65,6 +66,8 @@ export function ChatPeerList({
   /** «Yangi chat» — logist tanlash paneli. */
   onCompose: () => void;
   isRefreshing: boolean;
+  /** Ro'yxat tepasida doim turadigan qator — kuryerlar guruhi; qidiruv uni yashirmaydi. */
+  pinned?: React.ReactNode;
 }) {
   const groups = useMemo(() => groupPeerRows(rows, ownFilialId), [rows, ownFilialId]);
   const grouped = state === "ready" && groups.length > 1;
@@ -106,6 +109,7 @@ export function ChatPeerList({
       ) : null}
 
       <div className="scrollbar-thin min-h-0 flex-1 overflow-y-auto px-2 pb-3">
+        {pinned}
         {grouped || state !== "ready" || rows.length === 0 ? null : (
           <p className="text-ink-faint px-2 pt-1 pb-1.5 text-micro uppercase">Chatlar</p>
         )}

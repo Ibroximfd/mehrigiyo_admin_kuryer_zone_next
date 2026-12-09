@@ -14,7 +14,7 @@ import {
   sendStaffFile,
   sendStaffMessage,
 } from "./api";
-import { clearPeerUnread, flattenMessages, markDeletedIn, patchMessage, updateMessages, upsertServerMessage } from "./cache";
+import { clearChannelUnread, flattenMessages, markDeletedIn, patchMessage, updateMessages, upsertServerMessage } from "./cache";
 import type { MessagesData } from "./cache";
 import { lastServerMessageId, mergeTimeline } from "./display";
 import { isFileTooLargeError, staffChatErrorMessage, staffFileProblem } from "./error-hints";
@@ -28,7 +28,7 @@ function revokePreview(message: StaffMessage): void {
 }
 
 /**
- * Bitta lichka: tarix (sahifalab, `before_id`), yuborish navbati, tahrir,
+ * Bitta xona (lichka yoki kuryerlar guruhi): tarix (sahifalab, `before_id`), yuborish navbati, tahrir,
  * o'chirish va o'qildi kursori. Server lentasi — TanStack keshi (soket uni
  * joyida yangilaydi); yuborilayotgan nusxalar — shu xonaning holati: kesh
  * qayta so'ralsa ham ular yo'qolmaydi.
@@ -74,7 +74,7 @@ export function useChatRoom(channelId: number) {
   const markRead = useCallback(() => {
     if (lastId === null || lastId <= lastMarked.current || !isViewingChannel(channelId)) return;
     lastMarked.current = lastId;
-    clearPeerUnread(queryClient, channelId);
+    clearChannelUnread(queryClient, channelId);
     markStaffChannelRead(channelId, lastId)
       .then(() => refreshChatCounts(queryClient))
       .catch(() => {
