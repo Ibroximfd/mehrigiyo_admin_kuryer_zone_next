@@ -36,10 +36,11 @@ export type SheetTelegramInput = {
    */
   courierless?: CourierlessSheet | null;
   /**
-   * Markaz filtri (136-javob): sarlavhada aytiladi; pul topshirig'i va qarz
-   * markazga bo'linmaydi — «Topshirishi kerak · Topshirdi» qatori yozilmaydi.
+   * Filial filtri (136-javob, egasi 2026-12-11) — tanlangan filial nomi: sarlavhada
+   * `title` o'rniga; pul topshirig'i va qarz filialga bo'linmaydi — «Topshirishi
+   * kerak · Topshirdi» qatori yozilmaydi.
    */
-  center?: string | null;
+  filial?: string | null;
   t?: Translate;
 };
 
@@ -133,10 +134,10 @@ function courierLines(couriers: readonly CourierSheet[], products: readonly Shee
 }
 
 function headerLines(input: SheetTelegramInput, t: Translate): string[] {
-  const { range, title, center } = input;
+  const { range } = input;
+  const title = input.filial ?? input.title;
   return [
     title ? `📍 ${t("Sotuv hisoboti")} — ${title}` : `📍 ${t("Sotuv hisoboti")}`,
-    ...(center ? [`🏢 ${t("Markaz")}: ${center}`] : []),
     isSingleDay(range) ? `📅 ${t("Sana")}: ${fullDate(range.dateFrom)}` : `📅 ${t("Davr")}: ${rangeTitle(range)}`,
   ];
 }
@@ -147,7 +148,7 @@ function headerLines(input: SheetTelegramInput, t: Translate): string[] {
  */
 function regionLines(region: RegionGroup, input: SheetTelegramInput, t: Translate): string[] {
   const head = `🗺 ${t(region.name)} · ${t(`${region.couriers.length} ta kuryer`)}`;
-  const handover = !input.center;
+  const handover = !input.filial;
   const addresses = addressLayoutOf(input.totals);
   if (!isSingleDay(input.range)) return [head, ...figureLines(region.totals, input.products, t, addresses, handover)];
   return [
@@ -174,7 +175,7 @@ function courierlessLines(block: CourierlessSheet, products: readonly SheetProdu
  */
 export function salesSheetTelegram(input: SheetTelegramInput): string {
   const t = input.t ?? same;
-  const handover = !input.center;
+  const handover = !input.filial;
   const groups = input.regions
     ? input.regions.map((region) => regionLines(region, input, t))
     : input.couriers.length > 0

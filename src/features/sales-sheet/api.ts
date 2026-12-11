@@ -157,10 +157,15 @@ function saveBlob(blob: Blob, fileName: string) {
   setTimeout(() => URL.revokeObjectURL(url), 10_000);
 }
 
-/** Excel (§5) — fayl serverda yasaladi, sayt o'zi yig'maydi. Markaz — jadvaldagi bilan bir xil. Qaytaradi: fayl nomi. */
+/** Excel so'rovi — ekrandagi filtrlarning o'zi: davr va (tanlangan bo'lsa) filial; filialsiz kalit yo'q. */
+export function salesSheetExportParams(range: SheetRange, salesFilial: string | null = null): Record<string, QueryValue> {
+  return { date_from: range.dateFrom, date_to: range.dateTo, ...(salesFilial ? { sales_filial: salesFilial } : {}) };
+}
+
+/** Excel (§5) — fayl serverda yasaladi, sayt o'zi yig'maydi. Davr va filial — jadvaldagi bilan bir xil. Qaytaradi: fayl nomi. */
 export async function downloadSalesSheetExcel(range: SheetRange, salesFilial: string | null = null): Promise<string> {
   const file = await api.download(ENDPOINTS.chiefSalesSheetExport, {
-    searchParams: { date_from: range.dateFrom, date_to: range.dateTo, sales_filial: salesFilial },
+    searchParams: salesSheetExportParams(range, salesFilial),
     fallbackError: "Excel faylini yuklab bo'lmadi",
   });
   const name = file.fileName ?? salesSheetFileName(range);

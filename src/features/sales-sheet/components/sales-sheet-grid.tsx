@@ -165,6 +165,12 @@ export type SheetActions = {
   } | null;
 };
 
+/** Filial tanlangan jadval (`?branch=`): `salesFilial` — serverga ketgan filtr, `hiddenCouriers` — aloqasi yo'q kuryerlar soni. */
+export type FilialScope = { salesFilial: string | null; hiddenCouriers: number };
+
+/** Filial filtri (`null` — hamma filial): pul topshirig'i umumiy, «Zakazlarini ochish» shu markaz bilan. */
+export const FilialContext = createContext<FilialScope | null>(null);
+
 /**
  * Kunlik sotuv jadvali (hujjat 83 §1–§2, 85 §2; egasi, 2026-11-20 — bosh
  * kuryerning yagona ish joyi): har kuryer — blok, mahsulot — ustun. O'ngda
@@ -371,9 +377,17 @@ function CourierBlock({
   const issue = today ? issueOf(today.plan, id) : null;
   // Tasdiqlanmagan sotuv bo'lsa solishtirilmaydi: u «Qolgan» ga kirgan, sklad qoldig'ida hali bo'lishi mumkin (97 §3).
   const mismatch = issue && !idle && !hasCells(issue.pending) ? closingMismatch(courier.closing, issue.onHand, products) : [];
+  // «Zakazlar»da filtr bitta markaz bo'yicha — bir nechta markazli filialda (Qo'qon) hamma zakazi ochiladi.
+  const center = useContext(FilialContext)?.salesFilial ?? null;
   const ordersHref = issue
     ? oneOffHref(ROUTES.orders, { scope: "active", courier: id })
-    : oneOffHref(ROUTES.orders, { scope: "delivered", courier: id, from: range.dateFrom, to: range.dateTo });
+    : oneOffHref(ROUTES.orders, {
+        scope: "delivered",
+        courier: id,
+        from: range.dateFrom,
+        to: range.dateTo,
+        ...(center !== null && !center.includes(",") ? { center } : {}),
+      });
   return (
     <tbody>
       <FigureRows
@@ -635,6 +649,7 @@ function MoneyCells({
   const cash = figures.cash;
   const editing = edit !== null && cash !== null;
   const withCard = useContext(CardColumnContext);
+  const common = useContext(FilialContext) !== null;
   // 215: «Oldim»dan beri — sotuv va pul shu blokdan; blok kelmagan qatorda «—» (`null`).
   const block = since?.block ?? null;
   const sinceFee = block?.feeAmount ?? null;
@@ -691,15 +706,17 @@ function MoneyCells({
         <span className="block text-fine whitespace-nowrap">
           {own
             ? "pul sizda"
-            : since
-              ? sinceDebtText(block?.debt ?? null)
-              : money.openingDebt !== null && money.openingDebt > 0
-                ? `o'tgan qarz ${groupThousands(money.openingDebt)} bilan`
-                : "kuryer topshiradi"}
+            : common
+              ? "umumiy"
+              : since
+                ? sinceDebtText(block?.debt ?? null)
+                : money.openingDebt !== null && money.openingDebt > 0
+                  ? `o'tgan qarz ${groupThousands(money.openingDebt)} bilan`
+                  : "kuryer topshiradi"}
         </span>
       </td>
       <td rowSpan={rowSpan} className={cn(MONEY, surface, "text-right")}>
-        <Handed money={money} />
+        <Handed money={money} common={common} />
         {editing && edit.actions ? (
           <ReceiptAction action={cashAction(cash, { single: true, canAccept: edit.actions.canAccept })} courier={edit.courier} onOpen={edit.actions.onReceipt} />
         ) : null}
@@ -791,14 +808,16 @@ function addressHint(figures: Pick<SheetFigures, "pendingAddresses">): string | 
   return figures.pendingAddresses > 0 ? "Manzil kuryer bosgan zahoti hisoblangan, logist tasdig'ida aniqlashadi" : undefined;
 }
 
-/** «Topshirdi» — kuryerdan olingan pul («Oldim»), ostida qolgan qarz (ertaga o'tadi). Blok kelmasa — «—». */
-function Handed({ money }: { money: SheetMoney }) {
+/** «Topshirdi» — kuryerdan olingan pul («Oldim»), ostida qolgan qarz (ertaga o'tadi). Blok kelmasa — «—». `common` — filial tanlangan: pul umumiy. */
+function Handed({ money, common }: { money: SheetMoney; common: boolean }) {
   return (
     <>
       <span className={cn("tabular block text-body font-semibold whitespace-nowrap", money.received ? "text-ink" : "text-ink-faint")}>
         {money.received ? groupThousands(money.received) : "—"}
       </span>
-      {money.debt !== null && money.debt > 0 ? (
+      {common ? (
+        <span className="text-ink-faint block text-fine">umumiy</span>
+      ) : money.debt !== null && money.debt > 0 ? (
         <span className="text-danger block text-fine font-medium whitespace-nowrap">{`qoldi ${groupThousands(money.debt)}`}</span>
       ) : money.debt !== null && money.due !== null && money.due > 0 ? (
         <span className="text-ok block text-fine font-medium">to&apos;liq</span>

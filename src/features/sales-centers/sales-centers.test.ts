@@ -68,7 +68,7 @@ describe("markaz so'rovlarga ketadi", () => {
   });
 });
 
-describe("Telegram matni — markaz bilan", () => {
+describe("Telegram matni — filial bilan", () => {
   const range = { dateFrom: "2026-11-16", dateTo: "2026-11-16" };
   const sheet = mapSalesSheet(demoSalesSheet({ ...range, courierId: null, withDays: false }, "2026-11-20"));
   const base = { title: "Qo'qon filiali", range, products: sheet.products, couriers: sheet.couriers, totals: sheet.totals, regions: null };
@@ -96,17 +96,16 @@ describe("Telegram matni — markaz bilan", () => {
     logisticsChoices: [],
   };
 
-  it("sarlavhada markaz; pul topshirig'i (umumiy) yozilmaydi", () => {
+  it("sarlavhada tanlangan filial; pul topshirig'i (umumiy) yozilmaydi", () => {
     const totals = { ...base.totals, cash };
     expect(salesSheetTelegram({ ...base, totals })).toContain("💰 Topshirishi kerak");
-    const lines = salesSheetTelegram({ ...base, totals, center: "Mehrigiyo Qo'qon 2" }).split("\n");
-    expect(lines[1]).toBe("🏢 Markaz: Mehrigiyo Qo'qon 2");
+    const lines = salesSheetTelegram({ ...base, totals, filial: "Mehrigiyo Qo'qon 2" }).split("\n");
+    expect(lines[0]).toBe("📍 Sotuv hisoboti — Mehrigiyo Qo'qon 2");
     expect(lines.some((line) => line.startsWith("💰 "))).toBe(false);
     expect(lines.some((line) => line.startsWith("💵 "))).toBe(true);
   });
 
-  it("markazsiz — avvalgidek", () => {
-    const text = salesSheetTelegram(base);
-    expect(text).not.toContain("Markaz");
+  it("filialsiz — avvalgidek", () => {
+    expect(salesSheetTelegram(base).split("\n")[0]).toBe("📍 Sotuv hisoboti — Qo'qon filiali");
   });
 });

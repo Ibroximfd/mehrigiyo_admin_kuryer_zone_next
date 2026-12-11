@@ -12,10 +12,19 @@ import { downloadSalesSheetExcel } from "../api";
 import type { SheetRange } from "../period";
 
 /**
- * «Excel yuklab olish» — ochiq turgan davr bilan (hujjat 83 §5). Fayl egasi
+ * «Excel yuklab olish» — ochiq turgan davr va filial bilan (hujjat 83 §5, 136). Fayl egasi
  * jadvali ko'rinishida serverda yasaladi; sayt o'zi yig'maydi — format bitta joyda.
  */
-export function SheetExcelButton({ range, salesFilial = null }: { range: SheetRange; salesFilial?: string | null }) {
+export function SheetExcelButton({
+  range,
+  salesFilial = null,
+  disabled = false,
+}: {
+  range: SheetRange;
+  /** Tanlangan filial (`sales_filial`) — fayl ham faqat shu filialniki. */
+  salesFilial?: string | null;
+  disabled?: boolean;
+}) {
   const download = useMutation({
     mutationFn: () => downloadSalesSheetExcel(range, salesFilial),
     onSuccess: (name) => toast.success(`Yuklab olindi: ${name}`),
@@ -23,7 +32,7 @@ export function SheetExcelButton({ range, salesFilial = null }: { range: SheetRa
       toast.error(isEndpointMissing(error) ? "Excel serverda hali yoqilmagan" : errorMessage(error, "Excel faylini yuklab bo'lmadi")),
   });
   return (
-    <Button variant="outline" disabled={download.isPending} aria-busy={download.isPending} onClick={() => download.mutate()}>
+    <Button variant="outline" disabled={disabled || download.isPending} aria-busy={download.isPending} onClick={() => download.mutate()}>
       {download.isPending ? <LoaderCircle className="animate-spin" /> : <Download />}
       Excel yuklab olish
     </Button>

@@ -1,8 +1,8 @@
 "use client";
 
-import { ChevronDown, Hourglass, Info, PackageOpen, Table, TriangleAlert } from "lucide-react";
+import { Building2, ChevronDown, Hourglass, Info, PackageOpen, Table, TriangleAlert } from "lucide-react";
 import { parseAsStringLiteral, useQueryState } from "nuqs";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 
 import { KeyFigures } from "@/components/kit/key-figures";
 import { EmptyView } from "@/components/kit/state-views";
@@ -16,9 +16,9 @@ import { LoadRequestsPanel } from "@/features/sklad/components/load-requests-pan
 import type { ChiefSklad, CourierStock } from "@/features/sklad/types";
 import { useChiefSklad } from "@/features/sklad/use-chief-sklad";
 import { useLoadRequests } from "@/features/sklad/use-load-requests";
-import { CenterSelect } from "@/features/sales-centers/components/center-select";
+import { BranchTabs } from "@/features/sales-branches/components/branch-tabs";
+import { useBranchFilter } from "@/features/sales-branches/use-sales-branches";
 import { NotSplitNote } from "@/features/sales-centers/components/not-split-note";
-import { useCenterParam, useSalesCenters } from "@/features/sales-centers/use-sales-centers";
 import { groupThousands, todayIso } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
@@ -26,6 +26,7 @@ import { addressLayoutOf } from "../addresses";
 import { cashWritable, feeDeduction, feeHint, hasCardColumn, sheetMoney } from "../cash-view";
 import type { FeeDeduction } from "../cash-view";
 import { cellText, filledCells, fullDate, moneyText, shortDate } from "../display";
+import { isEmptyFilialSheet, toFilialSheet } from "../filial-view";
 import { idleCouriers, sheetColumns } from "../issue";
 import { isSingleDay } from "../period";
 import type { SheetRange } from "../period";
@@ -38,8 +39,8 @@ import { useSheetPeriod } from "../use-sheet-period";
 import { useSheetRegions } from "../use-sheet-regions";
 import { CashReceiptDialog } from "./cash-receipt-dialog";
 import { ReassignedAwaySection } from "./reassigned-away-section";
-import { SalesSheetGrid } from "./sales-sheet-grid";
-import type { ReturnMode, SheetActions } from "./sales-sheet-grid";
+import { FilialContext, SalesSheetGrid } from "./sales-sheet-grid";
+import type { FilialScope, ReturnMode, SheetActions } from "./sales-sheet-grid";
 import { SheetExcelButton } from "./sheet-excel-button";
 import { SheetPeriodBar } from "./sheet-period-bar";
 import { SheetQueryState } from "./sheet-query-state";
@@ -63,28 +64,30 @@ export type TodayData = {
  * yetishmovchiligi; jadval o'zi yangilanib turadi. Kuryerlar viloyat bo'yicha
  * guruhlanadi (`useSheetRegions`); Telegram matni sarlavhasi — filial nomi.
  *
- * Markaz (136-javob): sotuv, sovg'a, pul va manzillar — markaz bo'yicha; sklad
- * qoldig'i, xizmat haqi, pul topshirig'i va qarz umumiy. Shuning uchun markaz
- * tanlanganda jadval faqat ko'rish uchun: berish, «Oldim», xizmat haqi, Click
- * va skidka — «Hamma markaz» ko'rinishida (aks holda umumiy pul bir markaz
- * sonlari yonida yozilardi).
+ * Filial (136-javob; egasi, 2026-12-11) — jadval ustidagi tugmalar (`BranchTabs`): filial
+ * tanlansa davr, jadval, Telegram matni va Excel shu filial bo'yicha, sonlarni server bo'ladi
+ * (`sales_filial`). Ustunlar — faqat shu filial mahsulotlari, kuryerlar — faqat shu filialga
+ * aloqasi borlari (`filial-view.ts`). Xizmat haqi, pul topshirig'i va qarz filialga bo'linmaydi,
+ * shuning uchun jadval faqat ko'rish uchun: berish, «Oldim», xizmat haqi, Click va skidka —
+ * «Hammasi» ko'rinishida (aks holda umumiy pul bir filial sonlari yonida yozilardi).
  *
- * Ustunlar (egasi, 2026-12-04) — nazoratdagi hamma mahsulot, har davr va markazda bir xil
+ * «Hammasi»da ustunlar (egasi, 2026-12-04) — nazoratdagi hamma mahsulot, har davrda bir xil
  * (`sheetColumns`): sotuvsiz kunda ham jadval nol ustunlar bilan chiziladi; bo'sh holat
  * faqat kuryer ham, mahsulot ham yo'q bo'lsa.
  */
 export function SalesSheetView({ me }: { me: ChiefMe }) {
   const controls = useSheetPeriod();
-  const center = useCenterParam();
-  const { centers } = useSalesCenters();
-  const centerName = center.salesFilial ? (centers?.find((item) => String(item.id) === center.salesFilial)?.name ?? null) : null;
-  const filtered = center.salesFilial !== null;
+  const filter = useBranchFilter();
+  const { salesFilial } = filter;
+  const filtered = salesFilial !== null || filter.waiting;
   // 215: bugun ochiq bo'lsa sukut — kuryerning oxirgi «Oldim»idan beri; «Faqat bugun» — avvalgi kunlik jadval.
   const [view, setView] = useQueryState("v", parseAsStringLiteral(SHEET_VIEWS).withDefault(DEFAULT_SHEET_VIEW));
   const todayDay = controls.period === "day" && controls.isToday;
   const sinceSettlement = wantsSinceSettlement({ view, isToday: todayDay, filtered });
-  const sheet = useSalesSheet(controls.range, center.salesFilial, sinceSettlement);
-  const regions = useSheetRegions(sheet.data);
+  const sheet = useSalesSheet(controls.range, salesFilial, sinceSettlement, !filter.waiting);
+  const shown = useMemo(() => (sheet.data && filtered ? toFilialSheet(sheet.data) : null), [sheet.data, filtered]);
+  const shownSheet = shown?.sheet ?? sheet.data;
+  const regions = useSheetRegions(shownSheet);
   const today = todayIso();
   const isToday = isSingleDay(controls.range) && controls.range.dateFrom === today && !filtered;
   const plan = useIssuePlan(today, isToday);
@@ -97,57 +100,83 @@ export function SalesSheetView({ me }: { me: ChiefMe }) {
       <SheetPeriodBar
         controls={controls}
         dayExtra={
-          // Markaz tanlanganda yo'q: «Oldim»dan beri bloki markazga bo'linmaydi (215 §2).
+          // Filial tanlanganda yo'q: «Oldim»dan beri bloki filialga bo'linmaydi (215 §2).
           todayDay && !filtered ? <SheetViewToggle value={view} onChange={(next) => void setView(next === DEFAULT_SHEET_VIEW ? null : next)} /> : null
         }
       >
-        <CenterSelect value={center.center} onChange={center.setCenter} className="w-48" />
         <SheetTelegramButton
-          sheet={sheet.data}
+          sheet={shownSheet}
           regions={regions}
           range={controls.range}
           title={me.filial?.name || me.seat.fullName}
-          center={centerName}
+          filial={filter.name}
         />
-        <SheetExcelButton range={controls.range} salesFilial={center.salesFilial} />
+        {/* Excel ochiq turgan davr VA filial bilan — fayl serverda yasaladi. */}
+        <SheetExcelButton range={controls.range} salesFilial={salesFilial} disabled={filter.waiting} />
       </SheetPeriodBar>
-      <SheetQueryState
-        query={sheet}
-        deniedTitle="Sotuv jadvali sizga ochilmagan"
-        missingTitle="Sotuv jadvali — server hali chiqarmagan"
-        skeleton={<SheetSkeleton />}
-      >
-        {(data) =>
-          data.couriers.length === 0 &&
-          (todayData === null || idleCouriers(todayData.plan, data, ownCouriers(todayData.sklad)).length === 0) &&
-          columnsOf(data, catalog, todayData).length === 0 ? (
-            <EmptyView
-              Icon={Table}
-              title="Bu davrda sotuv yo'q"
-              description="Kuryerlarga mol berilmagan va yetkazilgan zakaz yo'q. Boshqa kunni yoki kengroq oraliqni tanlang."
-              action={
-                controls.period === "day" ? (
-                  <Button variant="outline" onClick={() => controls.shiftDay(-1)}>
-                    Oldingi kunni ko&apos;rish
-                  </Button>
-                ) : undefined
-              }
-              className="border-line bg-surface rounded-2xl border"
-            />
-          ) : (
-            <SalesSheetBody
-              sheet={data}
-              range={controls.range}
-              regions={regions}
-              onOpenDay={controls.setDay}
-              canAccept={!filtered}
-              today={todayData}
-              readOnly={filtered}
-              catalog={catalog}
-            />
-          )
-        }
-      </SheetQueryState>
+      <BranchTabs filter={filter} />
+      {/* Filial tanlangan-u, tarkibi yuklanmadi — sonlarsiz: tepadagi «Qayta urinish» hal qiladi. */}
+      {filter.failed && filter.waiting ? null : (
+        <SheetQueryState
+          query={sheet}
+          deniedTitle="Sotuv jadvali sizga ochilmagan"
+          missingTitle="Sotuv jadvali — server hali chiqarmagan"
+          skeleton={<SheetSkeleton />}
+        >
+          {(data) =>
+            shown ? (
+              isEmptyFilialSheet(shown.sheet) ? (
+                <EmptyView
+                  Icon={Building2}
+                  title="Bu davrda shu filialda sotuv yo'q"
+                  description="Tanlangan filialning yetkazilgan zakazi yo'q. Boshqa kunni yoki boshqa filialni tanlang."
+                  action={
+                    <Button variant="outline" onClick={() => filter.setBranch(null)}>
+                      Hamma filialni ko&apos;rish
+                    </Button>
+                  }
+                  className="border-line bg-surface rounded-2xl border"
+                />
+              ) : (
+                <SalesSheetBody
+                  sheet={shown.sheet}
+                  range={controls.range}
+                  regions={regions}
+                  onOpenDay={controls.setDay}
+                  catalog={catalog}
+                  filial={{ salesFilial, hiddenCouriers: shown.hiddenCouriers }}
+                />
+              )
+            ) : data.couriers.length === 0 &&
+            (todayData === null || idleCouriers(todayData.plan, data, ownCouriers(todayData.sklad)).length === 0) &&
+            columnsOf(data, catalog, todayData).length === 0 ? (
+              <EmptyView
+                Icon={Table}
+                title="Bu davrda sotuv yo'q"
+                description="Kuryerlarga mol berilmagan va yetkazilgan zakaz yo'q. Boshqa kunni yoki kengroq oraliqni tanlang."
+                action={
+                  controls.period === "day" ? (
+                    <Button variant="outline" onClick={() => controls.shiftDay(-1)}>
+                      Oldingi kunni ko&apos;rish
+                    </Button>
+                  ) : undefined
+                }
+                className="border-line bg-surface rounded-2xl border"
+              />
+            ) : (
+              <SalesSheetBody
+                sheet={data}
+                range={controls.range}
+                regions={regions}
+                onOpenDay={controls.setDay}
+                canAccept
+                today={todayData}
+                catalog={catalog}
+              />
+            )
+          }
+        </SheetQueryState>
+      )}
     </div>
   );
 }
@@ -159,7 +188,7 @@ type OpenDialog = { kind: "document"; mode: ReturnMode; courier: CourierRef } | 
  * Tayyor holat: asosiy raqamlar, ogohlantirishlar, kirim so'rovlari, jadval va
  * qatorlar izohi; oynalar shu yerda (kuryer qatoridan ochiladi). `today: null`
  * — o'tgan kun yoki oraliq: berish va sklad amallari yo'q, pul amallari faqat
- * bitta kun ochiq bo'lsa (`canAccept` — «Oldim», markaz filtrisiz). `catalog` — nazoratdagi mahsulotlar
+ * bitta kun ochiq bo'lsa (`canAccept` — «Oldim», filial filtrisiz). `catalog` — nazoratdagi mahsulotlar
  * (`null` — katalog yopiq: ustunlar faqat javobdan, bugun — reja va sklad bilan).
  */
 export function SalesSheetBody({
@@ -169,7 +198,7 @@ export function SalesSheetBody({
   onOpenDay,
   canAccept = false,
   today = null,
-  readOnly = false,
+  filial = null,
   catalog = null,
 }: {
   sheet: SalesSheet;
@@ -178,12 +207,13 @@ export function SalesSheetBody({
   onOpenDay: (day: string) => void;
   canAccept?: boolean;
   today?: TodayData | null;
-  /** Markaz filtri (136-javob) — jadval faqat ko'rish uchun, amallar yo'q. */
-  readOnly?: boolean;
+  /** Filial tanlangan — `sheet` shu filialniki (`toFilialSheet`): faqat ko'rish uchun, amallar yo'q. */
+  filial?: FilialScope | null;
   catalog?: readonly TrackedProduct[] | null;
 }) {
   const [open, setOpen] = useState<OpenDialog | null>(null);
   const close = () => setOpen(null);
+  const readOnly = filial !== null;
   const sklad = today?.sklad ?? null;
   // Mol shu ombordan beriladi: rejadagi ombor, bo'lmasa skladning asosiy ombori.
   const locationId = today?.plan?.store.locationId ?? sklad?.store?.id ?? null;
@@ -200,7 +230,7 @@ export function SalesSheetBody({
       : null,
   };
   // Hamma mahsulot ustuni (nol ham); bugun — «Berish kerak» har doim ochiq, reja va sklad mahsulotlari ham.
-  const gridSheet = { ...sheet, products: columnsOf(sheet, catalog, today) };
+  const gridSheet = { ...sheet, products: filial ? filialColumns(sheet, catalog) : columnsOf(sheet, catalog, today) };
   const money = sheetMoney(sheet.totals);
   const fee = feeDeduction(money);
   const withCard = hasCardColumn(sheet.totals);
@@ -230,7 +260,7 @@ export function SalesSheetBody({
           since
             ? { label: "Skidka", value: moneyText(since.block?.discountAmount ?? null), hint: sinceHint }
             : { label: "Skidka", value: moneyText(money.discount), hint: "qo'lda + ball" },
-          // Markaz filtrida xizmat haqi, topshiriq va qarz umumiy (136-javob §4) — izohda aytiladi.
+          // Filial filtrida xizmat haqi, topshiriq va qarz umumiy (136-javob §4) — izohda aytiladi.
           // Hujjat 155: xizmat topshiradigan puldan ayiriladi — qanchasi ayirilganini server aytadi.
           since
             ? { label: "Kuryer xizmati", value: moneyText(since.block?.feeAmount ?? null), hint: sinceHint }
@@ -251,15 +281,21 @@ export function SalesSheetBody({
       <PendingNote sheet={sheet} />
       {today?.plan ? <ShortageNote plan={today.plan} /> : null}
       {sklad ? <LoadRequestsSection /> : null}
-      {readOnly ? (
+      {filial ? (
         <NotSplitNote
           split="sotuv, sovg'a, naqd va onlayn pul, skidka, manzillar."
-          common="sklad qoldig'i, kuryer xizmati, pul topshirig'i va qarz — ular hamma markaz uchun birga. Tahrir va «Oldim» — «Hamma markaz» ko'rinishida."
-        />
+          common="kuryer xizmati, pul topshirig'i va qarz — ular hamma filial uchun birga. Mol berish, pul yozish va «Oldim» — «Hammasi» ko'rinishida."
+        >
+          {filial.hiddenCouriers > 0 ? (
+            <span className="block">{`Bu filial bo'yicha harakati yo'q kuryerlar ko'rsatilmadi: ${filial.hiddenCouriers} ta`}</span>
+          ) : null}
+        </NotSplitNote>
       ) : null}
-      {/* Daftar (sklad) markazga bo'linmaydi — markaz filtrida solishtirish yolg'on farq ko'rsatardi. */}
+      {/* Daftar (sklad) filialga bo'linmaydi — filial filtrida solishtirish yolg'on farq ko'rsatardi. */}
       {readOnly ? null : <ChecksNote sheet={sheet} />}
-      <SalesSheetGrid sheet={gridSheet} range={range} regions={regions} onOpenDay={onOpenDay} actions={readOnly ? null : actions} />
+      <FilialContext value={filial}>
+        <SalesSheetGrid sheet={gridSheet} range={range} regions={regions} onOpenDay={onOpenDay} actions={readOnly ? null : actions} />
+      </FilialContext>
       {sheet.reassignedAway ? <ReassignedAwaySection away={sheet.reassignedAway} multiDay={!isSingleDay(range)} /> : null}
       <SheetLegend
         today={today !== null}
@@ -267,6 +303,7 @@ export function SalesSheetBody({
         addressSplit={addressLayoutOf(sheet.totals).split}
         fee={fee.kind}
         card={withCard}
+        common={readOnly}
       />
       {open?.kind === "receipt" ? <ReceiptDialog sheet={sheet} courier={open.courier} date={range.dateFrom} canAccept={canAccept} onClose={close} /> : null}
       {open?.kind === "document" && sklad ? (
@@ -288,6 +325,12 @@ export function SalesSheetBody({
 function columnsOf(sheet: SalesSheet, catalog: readonly TrackedProduct[] | null, today: TodayData | null): SheetProduct[] {
   const sources = today ? { plan: today.plan, items: today.sklad?.stock.map((row) => row.item) ?? [] } : null;
   return sheetColumns(sheet.products, catalog, sources);
+}
+
+/** Filial ustunlari: faqat `sheet.products` (shu filialniki), tartib — hamma ekrandagi yagona tartib. */
+function filialColumns(sheet: SalesSheet, catalog: readonly TrackedProduct[] | null): SheetProduct[] {
+  const own = new Set(sheet.products.map((product) => product.id));
+  return columnsOf(sheet, catalog, null).filter((product) => own.has(product.id));
 }
 
 /** Bosh kuryerning o'z kuryerlari (`sklad/couriers`) — sklad yuklanmagan bo'lsa bo'sh. */
@@ -508,6 +551,7 @@ function SheetLegend({
   addressSplit,
   fee,
   card,
+  common,
 }: {
   today: boolean;
   addressesOnPress: boolean;
@@ -516,6 +560,8 @@ function SheetLegend({
   fee: FeeDeduction["kind"];
   /** «Karta» ustuni bor (hujjat 175). */
   card: boolean;
+  /** Filial tanlangan: topshiriladigan pul filialga bo'linmaydi. */
+  common: boolean;
 }) {
   return (
     <ul className="text-ink-muted flex flex-col gap-x-6 gap-y-1 text-meta lg:flex-row lg:flex-wrap">
@@ -561,7 +607,7 @@ function SheetLegend({
       )}
       <li>
         <strong className="text-brand font-semibold">Topshirishi kerak</strong>
-        <span>{(card ? DUE_FORMULA_CARD : DUE_FORMULA)[fee]}</span>
+        <span>{common ? " — hamma filial uchun birga, filialga bo'linmaydi" : (card ? DUE_FORMULA_CARD : DUE_FORMULA)[fee]}</span>
       </li>
       {card ? (
         <li>

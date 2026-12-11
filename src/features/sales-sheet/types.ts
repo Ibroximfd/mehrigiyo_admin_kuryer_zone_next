@@ -331,6 +331,11 @@ export type SalesSheet = {
    * xizmat haqi, pul topshirig'i, qarz); filtrsiz — `null`.
    */
   notSplit: NotSplit;
+  /**
+   * Tanlangan filial mahsulotlari (hujjat 232, `filial_products` — id lar): faqat filial filtri bilan.
+   * Server hali bermasa — `null`: ustunlar shu filialda sotilganlaridan (`filial-view.ts`).
+   */
+  filialProducts: number[] | null;
   /** Davrda boshqa kuryerga o'tgan zakazlar, kuryer bo'yicha (147-javob B3.2); eski server — `null`. */
   reassignedAway: SheetReassignedAway | null;
   /**
@@ -580,6 +585,7 @@ export function mapSalesSheet(raw: unknown): SalesSheet {
     addressesOnPress: asRecord(json.totals).pending_in_addresses === true,
     checks: asArray(json.checks).map(mapCheck),
     notSplit: mapNotSplit(json.not_by_sales_filial),
+    filialProducts: Array.isArray(json.filial_products) ? json.filial_products.map((id) => asInt(id)).filter((id) => id > 0) : null,
     reassignedAway: mapSheetReassignedAway(json.reassigned_away),
     sinceMode: json.mode === SINCE_SETTLEMENT_MODE,
   };

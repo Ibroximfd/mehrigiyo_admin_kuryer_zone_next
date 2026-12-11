@@ -12,12 +12,14 @@ import type { SheetRange } from "./period";
 /**
  * Sotuv jadvali. Oldingi davr javobi yangi sana ostida ushlab turilmaydi
  * (`keepPreviousData` yo'q): pul jadvalida eski raqam yangi kun nomi bilan
- * ko'rinmasin — davr almashganda skelet chiqadi. Bugun kirgan davr — jonli.
+ * ko'rinmasin — davr yoki filial almashganda skelet chiqadi. Bugun kirgan davr — jonli.
+ * `enabled: false` — tanlangan filial tarkibi hali noma'lum (`useBranchFilter`).
  */
-export function useSalesSheet(range: SheetRange, salesFilial: string | null = null, sinceSettlement = false) {
+export function useSalesSheet(range: SheetRange, salesFilial: string | null = null, sinceSettlement = false, enabled = true) {
   return useQuery({
     queryKey: queryKeys.chiefSalesSheet(salesSheetParams(range, salesFilial, sinceSettlement)),
     queryFn: ({ signal }) => fetchSalesSheet(range, salesFilial, signal, sinceSettlement),
+    enabled,
     refetchInterval: range.dateTo >= todayIso() ? LIVE_REFETCH_MS : false,
   });
 }

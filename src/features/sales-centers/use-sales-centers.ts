@@ -1,7 +1,6 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { parseAsInteger, useQueryState } from "nuqs";
 import { useMemo } from "react";
 
 import { queryKeys } from "@/lib/query-keys";
@@ -29,15 +28,4 @@ export function useSalesCenters(): { centers: SalesCenter[] | null; choice: bool
 export function useSalesFilialParam(selected: number | null): string | null {
   const { centers } = useSalesCenters();
   return useMemo(() => salesFilialParam(selected, centers), [selected, centers]);
-}
-
-/**
- * «Markaz» tanlovi URLda (`?center=3`) — havola ulashilsa ham o'sha markaz;
- * filtr xotirasi (`FilterMemory`) sahifa bo'yicha eslab qoladi. Sotuv
- * jadvali, Sklad va Reytinglar shu hookdan; Zakazlar — o'z filtrlari ichida.
- */
-export function useCenterParam() {
-  const [center, setCenter] = useQueryState("center", parseAsInteger);
-  const salesFilial = useSalesFilialParam(center);
-  return { center, setCenter: (id: number | null) => void setCenter(id), salesFilial };
 }

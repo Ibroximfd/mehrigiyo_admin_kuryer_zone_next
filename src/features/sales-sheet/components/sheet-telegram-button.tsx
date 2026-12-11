@@ -30,14 +30,14 @@ export function SheetTelegramButton({
   regions,
   range,
   title,
-  center = null,
+  filial = null,
 }: {
   sheet: SalesSheet | undefined;
   regions: readonly RegionGroup[] | null;
   range: SheetRange;
   title: string;
-  /** Markaz filtri nomi (136-javob) — matnda aytiladi. */
-  center?: string | null;
+  /** Tanlangan filial nomi — matn sarlavhasida; hamma filial — `null`. */
+  filial?: string | null;
 }) {
   const [open, setOpen] = useState(false);
   return (
@@ -47,7 +47,7 @@ export function SheetTelegramButton({
         Telegram matni
       </Button>
       {open && sheet ? (
-        <SheetTelegramDialog sheet={sheet} regions={regions} range={range} title={title} center={center} onClose={() => setOpen(false)} />
+        <SheetTelegramDialog sheet={sheet} regions={regions} range={range} title={title} filial={filial} onClose={() => setOpen(false)} />
       ) : null}
     </>
   );
@@ -58,14 +58,14 @@ function SheetTelegramDialog({
   regions,
   range,
   title,
-  center,
+  filial,
   onClose,
 }: {
   sheet: SalesSheet;
   regions: readonly RegionGroup[] | null;
   range: SheetRange;
   title: string;
-  center: string | null;
+  filial: string | null;
   onClose: () => void;
 }) {
   const locale = useLocaleStore((state) => state.locale);
@@ -78,7 +78,7 @@ function SheetTelegramDialog({
     totals: sheet.totals,
     courierless: sheet.courierless,
     regions,
-    center,
+    filial,
     // Matn DOM'ga tushmaydi (nusxalanadi) — yorliqlar shu yerda tanlangan tilga o'giriladi.
     t: (text: string) => translateText(text, locale),
   };
