@@ -196,9 +196,11 @@ function GroupHeader({ group }: { group: PeerRowGroup }) {
   );
 }
 
+/** Matnsiz oxirgi xabar: o'chirilgani — «Xabar o'chirildi» (§16d), media — turi. */
 function previewOf(row: ChiefPeerRow): string {
   if (row.previewText) return row.previewText;
   const last = row.peer.channel?.lastMessage;
+  if (last?.deleted) return "Xabar o'chirildi";
   if (last) return kindLabel(last.kind);
   return "Hali yozishma yo'q";
 }

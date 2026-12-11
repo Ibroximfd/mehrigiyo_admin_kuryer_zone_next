@@ -95,7 +95,7 @@ function TeamChannelRow({
         </span>
         <span className="flex items-center gap-2">
           <span className="text-ink-muted min-w-0 flex-1 truncate text-dense">
-            {last ? <TeamPreview by={last.by ?? null} text={last.text} /> : "Hali yozishma yo'q"}
+            {last ? <TeamPreview by={last.by ?? null} text={last.text} deleted={last.deleted ?? false} /> : "Hali yozishma yo'q"}
           </span>
           {muted ? <BellOff role="img" aria-label="Ovozi o'chirilgan" className="text-ink-faint size-3.5 shrink-0" /> : null}
           {channel.unread > 0 ? (
@@ -114,12 +114,18 @@ function TeamChannelRow({
   );
 }
 
-/** «Ali: matn»; fayl xabarida matn yo'q — «Xabar». */
-function TeamPreview({ by, text }: { by: string | null; text: string }) {
+/** «Ali: matn»; fayl xabarida matn yo'q — «Xabar»; o'chirilgani — «Xabar o'chirildi» (§16d). */
+function TeamPreview({ by, text, deleted }: { by: string | null; text: string; deleted: boolean }) {
   return (
     <>
       {by ? <span data-no-translit>{`${by}: `}</span> : null}
-      {text ? <span data-no-translit>{text}</span> : <span>Xabar</span>}
+      {deleted ? (
+        <span className="italic">Xabar o&apos;chirildi</span>
+      ) : text ? (
+        <span data-no-translit>{text}</span>
+      ) : (
+        <span>Xabar</span>
+      )}
     </>
   );
 }

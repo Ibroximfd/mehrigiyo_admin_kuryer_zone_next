@@ -145,12 +145,19 @@ describe("185 §3.6 — tahrir va o'chirish huquqi", () => {
     expect(canEditStaffMessage({ ...mine, canEdit: false }, NOW)).toBe(false);
   });
 
-  it("begona xabar va mahalliy nusxa — yo'q; eski server — 15 daqiqa", () => {
+  it("begona xabar va mahalliy nusxa — yo'q; §16b: server `can_edit` bermasa — o'z matni muddatsiz", () => {
     expect(canEditStaffMessage({ ...mine, isMine: false }, NOW)).toBe(false);
     expect(canEditStaffMessage({ ...mine, id: -1, pending: true }, NOW)).toBe(false);
-    const legacy = { ...mine, canEdit: null, createdAt: "2026-12-05T11:50:00+05:00" };
+    const legacy = { ...mine, canEdit: null, editableUntil: null, createdAt: "2026-12-05T11:50:00+05:00" };
     expect(canEditStaffMessage(legacy, NOW)).toBe(true);
-    expect(canEditStaffMessage({ ...legacy, createdAt: "2026-12-05T11:00:00+05:00" }, NOW)).toBe(false);
+    expect(canEditStaffMessage({ ...legacy, createdAt: "2026-11-01T11:00:00+05:00" }, NOW)).toBe(true);
+    // Media izohi eski serverda tahrirlanmaydi.
+    expect(canEditStaffMessage({ ...legacy, kind: "image" }, NOW)).toBe(false);
+  });
+
+  it("§16b: 235 §4 — `can_edit: true`, `editable_until: null` — har doim", () => {
+    const forever = { ...mine, canEdit: true, editableUntil: null, createdAt: "2026-01-01T00:00:00+05:00" };
+    expect(canEditStaffMessage(forever, NOW)).toBe(true);
   });
 
   it("o'chirish: server `can_delete`, bo'lmasa o'z xabari", () => {

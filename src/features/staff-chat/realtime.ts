@@ -6,18 +6,22 @@ import type { SocketEvent } from "@/lib/reconnecting-socket";
 
 import {
   clearChannelUnread,
+  findMessage,
   markDeletedIn,
   markReadUpTo,
   patchMessage,
   updateMessages,
   upsertServerMessage,
 } from "./cache";
+import { eventPreview, withPeerPreview, withTeamPreview } from "./channel-preview";
+import type { PreviewTarget, ServerPreview } from "./channel-preview";
 import { applyPresenceEvent, readPresenceEvent } from "./chief-chat";
 import type { ChatPeer } from "./chief-chat";
+import { getOpenChannelId } from "./live";
 import { mapReactions } from "./reactions";
 import { currentChatSelf } from "./self";
 import { mapStaffMessage, withServerVoiceData } from "./types";
-import type { StaffMessage } from "./types";
+import type { StaffChannel, StaffMessage } from "./types";
 
 /**
  * Chat hodisalari (`/ws/operator/`, 185 §3.4) → TanStack kesh. Bosh kuryerga
@@ -107,6 +111,41 @@ function withKnownRead(data: { pages: { messages: StaffMessage[] }[] }, message:
 }
 
 /**
+ * Ro'yxatdagi «oxirgi xabar» tahrir yoki o'chirishdan keyin (egasi,
+ * 2026-12-11 §16d) — lichka qatori (`peers/`) va kuryerlar guruhi. Hodisada
+ * tayyor `last_message` kelsa (235 §4) — o'sha; kelmasa — shu xabar ro'yxatdagi
+ * oxirgisi bo'lsa matni almashtiriladi (vaqt va muallif o'zgarmaydi). O'zim
+ * tahrirlaganda ham shu yo'l — xona chaqiradi. Tarmoqqa chiqilmaydi.
+ */
+export function syncChannelPreview(
+  queryClient: QueryClient,
+  channelId: number,
+  message: PreviewTarget,
+  fromServer?: ServerPreview | null,
+): void {
+  const peers = queryClient.getQueryData<ChatPeer[]>(queryKeys.staffChatPeers);
+  if (peers) {
+    const next = withPeerPreview(peers, channelId, message, fromServer);
+    if (next !== peers) queryClient.setQueryData<ChatPeer[]>(queryKeys.staffChatPeers, next);
+  }
+  const team = queryClient.getQueryData<StaffChannel>(queryKeys.staffChatTeam);
+  if (team) {
+    const next = withTeamPreview(team, channelId, message, fromServer);
+    if (next !== team) queryClient.setQueryData<StaffChannel>(queryKeys.staffChatTeam, next);
+  }
+}
+
+/**
+ * Yopiq kanalga `staff_badge` (§15): xabarning o'zi lentaga kelmadi (soket faqat
+ * ochiq kanalga obuna). Keshdagi tarix eskirdi — ochilganda albatta qayta
+ * so'ralsin, aks holda «o'qildi» eski id bilan ketadi va logistda ✓✓ chiqmaydi.
+ * Hozir so'rov yuborilmaydi.
+ */
+export function markMessagesStale(queryClient: QueryClient, channelId: number): void {
+  void queryClient.invalidateQueries({ queryKey: queryKeys.staffChatMessages(channelId), refetchType: "none" });
+}
+
+/**
  * `staff_presence` (205 A4) — logist onlayn bo'ldi yoki chiqdi. Faqat `peers/`
  * keshi yangilanadi (tarmoqqa chiqilmaydi); kesh hali yo'q — hech narsa.
  */
@@ -142,14 +181,27 @@ export function applyChatEvent(queryClient: QueryClient, event: SocketEvent, con
       updateMessages(queryClient, message.channelId, (data) =>
         patchMessage(data, message.id, () => withKnownRead(data, message)),
       );
-      refreshChatRows(queryClient);
+      // Ro'yxatdagi «oxirgi xabar» ham darhol yangi matnda (§16d).
+      const fromServer = eventPreview(event);
+      syncChannelPreview(queryClient, message.channelId, message, fromServer);
+      // Hodisada tayyor `last_message` bo'lsa (235 §4) — qatorlarni qayta so'rash shart emas.
+      if (fromServer === undefined) refreshChatRows(queryClient);
       return true;
     }
     case "staff_message_deleted": {
       const channelId = asOptionalInt(event.channel_id);
       const messageId = asOptionalInt(event.message_id ?? event.id ?? asRecord(event.message).id);
       if (channelId === null || messageId === null) return false;
+      // Hodisada faqat id — ro'yxat qatorini topish uchun bizdagi nusxa (vaqti, muallifi) kerak.
+      const known = findMessage(queryClient, channelId, messageId);
       updateMessages(queryClient, channelId, (data) => markDeletedIn(data, messageId));
+      syncChannelPreview(
+        queryClient,
+        channelId,
+        { id: messageId, text: "", isDeleted: true, createdAt: known?.createdAt ?? null, sender: known?.sender ?? null },
+        eventPreview(event),
+      );
+      // O'qilmaganlar soni ham o'zgarishi mumkin — sonlar serverdan.
       refreshChatCounts(queryClient);
       return true;
     }
@@ -167,7 +219,12 @@ export function applyChatEvent(queryClient: QueryClient, event: SocketEvent, con
       scheduleRefresh(queryClient, queryKeys.staffChatPeers);
       return true;
     }
-    case "staff_badge":
+    case "staff_badge": {
+      const channelId = asOptionalInt(event.channel_id);
+      if (channelId !== null && channelId !== getOpenChannelId()) markMessagesStale(queryClient, channelId);
+      refreshChatCounts(queryClient);
+      return true;
+    }
     case "staff_channel_unread":
     case "staff_channel_me":
       refreshChatCounts(queryClient);

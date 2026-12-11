@@ -47,7 +47,7 @@ export type StaffPeer = {
   isActive?: boolean;
 };
 
-/** Juftlik belgisi (`direct_pair`) — 48 soatlik tahrir, shaxsiy yozishma. */
+/** Juftlik belgisi (`direct_pair`) — shaxsiy yozishma; tahrir muddatini server hal qiladi (235 §4). */
 export const LOGIST_CHIEF_PAIR = "logist_chief";
 
 /** Juftlikda matn chegarasi (185 §3.7) — `400 text_too_long`. */
@@ -61,6 +61,17 @@ export type StaffChannelState = {
   markedUnread: boolean;
 };
 
+/** Ro'yxatdagi «oxirgi xabar» (kuryerlar guruhi qatori). */
+export type StaffChannelPreview = {
+  /** Xabar id'si — server bersa; tahrir/o'chirishda qator shu bilan topiladi (§16d). */
+  id?: number | null;
+  text: string;
+  at: string | null;
+  by?: string | null;
+  /** Oxirgi xabar o'chirilgan — ro'yxatda «Xabar o'chirildi». */
+  deleted?: boolean;
+};
+
 export type StaffChannel = {
   id: number;
   kind: string;
@@ -68,7 +79,7 @@ export type StaffChannel = {
   peer: StaffPeer | null;
   unread: number;
   /** `by` — kim yozgani (guruh qatorida ko'rinadi); server bermasa yo'q. */
-  lastMessage: { text: string; at: string | null; by?: string | null } | null;
+  lastMessage: StaffChannelPreview | null;
   state: StaffChannelState;
   /** Yozish ochiqmi (185 §3.1); eski server — `true`. */
   canWrite: boolean;
@@ -183,6 +194,11 @@ function asKnownBool(value: unknown): boolean | null {
   return null;
 }
 
+/** Ro'yxatdagi oxirgi xabar o'chirilgan (`deleted` yoki `is_deleted`). */
+export function isDeletedPreview(raw: Record<string, unknown>): boolean {
+  return raw.deleted === true || raw.is_deleted === true;
+}
+
 function positiveOrNull(value: number | null): number | null {
   return value !== null && value > 0 ? value : null;
 }
@@ -240,9 +256,11 @@ export function mapStaffChannel(raw: unknown): StaffChannel {
     unread: Math.max(0, asInt(json.unread ?? json.unread_count)),
     lastMessage: isRecord(last)
       ? {
+          id: asOptionalInt(last.id),
           text: asString(last.text),
           at: asOptionalString(last.at ?? last.created_at),
           by: asOptionalString(last.by),
+          deleted: isDeletedPreview(last),
         }
       : null,
     state: mapChannelState(json.me),
@@ -425,12 +443,13 @@ export function isLocalStaffMessage(message: StaffMessage): boolean {
   return message.id <= 0 || Boolean(message.pending || message.failed);
 }
 
-/** Eski server uchun tahrir oynasi (`can_edit` yo'q) — o'z matni, 15 daqiqa. */
-export const STAFF_EDIT_WINDOW_MS = 15 * 60 * 1000;
-
 /**
- * Tahrir: server `can_edit` bersa — o'sha (juftlikda 48 soat, izoh ham), sahifa
- * ochiq turganda muddat o'tishi mumkin — `editable_until` ham tekshiriladi.
+ * Tahrir — o'z xabari, MUDDATSIZ (egasi, 2026-12-11 §16b; backend 235 §4).
+ * Server `can_edit` bersa — o'sha hal qiladi (izoh ham): `false` — tugma yo'q;
+ * `editable_until` kelsa (eski serverdagi juftlik muddati) — sahifa ochiq
+ * turganda o'tib ketgan muddat ham hisobga olinadi. Server `can_edit` bermasa —
+ * sayt o'zi muddat qo'ymaydi: o'z matni har doim tahrirlanadi, server rad
+ * etsa sababi toast bilan.
  */
 export function canEditStaffMessage(message: StaffMessage, now = Date.now()): boolean {
   if (!message.isMine || message.isDeleted || isLocalStaffMessage(message)) return false;
@@ -440,9 +459,8 @@ export function canEditStaffMessage(message: StaffMessage, now = Date.now()): bo
     const until = parseDate(message.editableUntil)?.getTime();
     return until === undefined || now < until;
   }
-  if (message.kind !== "text") return false;
-  const created = parseDate(message.createdAt)?.getTime();
-  return created !== undefined && now - created < STAFF_EDIT_WINDOW_MS;
+  // Media — matn tahriri ularga tegishli emas (eski server).
+  return message.kind === "text";
 }
 
 /** O'chirish: server `can_delete` bersa — o'sha; aks holda faqat o'z xabari. */

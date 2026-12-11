@@ -155,7 +155,7 @@ export function withPeerConversation(
   peers: readonly ChatPeer[],
   target: DirectTarget,
   channelId: number,
-  message: Pick<StaffMessage, "text" | "kind" | "createdAt">,
+  message: Pick<StaffMessage, "text" | "kind" | "createdAt"> & { id?: number },
 ): ChatPeer[] {
   return peers.map((peer) => {
     if (!matchesTarget(peer, target)) return peer;
@@ -170,11 +170,13 @@ export function withPeerConversation(
         canWrite: current?.canWrite ?? true,
         hasMessages: true,
         lastMessage: {
+          id: message.id !== undefined && message.id > 0 ? message.id : null,
           text: message.text,
           kind: message.kind,
           createdAt: message.createdAt || null,
           isMine: true,
           isRead: false,
+          deleted: false,
         },
       },
     };

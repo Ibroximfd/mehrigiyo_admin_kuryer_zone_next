@@ -1,36 +1,15 @@
 import { mapAvatarUrl } from "@/lib/avatar";
+import { isReactionKind, myReaction } from "@/lib/chat-reactions";
+import type { MessageReaction, ReactionKind, ReactionUser } from "@/lib/chat-reactions";
 import { asArray, asBool, asInt, asString, isRecord } from "@/lib/parse";
 
 /**
- * Xabar reaksiyalari (157 §5; bosh kuryer lichkasiga 185 §3 ochiq). Bir xodim bir
- * xabarga BITTA reaksiya qo'yadi — yangisi eskisini almashtiradi, o'sha
- * reaksiya yana bosilsa olib tashlanadi.
+ * Lichka va kuryerlar guruhidagi reaksiyalar (157 §5; bosh kuryer lichkasiga
+ * 185 §3 ochiq) — server shakli va optimistik o'zgartirish. Turlar va umumiy
+ * qoidalar `@/lib/chat-reactions` da (logist va CRM saytlari bilan bitta to'plam).
  */
-export const REACTIONS = ["like", "love", "laugh", "wow", "done"] as const;
-
-export type ReactionKind = (typeof REACTIONS)[number];
-
-export type ReactionUser = {
-  seatId: number;
-  fullName: string;
-  /** To'liq URL; rasm yo'q yoki server bermadi — `null`. */
-  avatarUrl: string | null;
-};
-
-export type MessageReaction = {
-  reaction: ReactionKind;
-  count: number;
-  /** Men ham shuni qo'yganman. */
-  mine: boolean;
-  /** Kim qo'ygani — server ko'pi bilan 10 kishini beradi. */
-  users: ReactionUser[];
-};
-
-const KNOWN: ReadonlySet<string> = new Set(REACTIONS);
-
-export function isReactionKind(value: unknown): value is ReactionKind {
-  return typeof value === "string" && KNOWN.has(value);
-}
+export { isReactionKind, myReaction, REACTIONS } from "@/lib/chat-reactions";
+export type { MessageReaction, ReactionKind, ReactionUser } from "@/lib/chat-reactions";
 
 function mapReactionUser(raw: unknown): ReactionUser | null {
   if (!isRecord(raw)) return null;
@@ -55,10 +34,6 @@ export function mapReactions(raw: unknown): MessageReaction[] {
     byKind.set(item.reaction, { reaction: item.reaction, count, mine: asBool(item.mine), users });
   }
   return [...byKind.values()];
-}
-
-export function myReaction(reactions: readonly MessageReaction[]): ReactionKind | null {
-  return reactions.find((item) => item.mine)?.reaction ?? null;
 }
 
 function withoutMe(reactions: readonly MessageReaction[], me: ReactionUser): MessageReaction[] {

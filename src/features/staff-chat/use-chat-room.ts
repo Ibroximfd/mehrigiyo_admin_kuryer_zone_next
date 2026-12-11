@@ -19,7 +19,8 @@ import type { MessagesData } from "./cache";
 import { lastServerMessageId, mergeTimeline } from "./display";
 import { isFileTooLargeError, staffChatErrorMessage, staffFileProblem } from "./error-hints";
 import { isViewingChannel, setOpenChannelId } from "./live";
-import { refreshChatCounts } from "./realtime";
+import { createReadMarker } from "./read-marker";
+import { refreshChatCounts, syncChannelPreview } from "./realtime";
 import { createPendingStaffMessage } from "./types";
 import type { StaffMessage, StaffOrderRef } from "./types";
 
@@ -37,7 +38,14 @@ export function useChatRoom(channelId: number) {
   const queryClient = useQueryClient();
   const [outbox, setOutbox] = useState<StaffMessage[]>([]);
   const outboxRef = useRef(outbox);
-  const lastMarked = useRef(0);
+  // Kanal almashsa — yangi kursor (xona `key` bilan qayta tug'iladi, bu esa zaxira).
+  const readMarker = useMemo(
+    () =>
+      createReadMarker((messageId) =>
+        markStaffChannelRead(channelId, messageId).then(() => refreshChatCounts(queryClient)),
+      ),
+    [channelId, queryClient],
+  );
 
   useEffect(() => {
     outboxRef.current = outbox;
@@ -51,6 +59,19 @@ export function useChatRoom(channelId: number) {
     // Lenta soket bilan yangilanadi; qayta ulanishda kesh butunlay yangilanadi.
     staleTime: 60_000,
   });
+
+  /*
+   * Har ochilishda tarix serverdan bir marta qayta so'raladi (§15), kesh
+   * «yangi» bo'lsa ham: yopiq kanalga soket xabarning o'zini bermaydi, 60
+   * soniyalik `staleTime` ichida qayta ochilgan chatda eski kesh turardi —
+   * «o'qildi» eski id bilan ketar, logistda ✓✓ chiqmasdi. Kesh darhol
+   * ko'rinadi; yangi sahifa kelgach kursor eng oxirgi xabarga suriladi.
+   * So'rov allaqachon ketgan bo'lsa `cancelRefetch: false` ikkinchisini yubormaydi.
+   */
+  const refetchMessages = messages.refetch;
+  useEffect(() => {
+    void refetchMessages({ cancelRefetch: false });
+  }, [channelId, refetchMessages]);
 
   const server = useMemo(() => flattenMessages(messages.data as MessagesData | undefined), [messages.data]);
   const timeline = useMemo(() => mergeTimeline(server, outbox), [server, outbox]);
@@ -70,18 +91,14 @@ export function useChatRoom(channelId: number) {
     [],
   );
 
-  /** O'qildi: lentadagi oxirgi xabargacha — faqat ko'rinib turganda, faqat oldinga. */
+  /**
+   * O'qildi: lentadagi oxirgi xabargacha — faqat ko'rinib turganda, faqat
+   * oldinga. Yiqilgan so'rovni kursor o'zi qayta yuboradi (`read-marker.ts`).
+   */
   const markRead = useCallback(() => {
-    if (lastId === null || lastId <= lastMarked.current || !isViewingChannel(channelId)) return;
-    lastMarked.current = lastId;
-    clearChannelUnread(queryClient, channelId);
-    markStaffChannelRead(channelId, lastId)
-      .then(() => refreshChatCounts(queryClient))
-      .catch(() => {
-        // Keyingi xabarda yoki tabga qaytganda qayta uriniladi.
-        lastMarked.current = 0;
-      });
-  }, [channelId, lastId, queryClient]);
+    if (lastId === null || !isViewingChannel(channelId)) return;
+    if (readMarker.mark(lastId)) clearChannelUnread(queryClient, channelId);
+  }, [channelId, lastId, queryClient, readMarker]);
 
   useEffect(() => {
     markRead();
@@ -209,6 +226,8 @@ export function useChatRoom(channelId: number) {
       updateMessages(queryClient, channelId, (data) =>
         patchMessage(data, id, (current) => ({ ...saved, channelId, isRead: current.isRead || saved.isRead })),
       );
+      // Ro'yxatdagi «oxirgi xabar» ham yangi matnda (§16d) — soket va qayta so'rovni kutmaydi.
+      syncChannelPreview(queryClient, channelId, { ...saved, id });
       refreshChatCounts(queryClient);
     },
     onError: (error) => toast.error(staffChatErrorMessage(error, "Xabarni tahrirlashda xatolik")),
@@ -218,6 +237,7 @@ export function useChatRoom(channelId: number) {
     mutationFn: (message: StaffMessage) => deleteStaffMessage(message.id),
     onSuccess: (_, message) => {
       updateMessages(queryClient, channelId, (data) => markDeletedIn(data, message.id));
+      syncChannelPreview(queryClient, channelId, { ...message, text: "", isDeleted: true });
       refreshChatCounts(queryClient);
     },
     onError: (error) => toast.error(staffChatErrorMessage(error, "Xabarni o'chirishda xatolik")),

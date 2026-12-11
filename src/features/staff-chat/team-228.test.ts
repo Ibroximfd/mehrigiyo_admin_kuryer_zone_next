@@ -28,7 +28,13 @@ describe("228: guruh kanali", () => {
     expect(isTeamChannel(TEAM)).toBe(true);
     expect(isTeamChannel({ kind: "direct" })).toBe(false);
     expect(TEAM.unread).toBe(3);
-    expect(TEAM.lastMessage).toEqual({ text: "Yo'ldaman", by: "Ali Valiyev", at: "2026-12-10T08:00:00Z" });
+    expect(TEAM.lastMessage).toEqual({
+      id: null,
+      text: "Yo'ldaman",
+      by: "Ali Valiyev",
+      at: "2026-12-10T08:00:00Z",
+      deleted: false,
+    });
   });
 
   it("guruhda o'qilgach son nolga tushadi, boshqa kanalniki tegilmaydi", () => {

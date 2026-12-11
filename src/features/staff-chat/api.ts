@@ -222,7 +222,7 @@ export async function sendStaffFile(input: {
   return mapStaffMessage(raw, currentChatSelf());
 }
 
-/** Tahrir — matn yoki fayl ostidagi izoh (juftlikda 48 soat, §3.6). */
+/** Tahrir — matn yoki fayl ostidagi izoh; muddatni server hal qiladi (eski serverda `edit_window_closed`, 235 §4 dan keyin muddatsiz). */
 export async function editStaffMessage(messageId: number, text: string): Promise<StaffMessage> {
   const raw = await api.patch<unknown>(ENDPOINTS.staffMessage(messageId), {
     json: { text },

@@ -12,7 +12,7 @@ import {
   isRecord,
 } from "@/lib/parse";
 
-import { isChiefPairChannel, mapFilialRef, parsePeerKind } from "./types";
+import { isChiefPairChannel, isDeletedPreview, mapFilialRef, parsePeerKind } from "./types";
 import type { StaffChannel, StaffFilialRef, StaffPeer, StaffPeerKind } from "./types";
 
 /**
@@ -41,13 +41,20 @@ export type ChatPeerChannel = {
    * Eski server kalitni bermaydi — `null` (avvalgi qoida: oxirgi xabar bo'yicha).
    */
   hasMessages: boolean | null;
-  lastMessage: {
-    text: string;
-    kind: string;
-    createdAt: string | null;
-    isMine: boolean;
-    isRead: boolean;
-  } | null;
+  lastMessage: PeerLastMessage | null;
+};
+
+/** Lichka qatoridagi oxirgi xabar (`peers/[].channel.last_message`). */
+export type PeerLastMessage = {
+  /** Server bersa; tahrir/o'chirishda qator shu bilan topiladi (§16d). */
+  id: number | null;
+  text: string;
+  kind: string;
+  createdAt: string | null;
+  isMine: boolean;
+  isRead: boolean;
+  /** O'chirilgan — ro'yxatda «Xabar o'chirildi». */
+  deleted: boolean;
 };
 
 /**
@@ -104,11 +111,13 @@ function mapPeerChannel(raw: unknown): ChatPeerChannel | null {
     hasMessages: asKnownBool(raw.has_messages),
     lastMessage: isRecord(last)
       ? {
+          id: asOptionalInt(last.id),
           text: asString(last.text),
           kind: asString(last.kind) || "text",
-          createdAt: asOptionalString(last.created_at),
+          createdAt: asOptionalString(last.created_at ?? last.at),
           isMine: asBool(last.is_mine),
           isRead: asBool(last.is_read),
+          deleted: isDeletedPreview(last),
         }
       : null,
   };
@@ -234,7 +243,8 @@ function peerRow(peer: ChatPeer, directs: readonly StaffChannel[]): ChiefPeerRow
     unread: channel ? channel.unread : (peer.channel?.unread ?? 0),
     muted: channel ? channel.state.muted : (peer.channel?.muted ?? false),
     pinned: channel ? channel.state.pinned : (peer.channel?.pinned ?? false),
-    previewText: channel?.lastMessage ? channel.lastMessage.text : (last?.text ?? ""),
+    // O'chirilgan oxirgi xabar matnsiz — qatorda «Xabar o'chirildi» (§16d).
+    previewText: channel?.lastMessage ? channel.lastMessage.text : last?.deleted ? "" : (last?.text ?? ""),
     previewAt: channel?.lastMessage?.at ?? last?.createdAt ?? null,
   };
 }

@@ -1,33 +1,15 @@
 "use client";
 
-import {
-  Check,
-  CheckCheck,
-  Clock,
-  Copy,
-  FileText,
-  Forward,
-  MoreHorizontal,
-  Pencil,
-  Receipt,
-  Reply,
-  RotateCw,
-  Trash2,
-} from "lucide-react";
+import { Check, CheckCheck, Clock, FileText, Receipt, RotateCw, Trash2 } from "lucide-react";
 import { memo, useState } from "react";
 import { toast } from "sonner";
 
+import { ChatMessageContextMenu, ChatMessageToolbar } from "@/components/kit/chat-message-menu";
+import type { ChatMenuModel } from "@/components/kit/chat-message-menu";
 import { InitialsAvatar } from "@/components/kit/initials-avatar";
 import { LinkifiedText } from "@/components/kit/linkified-text";
+import { MessageReactions } from "@/components/kit/message-reactions";
 import { StatusPill } from "@/components/kit/status-pill";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuGroup,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
 import { shortOrderNumber } from "@/features/chief/order-view";
 import { orderStatusInfo } from "@/features/orders/types";
 import { avatarHueOf } from "@/lib/avatar-hue";
@@ -36,11 +18,11 @@ import { cn } from "@/lib/utils";
 
 import { kindLabel } from "../display";
 import { formatSize } from "../error-hints";
-import { myReaction, REACTIONS } from "../reactions";
+import { messageMenu } from "../message-menu";
+import { myReaction } from "../reactions";
 import type { ReactionKind } from "../reactions";
-import { canDeleteStaffMessage, canEditStaffMessage, isLocalStaffMessage, staffRoleLabel } from "../types";
+import { isLocalStaffMessage, staffRoleLabel } from "../types";
 import type { StaffMessage, StaffMessageOrder, StaffOrderRef } from "../types";
-import { MessageReactions, REACTION_LABELS, REACTION_TONE, ReactionIcon } from "./message-reactions";
 import { VoicePlayer } from "./voice-player";
 
 export type BubbleActions = {
@@ -56,6 +38,17 @@ export type BubbleActions = {
   onOpenOrder: (orderId: string) => void;
 };
 
+/**
+ * Tezkor amallar paneli pufak tepasida (logist saytidagi tor xona joylashuvi):
+ * begona xabarda o'ng chetda, o'zimnikida chap chetda. Telefonda (sichqoncha
+ * yo'q) panel doim ko'rinsa har xabarning birinchi qatorini yopardi — u yerda
+ * yashirin, o'sha menyu uzoq bosish bilan ochiladi (Telegram'dagidek, §16a).
+ */
+const TOOLBAR_PLACE = {
+  theirs: "absolute -top-5 right-2 pointer-coarse:pointer-events-none pointer-coarse:opacity-0",
+  mine: "absolute -top-5 left-2 pointer-coarse:pointer-events-none pointer-coarse:opacity-0",
+} as const;
+
 /** Rol yorlig'i: logist saytidagidek; bosh kuryer — «Bosh kuryer» (185 §3.5). */
 function senderRoleLabel(message: StaffMessage): string {
   const sender = message.sender;
@@ -69,7 +62,8 @@ function senderRoleLabel(message: StaffMessage): string {
  * begona xabar chapda (avatar, odamning doimiy rangidagi ismi va rol yorlig'i),
  * o'zimniki o'ngda brend rangida, vaqt va ✓/✓✓ bilan. Yuborilayotgani — soat,
  * yiqilgani — qizil hoshiya va ostida «Qayta yuborish / O'chirish».
- * Amallar (javob, tahrir, nusxa, yo'naltirish, o'chirish) — «⋯» menyusida.
+ * Amallar (reaksiya, javob, nusxa, yo'naltirish, tahrir, o'chirish) — tezkor
+ * panel va «…» menyusida; o'ng tugma ham o'sha menyuni ochadi (§16a).
  */
 export const MessageBubble = memo(function MessageBubble({
   message,
@@ -83,6 +77,8 @@ export const MessageBubble = memo(function MessageBubble({
   highlighted?: boolean;
 }) {
   const [menuOpen, setMenuOpen] = useState(false);
+  /** O'ng tugma menyusi ochiq — pufak «…» dagidek ajratiladi. */
+  const [contextOpen, setContextOpen] = useState(false);
 
   if (message.kind === "system") return <SystemLine message={message} />;
 
@@ -94,6 +90,8 @@ export const MessageBubble = memo(function MessageBubble({
   const withSender = !mine && showSender;
   const order = message.order && !message.isDeleted ? message.order : null;
   const role = senderRoleLabel(message);
+  const model = bubbleMenuModel(message, actions);
+  const selected = menuOpen || contextOpen;
 
   return (
     <div
@@ -123,84 +121,85 @@ export const MessageBubble = memo(function MessageBubble({
         </span>
       ) : null}
 
-      <div className={cn("relative flex max-w-4/5 min-w-0 flex-col gap-1", mine ? "items-end" : "items-start")}>
-        {message.isDeleted ? (
-          <p
-            className={cn(
-              "border-line text-ink-faint rounded-2xl border border-dashed px-3.5 py-2.5 text-body italic",
-              mine ? "rounded-br-sm" : "rounded-bl-sm",
-              menuOpen && "ring-brand ring-1",
-            )}
-          >
-            Bu xabar o&apos;chirildi
-          </p>
-        ) : (
-          <div
-            className={cn(
-              "flex max-w-full flex-col gap-1.5 rounded-2xl px-3.5 py-2.5 text-body",
-              mine ? "bg-brand text-brand-ink rounded-br-sm" : "bg-subtle text-ink ring-line rounded-bl-sm ring-1",
-              menuOpen && "ring-brand ring-1",
-              message.failed && "ring-danger ring-2",
-              message.pending && "opacity-90",
-              highlighted && "ring-brand ring-2",
-            )}
-          >
-            {withSender ? (
-              <p className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-                <span data-avatar-hue={hue} data-no-translit className="avatar-fallback bg-transparent! text-dense font-bold">
-                  {sender?.fullName || sender?.username || "Xodim"}
-                </span>
-                {role ? (
-                  <span
-                    data-avatar-hue={hue}
-                    className="avatar-fallback inline-flex h-4.5 items-center rounded-sm px-1.5 text-meta font-semibold"
-                  >
-                    {role}
+      {/* Pufak, uning ostidagi qator va tezkor amallar paneli bitta ustunda —
+          o'ng tugma shu ustunda «…» menyusini ochadi (§16a). */}
+      <ChatMessageContextMenu model={model} onOpenChange={setContextOpen}>
+        <div className={cn("relative flex max-w-4/5 min-w-0 flex-col gap-1", mine ? "items-end" : "items-start")}>
+          {message.isDeleted ? (
+            <p
+              className={cn(
+                "border-line text-ink-faint rounded-2xl border border-dashed px-3.5 py-2.5 text-body italic",
+                mine ? "rounded-br-sm" : "rounded-bl-sm",
+                selected && "ring-brand ring-1",
+              )}
+            >
+              Bu xabar o&apos;chirildi
+            </p>
+          ) : (
+            <div
+              className={cn(
+                "flex max-w-full flex-col gap-1.5 rounded-2xl px-3.5 py-2.5 text-body",
+                mine ? "bg-brand text-brand-ink rounded-br-sm" : "bg-subtle text-ink ring-line rounded-bl-sm ring-1",
+                selected && "ring-brand ring-1",
+                message.failed && "ring-danger ring-2",
+                message.pending && "opacity-90",
+                highlighted && "ring-brand ring-2",
+              )}
+            >
+              {withSender ? (
+                <p className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                  <span data-avatar-hue={hue} data-no-translit className="avatar-fallback bg-transparent! text-dense font-bold">
+                    {sender?.fullName || sender?.username || "Xodim"}
                   </span>
-                ) : null}
-              </p>
-            ) : null}
-
-            {message.replyTo ? (
-              <ReplyQuote reply={message.replyTo} mine={mine} onJump={actions.onJumpToReply} />
-            ) : null}
-
-            {order ? <OrderCard order={order} mine={mine} onOpen={local ? undefined : actions.onOpenOrder} /> : null}
-
-            <div className="flex flex-wrap items-end gap-x-3 gap-y-1.5">
-              {message.file ? (
-                <Attachment file={message.file} kind={message.kind} mine={mine} pending={Boolean(message.pending)} fullRow={Boolean(message.text)} />
-              ) : null}
-              {message.text ? (
-                <p className="min-w-0 leading-relaxed whitespace-pre-wrap" data-no-translit>
-                  <LinkifiedText text={message.text} linkClassName={mine ? "text-link-on-brand" : "text-link"} />
+                  {role ? (
+                    <span
+                      data-avatar-hue={hue}
+                      className="avatar-fallback inline-flex h-4.5 items-center rounded-sm px-1.5 text-meta font-semibold"
+                    >
+                      {role}
+                    </span>
+                  ) : null}
                 </p>
               ) : null}
-              <MessageMeta message={message} mine={mine} className="ml-auto" />
+
+              {message.replyTo ? (
+                <ReplyQuote reply={message.replyTo} mine={mine} onJump={actions.onJumpToReply} />
+              ) : null}
+
+              {order ? <OrderCard order={order} mine={mine} onOpen={local ? undefined : actions.onOpenOrder} /> : null}
+
+              <div className="flex flex-wrap items-end gap-x-3 gap-y-1.5">
+                {message.file ? (
+                  <Attachment file={message.file} kind={message.kind} mine={mine} pending={Boolean(message.pending)} fullRow={Boolean(message.text)} />
+                ) : null}
+                {message.text ? (
+                  <p className="min-w-0 leading-relaxed whitespace-pre-wrap" data-no-translit>
+                    <LinkifiedText text={message.text} linkClassName={mine ? "text-link-on-brand" : "text-link"} />
+                  </p>
+                ) : null}
+                <MessageMeta message={message} mine={mine} className="ml-auto" />
+              </div>
+
+              {message.reactions.length > 0 ? (
+                <MessageReactions
+                  reactions={message.reactions}
+                  mine={mine}
+                  onToggle={actions.onReact && !local ? (kind) => actions.onReact?.(message, kind) : undefined}
+                />
+              ) : null}
             </div>
+          )}
 
-            {message.reactions.length > 0 ? (
-              <MessageReactions
-                reactions={message.reactions}
-                mine={mine}
-                onToggle={actions.onReact && !local ? (kind) => actions.onReact?.(message, kind) : undefined}
-              />
-            ) : null}
-          </div>
-        )}
+          {message.failed ? <FailedActions message={message} onRetry={actions.onRetry} onDiscard={actions.onDiscard} /> : null}
 
-        {message.failed ? <FailedActions message={message} onRetry={actions.onRetry} onDiscard={actions.onDiscard} /> : null}
-
-        {local || message.isDeleted ? null : (
-          <MessageMenu
-            message={message}
+          <ChatMessageToolbar
+            model={model}
             open={menuOpen}
             onOpenChange={setMenuOpen}
-            actions={actions}
-            className={mine ? "absolute -top-3 left-1" : "absolute -top-3 right-1"}
+            className={TOOLBAR_PLACE[mine ? "mine" : "theirs"]}
           />
-        )}
-      </div>
+        </div>
+      </ChatMessageContextMenu>
     </div>
   );
 });
@@ -509,105 +508,32 @@ function FailedActions({
   );
 }
 
-/** «⋯» — kursor ustida chiqadi; sensorli ekranda doim ko'rinadi. */
-function MessageMenu({
-  message,
-  open,
-  onOpenChange,
-  actions,
-  className,
-}: {
-  message: StaffMessage;
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-  actions: BubbleActions;
-  className?: string;
-}) {
-  const canEdit = canEditStaffMessage(message);
-  const canDelete = canDeleteStaffMessage(message);
-  const copyable = message.text.trim().length > 0;
-  const current = myReaction(message.reactions);
+/** Nusxa — menyu bandi va «Ctrl+C» (menyu ochiq turganda). */
+function copyText(text: string) {
+  void navigator.clipboard
+    ?.writeText(text)
+    .then(() => toast.success("Nusxa olindi"))
+    .catch(() => toast.error("Nusxalab bo'lmadi"));
+}
 
-  return (
-    <DropdownMenu open={open} onOpenChange={onOpenChange}>
-      <DropdownMenuTrigger asChild>
-        <button
-          type="button"
-          aria-label="Xabar amallari"
-          title="Xabar amallari"
-          className={cn(
-            "border-line bg-surface text-ink-muted hover:text-ink focus-visible:ring-brand/40 flex size-7 items-center justify-center rounded-full border shadow-sm outline-none transition-opacity focus-visible:ring-2",
-            open ? "opacity-100" : "opacity-0 group-hover/message:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100",
-            className,
-          )}
-        >
-          <MoreHorizontal className="size-4" />
-        </button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align={message.isMine ? "end" : "start"} className="min-w-44">
-        {actions.onReact ? (
-          <DropdownMenuGroup aria-label="Reaksiyalar" className="border-line mb-1 flex justify-between gap-0.5 border-b px-1 pt-0.5 pb-1.5">
-            {REACTIONS.map((kind) => {
-              const tone = REACTION_TONE[kind];
-              const selected = current === kind;
-              return (
-                <DropdownMenuItem
-                  key={kind}
-                  role="menuitemcheckbox"
-                  aria-checked={selected}
-                  aria-label={REACTION_LABELS[kind]}
-                  title={REACTION_LABELS[kind]}
-                  onSelect={() => actions.onReact?.(message, kind)}
-                  className={cn(
-                    "size-9 justify-center rounded-full p-0",
-                    selected ? cn(tone.soft, tone.focusSoft) : "focus:bg-subtle",
-                  )}
-                >
-                  <ReactionIcon kind={kind} className={cn("size-5", tone.stroke)} />
-                </DropdownMenuItem>
-              );
-            })}
-          </DropdownMenuGroup>
-        ) : null}
-        <DropdownMenuItem onSelect={() => actions.onReply(message)}>
-          <Reply />
-          Javob berish
-        </DropdownMenuItem>
-        {canEdit ? (
-          <DropdownMenuItem onSelect={() => actions.onEdit(message)}>
-            <Pencil />
-            Tahrirlash
-          </DropdownMenuItem>
-        ) : null}
-        {copyable ? (
-          <DropdownMenuItem
-            onSelect={() => {
-              void navigator.clipboard
-                ?.writeText(message.text)
-                .then(() => toast.success("Nusxa olindi"))
-                .catch(() => toast.error("Nusxalab bo'lmadi"));
-            }}
-          >
-            <Copy />
-            Nusxalash
-          </DropdownMenuItem>
-        ) : null}
-        {actions.onForward ? (
-          <DropdownMenuItem onSelect={() => actions.onForward?.(message)}>
-            <Forward />
-            Yo&apos;naltirish
-          </DropdownMenuItem>
-        ) : null}
-        {canDelete ? (
-          <>
-            <DropdownMenuSeparator />
-            <DropdownMenuItem variant="destructive" onSelect={() => actions.onDelete(message)}>
-              <Trash2 />
-              O&apos;chirish
-            </DropdownMenuItem>
-          </>
-        ) : null}
-      </DropdownMenuContent>
-    </DropdownMenu>
-  );
+/**
+ * Tezkor panel, «…» va o'ng tugma menyusi uchun bitta model (`messageMenu`):
+ * reaksiya — xonada bo'lsa; yo'naltirish — faqat lichkada; tahrir va o'chirish —
+ * server huquqi bo'yicha (§16b). Oyna ochadigan amallar (yo'naltirish,
+ * o'chirish tasdig'i) menyu yopilgach bajariladi.
+ */
+function bubbleMenuModel(message: StaffMessage, actions: BubbleActions): ChatMenuModel {
+  return {
+    menu: messageMenu(message, { reactions: Boolean(actions.onReact), forward: Boolean(actions.onForward) }),
+    mine: message.isMine,
+    current: myReaction(message.reactions),
+    onReact: (kind) => actions.onReact?.(message, kind),
+    handlers: {
+      reply: () => actions.onReply(message),
+      copy: () => copyText(message.text),
+      forward: () => actions.onForward?.(message),
+      edit: () => actions.onEdit(message),
+      delete: () => actions.onDelete(message),
+    },
+  };
 }

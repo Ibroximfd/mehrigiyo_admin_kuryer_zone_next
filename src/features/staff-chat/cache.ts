@@ -78,6 +78,15 @@ export function upsertServerMessage(data: MessagesData, message: StaffMessage): 
   return replaced ? next : appendNewest(data, message);
 }
 
+/** Lentadagi xabar (bor bo'lsa) — sahifalar bo'ylab id bo'yicha. */
+export function findMessageIn(data: MessagesData | undefined, id: number): StaffMessage | null {
+  for (const page of data?.pages ?? []) {
+    const found = page.messages.find((message) => message.id === id);
+    if (found) return found;
+  }
+  return null;
+}
+
 export function patchMessage(
   data: MessagesData,
   id: number,
@@ -112,6 +121,11 @@ export function updateMessages(
   if (!current) return false;
   queryClient.setQueryData<MessagesData>(key, update(current));
   return true;
+}
+
+/** Keshdagi xabar — kanal hali ochilmagan yoki xabar yuklanmagan bo'lsa `null`. */
+export function findMessage(queryClient: QueryClient, channelId: number, messageId: number): StaffMessage | null {
+  return findMessageIn(queryClient.getQueryData<MessagesData>(queryKeys.staffChatMessages(channelId)), messageId);
 }
 
 /** Suhbatdosh yoki guruh qatoridagi sonni nolga tushiradi (o'qildi) — ro'yxat so'rovsiz yangilanadi. */
