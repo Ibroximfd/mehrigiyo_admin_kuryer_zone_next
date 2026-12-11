@@ -38,9 +38,11 @@ export type SheetTelegramInput = {
   /**
    * Filial filtri (136-javob, egasi 2026-12-11) — tanlangan filial nomi: sarlavhada
    * `title` o'rniga; pul topshirig'i va qarz filialga bo'linmaydi — «Topshirishi
-   * kerak · Topshirdi» qatori yozilmaydi.
+   * kerak · Topshirdi» qatori yozilmaydi (`ownCash` bo'lmasa).
    */
   filial?: string | null;
+  /** Filialda pul shu filialniki (234-A, `cash_logistics`) — «Topshirishi kerak · Topshirdi» qatori qaytadi. */
+  ownCash?: boolean;
   t?: Translate;
 };
 
@@ -124,6 +126,9 @@ function pendingAddressText(figures: SheetFigures, t: Translate): string {
   return figures.pendingAddresses > 0 ? ` (${t(`shundan ${groupThousands(figures.pendingAddresses)} tasdiqlanmagan`)})` : "";
 }
 
+/** «Topshirishi kerak · Topshirdi» qatori: filtrsiz yoki filial puli alohida bo'lsa (234-A). */
+const withHandover = (input: SheetTelegramInput) => !input.filial || input.ownCash === true;
+
 /** Kuryerlar qisqacha — orasida bo'sh qator. */
 function courierLines(couriers: readonly CourierSheet[], products: readonly SheetProduct[], t: Translate, withHandover: boolean): string[] {
   return couriers.flatMap((courier, index) => [
@@ -148,7 +153,7 @@ function headerLines(input: SheetTelegramInput, t: Translate): string[] {
  */
 function regionLines(region: RegionGroup, input: SheetTelegramInput, t: Translate): string[] {
   const head = `🗺 ${t(region.name)} · ${t(`${region.couriers.length} ta kuryer`)}`;
-  const handover = !input.filial;
+  const handover = withHandover(input);
   const addresses = addressLayoutOf(input.totals);
   if (!isSingleDay(input.range)) return [head, ...figureLines(region.totals, input.products, t, addresses, handover)];
   return [
@@ -175,7 +180,7 @@ function courierlessLines(block: CourierlessSheet, products: readonly SheetProdu
  */
 export function salesSheetTelegram(input: SheetTelegramInput): string {
   const t = input.t ?? same;
-  const handover = !input.filial;
+  const handover = withHandover(input);
   const groups = input.regions
     ? input.regions.map((region) => regionLines(region, input, t))
     : input.couriers.length > 0

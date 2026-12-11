@@ -52,8 +52,9 @@ function useSheetMutation<TInput, TResult = void>(
   });
 }
 
-export function useSaveCourierFee() {
-  return useSheetMutation(saveCourierFee);
+/** `onError` — 234-A §2.3: `400` dagi filiallar ro'yxatini kuryer-kun uchun eslab qolish (skidka bilan bir xil). */
+export function useSaveCourierFee(onError?: (error: Error) => void) {
+  return useSheetMutation(saveCourierFee, onError);
 }
 
 /** `onError` — 206 §5: `400` dagi logistikalar ro'yxatini kuryer-kun uchun eslab qolish. */

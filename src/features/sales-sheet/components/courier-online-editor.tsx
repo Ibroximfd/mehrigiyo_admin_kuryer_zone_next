@@ -1,6 +1,8 @@
 "use client";
 
-import { cashErrorText } from "../cash";
+import type { LogisticsRef } from "@/lib/logistics";
+
+import { cashErrorText, editorLogistics } from "../cash";
 import type { CourierCash } from "../cash";
 import { onlineHint } from "../cash-view";
 import { moneyText } from "../display";
@@ -15,8 +17,19 @@ import { LogisticsEntryEditor } from "./logistics-entry-editor";
  * kun (+ logistika, 206 §5) = bitta yozuv; `0` — o'chirish. «Topshirishi kerak»
  * serverda qayta hisoblanadi. Server qo'lda yozilganini (`online_manual`) hali
  * bermasa — tizim summasi o'qish uchun (noto'g'ri son tahrirga qo'yilmaydi, hujjat 101 §1).
+ * `fixed` — filial tanlangan jadval (234-A §3.1): Click shu filialniki va shu filialga yoziladi.
  */
-export function CourierOnlineEditor({ courier, date, cash }: { courier: CourierRef; date: string; cash: CourierCash }) {
+export function CourierOnlineEditor({
+  courier,
+  date,
+  cash,
+  fixed = null,
+}: {
+  courier: CourierRef;
+  date: string;
+  cash: CourierCash;
+  fixed?: LogisticsRef | null;
+}) {
   const day = useCourierDayLogistics(courier.id, date);
   const save = useSaveCourierOnline(day.rememberFrom);
   if (cash.onlineManual === null) {
@@ -29,14 +42,13 @@ export function CourierOnlineEditor({ courier, date, cash }: { courier: CourierR
   }
   return (
     <LogisticsEntryEditor
-      courier={courier}
-      date={date}
-      cash={cash}
+      choices={editorLogistics(cash, day.known)}
+      fixed={fixed}
       entry={cash.onlineEntry}
       total={cash.onlineManual}
-      known={day.known}
       mutation={save}
       label={`${courier.fullName}: Click, so'm`}
+      toInput={(amount, logistics) => ({ courierId: courier.id, date, amount: amount ?? 0, note: "", logisticsId: logistics?.id ?? null })}
       successText={(amount, logistics) => {
         const text = amount === null ? `${courier.fullName}: Click o'chirildi` : `${courier.fullName}: Click saqlandi`;
         return logistics ? `${text} — ${logistics.name}` : text;

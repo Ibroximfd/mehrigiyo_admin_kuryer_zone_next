@@ -53,11 +53,10 @@ describe("215: «Oldim»dan beri", () => {
     expect(mapSalesSheet({ totals: {} }).sinceMode).toBe(false);
   });
 
-  it("rejim faqat bugun, markazsiz va «Faqat bugun» tanlanmaganda", () => {
-    expect(wantsSinceSettlement({ view: "since", isToday: true, filtered: false })).toBe(true);
-    expect(wantsSinceSettlement({ view: "day", isToday: true, filtered: false })).toBe(false);
-    expect(wantsSinceSettlement({ view: "since", isToday: false, filtered: false })).toBe(false);
-    expect(wantsSinceSettlement({ view: "since", isToday: true, filtered: true })).toBe(false);
+  it("rejim faqat bugun va «Faqat bugun» tanlanmaganda (filial tanlangani ham — 234-A §3.3)", () => {
+    expect(wantsSinceSettlement({ view: "since", isToday: true })).toBe(true);
+    expect(wantsSinceSettlement({ view: "day", isToday: true })).toBe(false);
+    expect(wantsSinceSettlement({ view: "since", isToday: false })).toBe(false);
   });
 
   it("izohlar: qarz, ortiqcha, «Oldim» yo'q", () => {

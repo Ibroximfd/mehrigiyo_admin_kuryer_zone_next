@@ -101,6 +101,8 @@ function sumCash(blocks: ReadonlyArray<CourierCash | null>): CourierCash | null 
     onlineEntry: null,
     // Viloyat qatori — yozilmaydi, logistika tanlovi kerak emas.
     logisticsChoices: [],
+    // Filiallar bo'yicha pul (234-A §3.2) — faqat server soni, viloyatda qo'shilmaydi.
+    byLogistics: [],
   };
 }
 

@@ -41,12 +41,27 @@ export async function fetchSalesSheet(
 
 export type CourierFeeInput = {
   courierId: number;
-  /** `YYYY-MM-DD` — bir kuryer + bir kun = bitta yozuv. */
+  /** `YYYY-MM-DD` — bir kuryer + bir kun (+ filial, 234-A) = bitta yozuv. */
   date: string;
   /** Butun so'm; `null` — yozuvni o'chirish. */
   amount: number | null;
   note: string;
+  /**
+   * Xizmat qaysi filialniki (234-A §2.1). `null` — kalit yuborilmaydi: kuryer bitta filialda
+   * ishlagan bo'lsa server o'zi tanlaydi, bir nechtasida `400` va ro'yxat (`logisticsChoiceOf`).
+   */
+  logisticsId: number | null;
 };
+
+/**
+ * Xizmat so'rovi tanasi. Filial bilan o'chirish — `amount: 0` (234-A §2.1: faqat shu filialniki
+ * o'chadi); filialsiz — avvalgidek `null`.
+ */
+export function courierFeeBody(input: CourierFeeInput) {
+  const base = { courier_id: input.courierId, date: input.date, note: input.note.trim() };
+  if (input.logisticsId === null) return { ...base, amount: input.amount };
+  return { ...base, amount: input.amount ?? 0, logistics_id: input.logisticsId };
+}
 
 /**
  * Kuryer xizmati (§3) — upsert. Javobdagi `fee` va `handover_due` o'qilmaydi:
@@ -54,7 +69,7 @@ export type CourierFeeInput = {
  */
 export async function saveCourierFee(input: CourierFeeInput): Promise<void> {
   await api.put<unknown>(ENDPOINTS.chiefSalesSheetFee, {
-    json: { courier_id: input.courierId, date: input.date, amount: input.amount, note: input.note.trim() },
+    json: courierFeeBody(input),
     fallbackError: "Kuryer xizmatini saqlab bo'lmadi",
   });
 }
@@ -103,8 +118,19 @@ export async function saveCourierOnline(input: CourierCashEntryInput): Promise<v
   await api.put<unknown>(ENDPOINTS.chiefSalesSheetOnline, { json: cashEntryBody(input), fallbackError: "Click summasini saqlab bo'lmadi" });
 }
 
-/** «Oldim» — `Idempotency-Key` bilan (`lib/attempt-key.ts`, 206 «Qo'shimcha»). */
-export type CashReceiptInput = CourierCashInput & { idempotencyKey: string };
+/**
+ * «Oldim» — `Idempotency-Key` bilan (`lib/attempt-key.ts`, 206 «Qo'shimcha») va filial bilan
+ * (234-A §2.2, `logisticsId`; `null` — kalit yo'q, server o'zi tanlaydi yoki `400` va ro'yxat).
+ */
+export type CashReceiptInput = CourierCashEntryInput & { idempotencyKey: string };
+
+/**
+ * Takror kaliti izi: summa, izoh va filial. Filial boshqa — boshqa iz, demak YANGI kalit
+ * (234-A §4.1: eski kalit bilan boshqa filialga yuborilsa server birinchi yozuvni qaytaradi).
+ */
+export function receiptSignature(input: Pick<CashReceiptInput, "amount" | "note" | "logisticsId">): string {
+  return `${input.amount}|${input.note.trim()}|${input.logisticsId ?? ""}`;
+}
 
 /**
  * `deduplicated: true` — so'rov takror keldi, server o'sha yozuvni qaytardi
@@ -120,7 +146,7 @@ export function mapCashReceiptResult(raw: unknown): CashReceiptResult {
 export async function addCashReceipt(input: CashReceiptInput): Promise<CashReceiptResult> {
   return mapCashReceiptResult(
     await api.post<unknown>(ENDPOINTS.chiefSalesSheetReceipts, {
-      json: cashBody(input),
+      json: cashEntryBody(input),
       headers: { "Idempotency-Key": input.idempotencyKey },
       fallbackError: "Pulni yozib bo'lmadi",
     }),

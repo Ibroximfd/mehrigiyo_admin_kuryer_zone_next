@@ -211,7 +211,12 @@ function CountBadge({ value, className }: { value: number; className?: string })
   return <span className={cn("tabular text-brand font-semibold", className)}>{value}</span>;
 }
 
-/** Har harfda so'rov ketmasin — yozib bo'lgach URLga tushadi. */
+const SEARCH_DEBOUNCE_MS = 200;
+
+/**
+ * Har harfda so'rov ketmasin — yozib bo'lgach (200 ms, hujjat 236 §3.3) URLga tushadi. Oldingi
+ * so'rov bekor qilinadi va eski javob yangisini bosmaydi: so'rov kaliti matn bilan, `signal` ky ga.
+ */
 function QueryField({ controls }: { controls: OrderFilterControls }) {
   const urlQuery = controls.state.q ?? "";
   const [query, setQuery] = useState(urlQuery);
@@ -223,7 +228,7 @@ function QueryField({ controls }: { controls: OrderFilterControls }) {
   }
   useEffect(() => {
     if (query === urlQuery) return;
-    const timer = setTimeout(() => controls.set({ q: query || null }), 300);
+    const timer = setTimeout(() => controls.set({ q: query || null }), SEARCH_DEBOUNCE_MS);
     return () => clearTimeout(timer);
   }, [query, urlQuery, controls]);
 

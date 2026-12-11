@@ -13,11 +13,12 @@ export type SheetView = (typeof SHEET_VIEWS)[number];
 export const DEFAULT_SHEET_VIEW: SheetView = "since";
 
 /**
- * «Oldim»dan beri rejimi qachon so'raladi (215 §5): faqat bugungi kun ochiq va
- * markaz tanlanmagan — blok markazga bo'linmaydi (§2), tarix kunlari esa avvalgidek.
+ * «Oldim»dan beri rejimi qachon so'raladi (215 §5): faqat bugungi kun ochiq — tarix kunlari
+ * avvalgidek. Filial tanlangani ham (234-A §3.3): blok shu filialning oxirgi «Oldim»idan beri;
+ * pul filialniki bo'lmasa (`cash_logistics: null`) — jadval uni «umumiy» deb ko'rsatadi.
  */
-export function wantsSinceSettlement(input: { view: SheetView; isToday: boolean; filtered: boolean }): boolean {
-  return input.view === "since" && input.isToday && !input.filtered;
+export function wantsSinceSettlement(input: { view: SheetView; isToday: boolean }): boolean {
+  return input.view === "since" && input.isToday;
 }
 
 /** Kuryer qatori boshidagi izoh: kesim payti yoki «Oldim» hali yo'q (215 §5). */

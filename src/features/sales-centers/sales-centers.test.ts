@@ -94,6 +94,7 @@ describe("Telegram matni — filial bilan", () => {
     discountEntry: null,
     onlineEntry: null,
     logisticsChoices: [],
+    byLogistics: [],
   };
 
   it("sarlavhada tanlangan filial; pul topshirig'i (umumiy) yozilmaydi", () => {

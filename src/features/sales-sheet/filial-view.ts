@@ -1,5 +1,7 @@
+import type { LogisticsRef } from "@/lib/logistics";
+
 import { hasCells, hasCourierlessActivity, isZeroCell } from "./types";
-import type { CellMap, CourierSheet, SalesSheet, SheetDay, SheetFigures } from "./types";
+import type { CellMap, CourierSheet, SalesSheet, SheetDay, SheetFigures, SinceSettlement } from "./types";
 
 /**
  * Filial tanlangan jadval (egasi, 2026-12-11): «Alatoni tanlasa Alato mahsulotlarining
@@ -25,8 +27,20 @@ export function filialProductIds(sheet: SalesSheet): ReadonlySet<number> {
   for (const block of blocks) {
     addIds(ids, block.sold);
     addIds(ids, block.gift);
+    // «Oldim»dan beri (215, 234-A §3.3): qatorda blokning sotuvi chiziladi — ustuni yo'qolmasin.
+    if (block.sinceSettlement) {
+      addIds(ids, block.sinceSettlement.sold);
+      addIds(ids, block.sinceSettlement.gift);
+    }
   }
   return ids;
+}
+
+/** «Oldim»dan beri blokida sotuv yoki topshiriladigan pul bor (215): bugun harakatsiz bo'lsa ham qator kerak. */
+function hasSinceActivity(block: SinceSettlement | null): boolean {
+  if (!block) return false;
+  if (hasCells(block.sold) || hasCells(block.gift)) return true;
+  return [block.salesAmount, block.handoverDue].some((value) => value !== null && value !== 0);
 }
 
 /**
@@ -35,6 +49,7 @@ export function filialProductIds(sheet: SalesSheet): ReadonlySet<number> {
  */
 function hasFilialActivity(courier: CourierSheet, products: ReadonlySet<number>): boolean {
   if (hasCells(courier.sold) || hasCells(courier.gift)) return true;
+  if (hasSinceActivity(courier.sinceSettlement ?? null)) return true;
   const counts = [
     courier.salesAmount,
     courier.cashAmount,
@@ -51,9 +66,30 @@ function hasFilialActivity(courier: CourierSheet, products: ReadonlySet<number>)
 }
 
 /**
+ * `not_by_sales_filial` dagi pul kalitlari (136 §4, 232-F): `cash_logistics` to'la bo'lsa
+ * server ularni ro'yxatdan chiqaradi (234 §3.1) — faqat sklad qoldig'i qoladi.
+ */
+const MONEY_KEYS = ["cash", "fee", "handover_due", "discount", "online", "receipts", "received", "due_total", "closing_debt", "opening_debt"];
+
+const isMoneyKey = (key: string) => MONEY_KEYS.some((money) => key === money || key.startsWith(`${money}.`));
+
+/**
+ * Filial tanlangan javobda pul shu filialnikimi (234-A §3.1): `cash_logistics` to'la va
+ * server pul kalitini «bo'linmaydi» deb aytmagan bo'lsa — o'sha filial (skidka, xizmat,
+ * topshirishi kerak va «Oldim» ochiq, yozuv shu filialga). Aks holda `null` — hozirgidek:
+ * pul umumiy, faqat ko'rish. Sanaga qaralmaydi, faqat kalitga.
+ */
+export function ownFilialCash(sheet: Pick<SalesSheet, "cashLogistics" | "notSplit">): LogisticsRef | null {
+  if (!sheet.cashLogistics || sheet.notSplit?.all) return null;
+  return sheet.notSplit?.keys.some(isMoneyKey) ? null : sheet.cashLogistics;
+}
+
+/**
  * Onlayn — faqat zakazlardagisi (`online_system`, javob 232-F §2): bosh kuryer qo'lda
  * yozgan Click kuryer-kunga tegishli, filialga bo'linmaydi. Excel ham shunday; jadval,
  * Telegram matni va plitalar bir xil chiqadi. Server ajratmasa — son o'zgarmaydi.
+ * Pul filialniki bo'lsa (234-A, `ownFilialCash`) qo'llanmaydi: onlayn ham serverniki —
+ * tizimdagi + shu filialga qo'lda yozilgan Click.
  */
 function withOrderOnline<T extends SheetFigures>(figures: T): T {
   const online = figures.cash?.onlineSystem ?? null;
@@ -72,19 +108,23 @@ export type FilialSheet = {
   hiddenCouriers: number;
 };
 
+function withOrderOnlineSheet(sheet: SalesSheet): SalesSheet {
+  return {
+    ...sheet,
+    couriers: sheet.couriers.map(withOrderOnlineDays),
+    regions: sheet.regions?.map(withOrderOnline) ?? null,
+    courierless: sheet.courierless ? withOrderOnlineDays(sheet.courierless) : null,
+    totals: withOrderOnline(sheet.totals),
+  };
+}
+
 /** Jadval faqat shu filial ustunlari va kuryerlari bilan; sonlar — serverniki. */
 export function toFilialSheet(sheet: SalesSheet): FilialSheet {
   const ids = filialProductIds(sheet);
   const couriers = sheet.filialProducts === null ? sheet.couriers.filter((courier) => hasFilialActivity(courier, ids)) : sheet.couriers;
+  const shown = { ...sheet, products: sheet.products.filter((product) => ids.has(product.id)), couriers };
   return {
-    sheet: {
-      ...sheet,
-      products: sheet.products.filter((product) => ids.has(product.id)),
-      couriers: couriers.map(withOrderOnlineDays),
-      regions: sheet.regions?.map(withOrderOnline) ?? null,
-      courierless: sheet.courierless ? withOrderOnlineDays(sheet.courierless) : null,
-      totals: withOrderOnline(sheet.totals),
-    },
+    sheet: ownFilialCash(sheet) ? shown : withOrderOnlineSheet(shown),
     hiddenCouriers: sheet.couriers.length - couriers.length,
   };
 }

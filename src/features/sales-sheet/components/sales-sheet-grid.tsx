@@ -8,14 +8,17 @@ import { Button } from "@/components/ui/button";
 import type { CourierDocumentMode } from "@/features/sklad/courier-document";
 import { oneOffHref } from "@/lib/filter-memory";
 import { groupThousands } from "@/lib/format";
+import type { LogisticsRef } from "@/lib/logistics";
 import { ROUTES } from "@/lib/routes";
 import { cn } from "@/lib/utils";
 
 import { addressColumnCount, addressLayoutOf, addressSplitOf, countText, extraShareHint, LEGACY_ADDRESS_LAYOUT, refusedWithExtra } from "../addresses";
 import type { AddressLayout } from "../addresses";
-import { cashAction, cashWritable, hasCardColumn, sheetMoney } from "../cash-view";
+import type { CashByLogistics } from "../cash";
+import { cashAction, cashSplit, cashWritable, hasCardColumn, sheetMoney } from "../cash-view";
 import type { SheetMoney } from "../cash-view";
 import { cellText, fullDate, moneyText, shortDate, signedCellText } from "../display";
+import { feeEntry } from "../fee";
 import { netGiven } from "../given";
 import { closingMismatch, idleCourierSheet, idleCouriers, issueOf } from "../issue";
 import type { StockMismatch } from "../issue";
@@ -154,6 +157,11 @@ export type SheetActions = {
   /** «Oldim» dopuski (`cash.accept`). */
   canAccept: boolean;
   onReceipt: (courier: CourierRef) => void;
+  /**
+   * Filial tanlangan jadval (234-A §3.1, `cash_logistics`): pul shu filialniki — xizmat, skidka,
+   * Click va «Oldim» tanlovsiz shu filialga yoziladi. «Hammasi» — `null` (tanlov qoidasi).
+   */
+  cashLogistics: LogisticsRef | null;
   /** Bugun ochiq: berish rejasi va sklad amallari; boshqa kunda — `null`. */
   today: {
     plan: IssuePlan | null;
@@ -168,8 +176,14 @@ export type SheetActions = {
 /** Filial tanlangan jadval (`?branch=`): `salesFilial` — serverga ketgan filtr, `hiddenCouriers` — aloqasi yo'q kuryerlar soni. */
 export type FilialScope = { salesFilial: string | null; hiddenCouriers: number };
 
-/** Filial filtri (`null` — hamma filial): pul topshirig'i umumiy, «Zakazlarini ochish» shu markaz bilan. */
+/** Filial filtri (`null` — hamma filial): «Zakazlarini ochish» shu markaz bilan, filiallar bo'linishi chizilmaydi. */
 export const FilialContext = createContext<FilialScope | null>(null);
+
+/**
+ * Pul filialga bo'linmagan (filial tanlangan, `cash_logistics` yo'q — 232-F): skidka, xizmat,
+ * topshirish va qarz «umumiy» deb yoziladi. 234-A da pul filialniki bo'lsa — `false`.
+ */
+export const SharedMoneyContext = createContext(false);
 
 /**
  * Kunlik sotuv jadvali (hujjat 83 §1–§2, 85 §2; egasi, 2026-11-20 — bosh
@@ -429,7 +443,7 @@ function CourierBlock({
           idle ? (
             <FeeSum fee={null} hint="harakat yo'q" />
           ) : single && actions !== null ? (
-            <CourierFeeEditor courier={courier.courier} date={range.dateFrom} fee={courier.fee} />
+            <CourierFeeEditor courier={courier.courier} date={range.dateFrom} fee={courier.fee} cash={courier.cash} fixed={actions.cashLogistics} />
           ) : (
             // Markaz filtrida xizmat haqi umumiy (136-javob §4) — tahrir yo'q.
             <FeeSum fee={courier.fee} hint={actions === null ? "umumiy" : "kunma-kun yoziladi"} />
@@ -651,10 +665,16 @@ function MoneyCells({
   const cash = figures.cash;
   const editing = edit !== null && cash !== null;
   const withCard = useContext(CardColumnContext);
-  const common = useContext(FilialContext) !== null;
+  const common = useContext(SharedMoneyContext);
+  // 234-A: filial tanlangan jadvalda yozuvlar shu filialga (tanlovsiz).
+  const fixed = edit?.actions?.cashLogistics ?? null;
+  // 234-A §3.2: «Hammasi»da kuryer puli filiallar bo'yicha (ikki va ko'p filialda) — server sonlari.
+  const split = useContext(FilialContext) === null ? cashSplit(cash) : [];
   // 215: «Oldim»dan beri — sotuv va pul shu blokdan; blok kelmagan qatorda «—» (`null`).
   const block = since?.block ?? null;
   const sinceFee = block?.feeAmount ?? null;
+  // Filialda pul bo'linmagan (234-A, `cash_logistics: null`): blokdagi pul ham umumiy — filialniki deb yozilmaydi.
+  const sinceMoneyHint = common ? "umumiy" : SINCE_HINT;
   return (
     <>
       <td rowSpan={rowSpan} className={cn(MONEY, surface, "text-right")}>
@@ -663,11 +683,11 @@ function MoneyCells({
       <td rowSpan={rowSpan} className={cn(MONEY, editing ? "bg-subtle" : surface, "text-right")}>
         {editing ? (
           <>
-            <CourierOnlineEditor courier={edit.courier} date={edit.date} cash={cash} />
+            <CourierOnlineEditor courier={edit.courier} date={edit.date} cash={cash} fixed={fixed} />
             {since ? <SinceLine value={block?.onlineAmount ?? null} /> : null}
           </>
         ) : since ? (
-          <Amount value={block?.onlineAmount ?? null} hint={SINCE_HINT} />
+          <Amount value={block?.onlineAmount ?? null} hint={sinceMoneyHint} />
         ) : (
           <>
             <Amount value={money.online} hint="Click · Payme" />
@@ -685,11 +705,11 @@ function MoneyCells({
       <td rowSpan={rowSpan} className={cn(MONEY, editing ? "bg-subtle" : surface, "text-right")}>
         {editing ? (
           <>
-            <CourierDiscountEditor courier={edit.courier} date={edit.date} cash={cash} />
+            <CourierDiscountEditor courier={edit.courier} date={edit.date} cash={cash} fixed={fixed} />
             {since ? <SinceLine value={block?.discountAmount ?? null} /> : null}
           </>
         ) : since ? (
-          <Amount value={block?.discountAmount ?? null} hint={SINCE_HINT} />
+          <Amount value={block?.discountAmount ?? null} hint={sinceMoneyHint} />
         ) : (
           <>
             <Amount value={money.discount} hint={common ? "umumiy" : "ball + qo'lda"} />
@@ -698,7 +718,7 @@ function MoneyCells({
         )}
       </td>
       <td rowSpan={rowSpan} className={cn(MONEY, "bg-subtle")}>
-        {since && !editing ? <FeeSum fee={sinceFee === null ? null : { amount: sinceFee, note: "" }} hint={SINCE_HINT} /> : fee}
+        {since && !editing ? <FeeSum fee={sinceFee === null ? null : { amount: sinceFee, note: "" }} hint={sinceMoneyHint} /> : fee}
         {since && editing ? <SinceLine value={sinceFee} /> : null}
       </td>
       <td rowSpan={rowSpan} className={cn(MONEY, "text-right", total ? "bg-brand text-brand-ink" : "bg-brand-soft text-brand")}>
@@ -716,12 +736,15 @@ function MoneyCells({
                   ? `o'tgan qarz ${groupThousands(money.openingDebt)} bilan`
                   : "kuryer topshiradi"}
         </span>
+        {/* «Oldim»dan beri bloki filialga bo'linmaydi (234-A §3.3) — kunlik bo'linish bu songa mos emas. */}
+        {since ? null : <CashSplitList parts={split} column="due" />}
       </td>
       <td rowSpan={rowSpan} className={cn(MONEY, surface, "text-right")}>
         <Handed money={money} common={common} />
         {editing && edit.actions ? (
           <ReceiptAction action={cashAction(cash, { single: true, canAccept: edit.actions.canAccept })} courier={edit.courier} onOpen={edit.actions.onReceipt} />
         ) : null}
+        <CashSplitList parts={split} column="received" />
       </td>
       <AddressCells figures={figures} cell={cn(MONEY, surface, "tabular text-center text-lg2 font-semibold")} rowSpan={rowSpan} strong />
     </>
@@ -862,13 +885,44 @@ function SinceLine({ value }: { value: number | null }) {
   return <span className="text-ink-muted mt-1 block text-fine whitespace-nowrap">{`${SINCE_HINT}: ${moneyText(value)}`}</span>;
 }
 
-/** Kuryer xizmati — faqat o'qish: oraliqda kunlik yozuvlar yig'indisi, «JAMI» da hamma kuryer. */
+/**
+ * Kuryer xizmati — faqat o'qish: oraliqda kunlik yozuvlar yig'indisi, «JAMI» da hamma kuryer.
+ * «Hammasi»da filiallar bo'linishi ostida (234-A §2.1, server bersa); filial tanlanganda — yo'q.
+ */
 function FeeSum({ fee, hint }: { fee: CourierFee | null; hint: string }) {
+  const all = useContext(FilialContext) === null;
   return (
     <div className="text-right">
       <span className="text-ink tabular block text-body font-semibold whitespace-nowrap">{moneyText(fee?.amount ?? null)}</span>
       <span className="text-ink-faint block text-fine">{hint}</span>
+      {all ? <LogisticsSplit entry={feeEntry(fee)} /> : null}
     </div>
+  );
+}
+
+/**
+ * Filiallar bo'yicha pul (234-A §3.2) — katak ostida, server sonlari: «Topshirishi kerak» da
+ * `due_total`, «Topshirdi» da olingani va qolgan qarz. Bo'sh ro'yxat (`cashSplit`: bitta filial,
+ * kalit yo'q) — chizilmaydi. Rang katakdan olinadi: «JAMI» ning to'q fonida ham o'qiladi.
+ */
+function CashSplitList({ parts, column }: { parts: readonly CashByLogistics[]; column: "due" | "received" }) {
+  if (parts.length === 0) return null;
+  return (
+    <ul className={cn("mt-1 flex flex-col text-right text-fine font-normal", column === "received" && "text-ink-faint")}>
+      {parts.map((part) => (
+        <li key={part.logistics.id} className="whitespace-nowrap">
+          <span data-no-translit>{part.logistics.name}</span>
+          {": "}
+          <span className="tabular">{moneyText(column === "due" ? part.dueTotal : part.received)}</span>
+          {column === "received" && part.closingDebt !== null && part.closingDebt > 0 ? (
+            <>
+              {" · "}
+              <span className="text-danger">{`qoldi ${groupThousands(part.closingDebt)}`}</span>
+            </>
+          ) : null}
+        </li>
+      ))}
+    </ul>
   );
 }
 
@@ -882,6 +936,7 @@ const DAY_CELL = cn(CELL, "bg-surface text-ink-muted tabular whitespace-nowrap")
 function DayRow({ day, products, onOpen }: { day: SheetDay; products: readonly SheetProduct[]; onOpen: () => void }) {
   const money = sheetMoney(day);
   const withCard = useContext(CardColumnContext);
+  const split = useContext(FilialContext) === null ? cashSplit(day.cash) : [];
   return (
     <tr>
       <th scope="row" className="border-line bg-surface sticky left-0 z-10 border-r border-b px-3 py-2 text-left font-normal">
@@ -901,8 +956,14 @@ function DayRow({ day, products, onOpen }: { day: SheetDay; products: readonly S
       {withCard ? <td className={cn(DAY_CELL, "text-right")}>{moneyText(money.card)}</td> : null}
       <td className={cn(DAY_CELL, "text-right")}>{moneyText(money.discount)}</td>
       <td className={cn(DAY_CELL, "text-right")}>{moneyText(money.fee)}</td>
-      <td className={cn(DAY_CELL, "text-brand text-right font-semibold")}>{moneyText(money.due)}</td>
-      <td className={cn(DAY_CELL, "text-right")}>{moneyText(money.received)}</td>
+      <td className={cn(DAY_CELL, "text-brand text-right font-semibold")}>
+        {moneyText(money.due)}
+        <CashSplitList parts={split} column="due" />
+      </td>
+      <td className={cn(DAY_CELL, "text-right")}>
+        {moneyText(money.received)}
+        <CashSplitList parts={split} column="received" />
+      </td>
       <AddressCells figures={day} cell={cn(DAY_CELL, "text-center")} />
     </tr>
   );

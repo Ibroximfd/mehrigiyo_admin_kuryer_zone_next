@@ -37,6 +37,8 @@ export type CashReceipt = {
   note: string;
   /** Server aytsa (`can_delete`) — o'sha; aytmasa `null`, qoida «faqat o'sha kuni» (`cash-view`). */
   canDelete: boolean | null;
+  /** Pul qaysi filialniki (234-A §2.2, `logistics`); server bermasa (kesimdan oldin) — kalit yo'q. */
+  logistics?: LogisticsRef;
 };
 
 /** Bitta logistika ulushi (206 §5, `by_logistics[]`) — server soni. */
@@ -55,6 +57,32 @@ export type CashEntry = {
   /** Yozuv bitta bo'lsa — uning logistikasi; aks holda `null`. */
   logistics: LogisticsRef | null;
   byLogistics: LogisticsAmount[];
+};
+
+/**
+ * Kuryer puli bitta filialda (234-A §3.2, `cash.by_logistics[]`): kuryer + filial + kun —
+ * alohida zanjir. Faqat filtrsiz javobda va davr butunlay kesimdan keyin bo'lsa keladi.
+ * Yig'indisi har doim `cash` ning o'zi — serverda; sayt qo'shmaydi va ayirmaydi.
+ * `gift_amount` filialga bo'linmaydi — bu yerda yo'q. Kelmagan maydon — `null` («—»).
+ */
+export type CashByLogistics = {
+  logistics: LogisticsRef;
+  salesAmount: number | null;
+  cashAmount: number | null;
+  cardAmount: number | null;
+  onlineAmount: number | null;
+  onlineSystem: number | null;
+  onlineManual: number | null;
+  discountSystem: number | null;
+  discountManual: number | null;
+  discountAmount: number | null;
+  feeAmount: number | null;
+  feeDeducted: number | null;
+  openingDebt: number | null;
+  dueAmount: number | null;
+  dueTotal: number | null;
+  received: number | null;
+  closingDebt: number | null;
 };
 
 /**
@@ -118,8 +146,11 @@ export type CourierCash = {
    * `logistics_choices`) — `400 fields.logistics` bilan aynan bir xil to'plam,
    * id tartibida. Ikkita va ko'p bo'lsa skidka/Click maydonida tanlagich
    * oldindan chiqadi. Kalit kelmasa yoki kesimdan oldingi kun — `[]`.
+   * ⚠️ «Oldim» va xizmat uchun emas (234-A §2.3): eski qarz filiali bu ro'yxatda yo'q.
    */
   logisticsChoices: LogisticsRef[];
+  /** Filiallar bo'yicha pul (234-A §3.2); kalit kelmasa (filtr bilan, kesimdan oldin, kesim o'chiq) — `[]`. */
+  byLogistics: CashByLogistics[];
 };
 
 function mapLogisticsAmount(raw: unknown): LogisticsAmount | null {
@@ -170,11 +201,13 @@ export function logisticsAmountOf(entry: CashEntry | null, logisticsId: number):
 }
 
 /**
- * Skidka/Click maydoni nimani tahrirlaydi (206 §5). Logistikalar ikkita va ko'p —
+ * Skidka/Click/xizmat maydoni nimani tahrirlaydi (206 §5, 234-A §2). Logistikalar ikkita va ko'p —
  * faqat tanlangan logistika yozuvi: maydon uning server summasini ko'rsatadi va
  * `logistics_id` bilan yuboriladi; tanlanmaguncha yozib bo'lmaydi (jami — faqat
  * o'qish). Bitta yoki noma'lum — avvalgidek kuryer-kun jami, `logistics_id` siz
- * (server o'zi tanlaydi yoki `400` bilan ro'yxat beradi). `draftKey` — maydon
+ * (server o'zi tanlaydi yoki `400` bilan ro'yxat beradi). `fixed` — filial tanlangan
+ * jadval (234-A §3.1, `cash_logistics`): javobdagi pul shu filialniki, maydon tanlovsiz
+ * shu filial yozuvi (`total`) va doim `logistics_id` bilan. `draftKey` — maydon
  * qoralamasi shu kalitga bog'liq: logistika almashsa qoralama tashlanadi (bir
  * logistika yoki jami uchun yozilgan summa boshqa logistika yozuviga tushmasin).
  */
@@ -185,7 +218,9 @@ export function entryTarget(input: {
   chosenId: number | null;
   entry: CashEntry | null;
   total: number;
+  fixed?: LogisticsRef | null;
 }): EntryTarget {
+  if (input.fixed) return { multi: false, chosen: input.fixed, saved: input.total, draftKey: `logistics-${input.fixed.id}` };
   const multi = input.choices.length >= 2;
   const chosen = multi ? (input.choices.find((choice) => choice.id === input.chosenId) ?? null) : null;
   return {
@@ -196,10 +231,25 @@ export function entryTarget(input: {
   };
 }
 
+/** Filiallar bo'yicha pul qatorlaridagi filiallar (234-A §3.2) — server tartibida. */
+export function splitLogistics(cash: Pick<CourierCash, "byLogistics"> | null): LogisticsRef[] {
+  return cash ? cash.byLogistics.map((part) => part.logistics) : [];
+}
+
+/**
+ * «Oldim» filial tanlovi (234-A §2.3): kuryerning filiallar bo'yicha pulidagi filiallar
+ * (`by_logistics` — shu kungi va qarzi bor filiallar), keyin avvalgi `400` ro'yxati.
+ * `logistics_choices` ATAYLAB olinmaydi — unda eski qarz filiali yo'q.
+ */
+export function receiptLogistics(cash: Pick<CourierCash, "byLogistics">, known: readonly LogisticsRef[]): LogisticsRef[] {
+  return mergeLogistics(splitLogistics(cash), known);
+}
+
 function mapReceipt(raw: unknown): CashReceipt | null {
   const json = asRecord(raw);
   const id = asInt(json.id, -1);
   if (id < 0) return null;
+  const logistics = mapLogisticsRef(json.logistics);
   return {
     id,
     amount: asOptionalNumber(json.amount),
@@ -207,7 +257,44 @@ function mapReceipt(raw: unknown): CashReceipt | null {
     byName: asOptionalString(asRecord(json.by).full_name),
     note: asString(json.note),
     canDelete: asOptionalBool(json.can_delete),
+    ...(logistics ? { logistics } : {}),
   };
+}
+
+function mapCashByLogistics(raw: unknown): CashByLogistics | null {
+  const json = asRecord(raw);
+  const logistics = mapLogisticsRef(json.logistics);
+  if (!logistics) return null;
+  return {
+    logistics,
+    salesAmount: asOptionalNumber(json.sales_amount),
+    cashAmount: asOptionalNumber(json.cash_amount),
+    cardAmount: asOptionalNumber(json.card_amount),
+    onlineAmount: asOptionalNumber(json.online_amount),
+    onlineSystem: asOptionalNumber(json.online_system),
+    onlineManual: asOptionalNumber(json.online_manual),
+    discountSystem: asOptionalNumber(json.discount_system),
+    discountManual: asOptionalNumber(json.discount_manual),
+    discountAmount: asOptionalNumber(json.discount_amount),
+    feeAmount: asOptionalNumber(json.fee_amount),
+    feeDeducted: asOptionalNumber(json.fee_deducted),
+    openingDebt: asOptionalNumber(json.opening_debt),
+    dueAmount: asOptionalNumber(json.due_amount),
+    dueTotal: asOptionalNumber(json.due_total),
+    received: asOptionalNumber(json.received),
+    closingDebt: asOptionalNumber(json.closing_debt),
+  };
+}
+
+/** `by_logistics[]` — server tartibida; filialsiz (id siz) va takror filial qatori tashlanadi. */
+export function mapCashByLogisticsList(raw: unknown): CashByLogistics[] {
+  const seen = new Set<number>();
+  return asArray(raw).flatMap((item) => {
+    const part = mapCashByLogistics(item);
+    if (!part || seen.has(part.logistics.id)) return [];
+    seen.add(part.logistics.id);
+    return [part];
+  });
 }
 
 export function mapCourierCash(raw: unknown): CourierCash {
@@ -237,6 +324,7 @@ export function mapCourierCash(raw: unknown): CourierCash {
     discountEntry: mapCashEntry(json.discount),
     onlineEntry: mapCashEntry(json.online),
     logisticsChoices: mapLogisticsList(json.logistics_choices),
+    byLogistics: mapCashByLogisticsList(json.by_logistics),
   };
 }
 
@@ -259,6 +347,15 @@ export function logisticsChoiceOf(error: unknown): LogisticsRef[] | null {
 }
 
 /**
+ * `400`: logistika tanlanmagan yoki noto'g'ri (206 §5, 234-A §2.3) — tanlash so'raladi.
+ * Boshqa xato — `null`. Skidka, Click, xizmat va «Oldim» uchun bitta matn.
+ */
+export function logisticsErrorText(error: unknown): string | null {
+  if (!(error instanceof ApiError)) return null;
+  return logisticsChoiceOf(error) || fieldErrors(error.data, ["logistics_id"] as const).logistics_id ? LOGISTICS_REQUIRED : null;
+}
+
+/**
  * Skidka, «Oldim» va bekor qilish xatosi — maydon ostida yoki oynada: `400` da
  * serverning maydon matni, `404` da sabab, `403` da `forbidden` (amalga qarab
  * farq qiladi); qolgani umumiy matn (`fallback`).
@@ -266,7 +363,8 @@ export function logisticsChoiceOf(error: unknown): LogisticsRef[] | null {
 export function cashErrorText(error: unknown, texts: { fallback: string; forbidden: string }): string {
   if (error instanceof ApiError) {
     // 206 §5: kuryer bu kuni bir nechta logistika zakazini yetkazgan — tanlov kerak.
-    if (logisticsChoiceOf(error) || fieldErrors(error.data, ["logistics_id"] as const).logistics_id) return LOGISTICS_REQUIRED;
+    const logistics = logisticsErrorText(error);
+    if (logistics) return logistics;
     const fields = fieldErrors(error.data, ["amount", "date", "courier_id", "note"] as const);
     const field = fields.amount ?? fields.date ?? fields.courier_id ?? fields.note;
     if (field) return field;

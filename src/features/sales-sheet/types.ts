@@ -2,12 +2,14 @@ import { asCountUnit, countsInDona, piecesPerBoxOf } from "@/lib/dona";
 import type { CountUnit } from "@/lib/dona";
 import { parseDate } from "@/lib/format";
 import { PIECE_UNIT } from "@/lib/item-ref";
+import { mapLogisticsRef } from "@/lib/logistics";
+import type { LogisticsRef } from "@/lib/logistics";
 import { asArray, asInt, asNumber, asOptionalInt, asOptionalNumber, asOptionalString, asRecord, asString, isRecord } from "@/lib/parse";
 import { productOrderOf } from "@/lib/product-set";
 import { mapNotSplit, type NotSplit } from "@/features/sales-centers/types";
 
-import { mapOptionalCash } from "./cash";
-import type { CourierCash } from "./cash";
+import { mapCashEntry, mapOptionalCash } from "./cash";
+import type { CourierCash, LogisticsAmount } from "./cash";
 
 /**
  * Kunlik sotuv jadvali va berish rejasi (hujjat 83 §2–§4) — bosh kuryerlar
@@ -106,8 +108,13 @@ function mapCourierRef(raw: unknown): CourierRef {
 /** Mahsulot qatorlari; tenglama (§2.2): `given = opening + issued`, `closing = given − sold − gift + other`. */
 export type SheetFlow = "opening" | "issued" | "given" | "sold" | "gift" | "other" | "closing";
 
-/** Kuryer xizmati (§3) — tizim hisoblamaydi, bosh kuryer yozgan summa. */
-export type CourierFee = { amount: number; note: string };
+/**
+ * Kuryer xizmati (§3) — tizim hisoblamaydi, bosh kuryer yozgan summa. 234-A §2.1 dan
+ * kuryer + kun + filial = bitta yozuv: `logistics` (yozuv bitta bo'lsa) va `byLogistics`
+ * (filiallar bo'yicha, server soni). Server bu kalitlarni bermasa (kesimdan oldin,
+ * kesim o'chiq) — ular ham yo'q: xizmat avvalgidek kuryer-kunga bitta.
+ */
+export type CourierFee = { amount: number; note: string; logistics?: LogisticsRef | null; byLogistics?: LogisticsAmount[] };
 
 /** Bitta kuryer, bitta kun yoki jami — kalitlar bir xil (§2, `totals`). */
 export type SheetFigures = Record<SheetFlow, CellMap> & {
@@ -343,6 +350,12 @@ export type SalesSheet = {
    * «JAMI» da sotuv va pul — `sinceSettlement` dan. Server rejimni bilmasa — `false`.
    */
   sinceMode: boolean;
+  /**
+   * Javobdagi hamma pul shu filialniki (234-A §3.1, ildizda `cash_logistics`): `sales_filial`
+   * butun karta bo'lsa. `null` yoki kalit yo'q — hozirgidek (bitta markaz, bir nechta karta,
+   * filtrsiz, kesimdan oldingi davr, kesim o'chiq). Sanaga emas, shu kalitga qaraladi.
+   */
+  cashLogistics: LogisticsRef | null;
 };
 
 /**
@@ -375,7 +388,12 @@ export type SheetPending = {
 function mapFee(raw: unknown): CourierFee | null {
   if (!isRecord(raw)) return null;
   const amount = asOptionalNumber(raw.amount);
-  return amount === null ? null : { amount, note: asString(raw.note) };
+  if (amount === null) return null;
+  const fee = { amount, note: asString(raw.note) };
+  // 234-A §2.1: filiallar bo'linishi — kalit bo'lsagina (kesimdan oldin yo'q).
+  if (!("logistics" in raw) && !("by_logistics" in raw)) return fee;
+  const split = mapCashEntry(raw);
+  return { ...fee, logistics: split?.logistics ?? null, byLogistics: split?.byLogistics ?? [] };
 }
 
 function mapFigures(raw: unknown): SheetFigures {
@@ -588,6 +606,7 @@ export function mapSalesSheet(raw: unknown): SalesSheet {
     filialProducts: Array.isArray(json.filial_products) ? json.filial_products.map((id) => asInt(id)).filter((id) => id > 0) : null,
     reassignedAway: mapSheetReassignedAway(json.reassigned_away),
     sinceMode: json.mode === SINCE_SETTLEMENT_MODE,
+    cashLogistics: mapLogisticsRef(json.cash_logistics),
   };
 }
 

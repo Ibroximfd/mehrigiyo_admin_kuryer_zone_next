@@ -34,6 +34,15 @@ export const SAME_CLIENT_FILTER_LABELS: Record<SameClientFilter, string> = {
   false: "Boshqa zakazi yo'q",
 };
 
+/** Server qidiruvi shu uzunlikdan (hujjat 236 §3.3): 1–2 belgida natija minglab, foydasi yo'q va sekin. */
+export const MIN_SEARCH_LENGTH = 3;
+
+/** URLdagi qidiruv matni → serverga ketadigan `q`: chetdagi bo'sh joysiz, kamida 3 belgi; aks holda `null`. */
+export function searchTerm(raw: string | null | undefined): string | null {
+  const text = raw?.trim() ?? "";
+  return text.length >= MIN_SEARCH_LENGTH ? text : null;
+}
+
 export type ChiefOrdersQuery = ChiefOrderFilters & {
   scope: ChiefOrderScope;
   page?: number;
@@ -51,7 +60,7 @@ export function orderFilterParams(query: ChiefOrdersQuery): Record<string, Query
   return {
     scope: query.scope === "delivered" ? "all" : query.scope,
     status: query.scope === "delivered" ? "delivered" : null,
-    q: query.q?.trim() || null,
+    q: searchTerm(query.q),
     courier_id: query.courierId ?? null,
     zone_id: query.zoneId ?? null,
     filial_id: query.filialId ?? null,

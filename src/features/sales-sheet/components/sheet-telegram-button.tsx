@@ -10,6 +10,7 @@ import { translateText } from "@/lib/i18n/translate";
 import { cn } from "@/lib/utils";
 import { useLocaleStore } from "@/stores/locale-store";
 
+import { ownFilialCash } from "../filial-view";
 import { rangeTitle } from "../period";
 import type { SheetRange } from "../period";
 import type { RegionGroup } from "../regions";
@@ -79,6 +80,8 @@ function SheetTelegramDialog({
     courierless: sheet.courierless,
     regions,
     filial,
+    // 234-A: filial puli alohida bo'lsa topshirish qatori ham yoziladi.
+    ownCash: filial !== null && ownFilialCash(sheet) !== null,
     // Matn DOM'ga tushmaydi (nusxalanadi) — yorliqlar shu yerda tanlangan tilga o'giriladi.
     t: (text: string) => translateText(text, locale),
   };

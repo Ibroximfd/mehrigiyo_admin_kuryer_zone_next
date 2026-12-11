@@ -8,61 +8,56 @@ import { groupThousands } from "@/lib/format";
 import type { LogisticsRef } from "@/lib/logistics";
 import { cn } from "@/lib/utils";
 
-import type { CourierCashEntryInput } from "../api";
-import { editorLogistics, entryTarget, logisticsAmountOf } from "../cash";
-import type { CashEntry, CourierCash } from "../cash";
+import { entryTarget, logisticsAmountOf } from "../cash";
+import type { CashEntry } from "../cash";
 import { moneyText } from "../display";
-import type { CourierRef } from "../types";
 import { AmountEditor } from "./amount-editor";
 
 /**
- * Skidka va qo'lda Click — logistika bilan (206 §5, egasi qarori B). Bir kuryer +
- * kun + logistika = bitta yozuv. Logistikalar ma'lum bo'lsa (javobdagi
- * `logistics_choices` — javob 208 F1, avvalgi `400` ro'yxati yoki
- * `by_logistics`, ikkitadan ko'p — `editorLogistics`) — tanlagich oldindan:
- * maydon tanlangan logistika yozuvini tahrirlaydi, `0` — faqat o'sha yozuvni
- * o'chiradi. Bilinmasa — avvalgidek kuryer-kun summasi; server `400` bilan
- * ro'yxat bersa tanlagich chiqadi va qayta yuboriladi. Jami va bo'linish —
- * server sonlari, sayt qo'shmaydi.
- *
- * `known` va `mutation` chaqiruvchidan: `useCourierDayLogistics` + saqlash hooki
- * (`400` ro'yxati `rememberFrom` bilan eslab qolinadi).
+ * Skidka, qo'lda Click va kuryer xizmati — logistika bilan (206 §5, egasi qarori B; xizmat —
+ * 234-A §2.1). Bir kuryer + kun + logistika = bitta yozuv. Logistikalar ma'lum bo'lsa
+ * (`choices` — chaqiruvchi yig'adi: skidka/Click uchun `editorLogistics`, xizmat uchun
+ * `feeLogistics`; ikkitadan ko'p) — tanlagich oldindan: maydon tanlangan logistika yozuvini
+ * tahrirlaydi, `0` — faqat o'sha yozuvni o'chiradi. Bilinmasa — avvalgidek kuryer-kun summasi;
+ * server `400` bilan ro'yxat bersa (chaqiruvchi eslab qoladi) tanlagich chiqadi va qayta
+ * yuboriladi. `fixed` — filial tanlangan jadval (234-A §3.1): tanlagichsiz, doim shu filial.
+ * Jami va bo'linish — server sonlari, sayt qo'shmaydi.
  */
-export function LogisticsEntryEditor({
-  courier,
-  date,
-  cash,
+export function LogisticsEntryEditor<TInput>({
+  choices,
+  fixed = null,
   entry,
   total,
-  known,
   mutation: save,
   label,
+  toInput,
   successText,
   errorText,
   hint,
+  hintIsUserText = false,
   warning = null,
   confirmBefore,
 }: {
-  courier: CourierRef;
-  date: string;
-  cash: CourierCash;
-  /** Shu maydon yozuvi (`cash.discount` yoki `cash.online`). */
+  choices: readonly LogisticsRef[];
+  /** Javobdagi pul shu filialniki (`cash_logistics`) — yozuv doim shu filialga; `null` — tanlov qoidasi. */
+  fixed?: LogisticsRef | null;
+  /** Shu maydon yozuvi (`cash.discount`, `cash.online` yoki xizmat `fee`). */
   entry: CashEntry | null;
-  /** Kuryer-kun qo'lda yozilgan jami (server). */
+  /** Kuryer-kun qo'lda yozilgan jami (server); `fixed` da — shu filialniki. */
   total: number;
-  /** Shu kuryer-kun uchun avval `400` bilan kelgan logistikalar. */
-  known: readonly LogisticsRef[];
-  mutation: UseMutationResult<void, Error, CourierCashEntryInput>;
+  mutation: UseMutationResult<void, Error, TInput>;
   label: string;
+  /** Maydondagi summa (`null` — bo'sh yoki `0`) va logistika → so'rov; logistika `null` — kalitsiz. */
+  toInput: (amount: number | null, logistics: LogisticsRef | null) => TInput;
   successText: (amount: number | null, logistics: LogisticsRef | null) => string;
   errorText: (error: unknown) => string;
   hint: string;
+  hintIsUserText?: boolean;
   warning?: string | null;
   confirmBefore?: (amount: number | null) => string | null;
 }) {
-  const choices = editorLogistics(cash, known);
   const [chosenId, setChosenId] = useState<number | null>(null);
-  const { multi, chosen, saved, draftKey } = entryTarget({ choices, chosenId, entry, total });
+  const { multi, chosen, saved, draftKey } = entryTarget({ choices, chosenId, entry, total, fixed });
 
   return (
     <AmountEditor
@@ -71,10 +66,11 @@ export function LogisticsEntryEditor({
       label={chosen ? `${label} — ${chosen.name}` : label}
       saved={saved !== null && saved > 0 ? saved : null}
       mutation={save}
-      toInput={(amount) => ({ courierId: courier.id, date, amount: amount ?? 0, note: "", logisticsId: chosen?.id ?? null })}
+      toInput={(amount) => toInput(amount, chosen)}
       successText={(amount) => successText(amount, chosen)}
       errorText={errorText}
       hint={hint}
+      hintIsUserText={hintIsUserText}
       warning={warning}
       confirmBefore={confirmBefore}
       blocked={multi && !chosen ? "Avval logistikani tanlang" : null}
@@ -93,15 +89,18 @@ export function LogisticsEntryEditor({
         ) : null
       }
       after={
-        <>
-          {multi ? (
-            <p className="text-ink-faint text-right text-fine whitespace-nowrap">
-              {"jami "}
-              <span className="tabular">{moneyText(total)}</span>
-            </p>
-          ) : null}
-          <LogisticsSplit entry={entry} />
-        </>
+        // Filial jadvalida hamma pul shu filialniki — bo'linish takror bo'lardi.
+        fixed ? null : (
+          <>
+            {multi ? (
+              <p className="text-ink-faint text-right text-fine whitespace-nowrap">
+                {"jami "}
+                <span className="tabular">{moneyText(total)}</span>
+              </p>
+            ) : null}
+            <LogisticsSplit entry={entry} />
+          </>
+        )
       }
     />
   );

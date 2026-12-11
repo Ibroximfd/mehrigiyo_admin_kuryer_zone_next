@@ -62,8 +62,11 @@ export const queryKeys = {
   /**
    * Kuryer-kun logistikalari (206 §5) — skidka/Click `400` dagi tanlov ro'yxati eslab qolinadi
    * (serverdan so'ralmaydi). Ildizi `sales-sheet` emas: jadval yangilanganda o'chib ketmasin.
+   * `scope` — server tanlovi har yozuvda boshqa (234-A §2.3): `entry` — skidka va Click,
+   * `fee` — xizmat, `receipt` — «Oldim» (qarzi bor filial ham).
    */
-  chiefCourierDayLogistics: (courierId: number, date: string) => ["chief", "courier-day-logistics", courierId, date] as const,
+  chiefCourierDayLogistics: (courierId: number, date: string, scope: "entry" | "fee" | "receipt" = "entry") =>
+    ["chief", "courier-day-logistics", courierId, date, scope] as const,
   /** Berish rejasi — `chiefSklad` ostida: kuryerga mol berilsa (sklad hujjati) reja ham yangilanadi. */
   chiefIssuePlan: (date: string) => ["chief", "sklad", "issue-plan", date] as const,
   /** «Filiallar hisoboti» (hujjat 187) — ildiz: «Topshirdim» yozilsa yoki bekor qilinsa kartalar ham, sahifa ham yangilanadi. */

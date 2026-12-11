@@ -20,13 +20,14 @@ import { BranchTabs } from "@/features/sales-branches/components/branch-tabs";
 import { useBranchFilter } from "@/features/sales-branches/use-sales-branches";
 import { NotSplitNote } from "@/features/sales-centers/components/not-split-note";
 import { groupThousands, todayIso } from "@/lib/format";
+import type { LogisticsRef } from "@/lib/logistics";
 import { cn } from "@/lib/utils";
 
 import { addressLayoutOf } from "../addresses";
 import { cashWritable, feeDeduction, feeHint, hasCardColumn, sheetMoney } from "../cash-view";
 import type { FeeDeduction } from "../cash-view";
 import { cellText, filledCells, fullDate, moneyText, shortDate } from "../display";
-import { isEmptyFilialSheet, toFilialSheet } from "../filial-view";
+import { isEmptyFilialSheet, ownFilialCash, toFilialSheet } from "../filial-view";
 import { idleCouriers, sheetColumns } from "../issue";
 import { isSingleDay } from "../period";
 import type { SheetRange } from "../period";
@@ -39,7 +40,7 @@ import { useSheetPeriod } from "../use-sheet-period";
 import { useSheetRegions } from "../use-sheet-regions";
 import { CashReceiptDialog } from "./cash-receipt-dialog";
 import { ReassignedAwaySection } from "./reassigned-away-section";
-import { FilialContext, SalesSheetGrid } from "./sales-sheet-grid";
+import { FilialContext, SalesSheetGrid, SharedMoneyContext } from "./sales-sheet-grid";
 import type { FilialScope, ReturnMode, SheetActions } from "./sales-sheet-grid";
 import { SheetExcelButton } from "./sheet-excel-button";
 import { SheetPeriodBar } from "./sheet-period-bar";
@@ -67,9 +68,10 @@ export type TodayData = {
  * Filial (136-javob; egasi, 2026-12-11) — jadval ustidagi tugmalar (`BranchTabs`): filial
  * tanlansa davr, jadval, Telegram matni va Excel shu filial bo'yicha, sonlarni server bo'ladi
  * (`sales_filial`). Ustunlar — faqat shu filial mahsulotlari, kuryerlar — faqat shu filialga
- * aloqasi borlari (`filial-view.ts`). Xizmat haqi, pul topshirig'i va qarz filialga bo'linmaydi,
- * shuning uchun jadval faqat ko'rish uchun: berish, «Oldim», xizmat haqi, Click va skidka —
- * «Hammasi» ko'rinishida (aks holda umumiy pul bir filial sonlari yonida yozilardi).
+ * aloqasi borlari (`filial-view.ts`). Pul (234-A): javobda `cash_logistics` bo'lsa hamma pul
+ * shu filialniki — xizmat, skidka, Click va «Oldim» shu filialga yoziladi; bo'lmasa (bitta
+ * markaz, kesimdan oldin, kesim o'chiq) pul filialga bo'linmaydi va jadval faqat ko'rish uchun
+ * (aks holda umumiy pul bir filial sonlari yonida yozilardi). Mol berish — doim «Hammasi»da.
  *
  * «Hammasi»da ustunlar (egasi, 2026-12-04) — nazoratdagi hamma mahsulot, har davrda bir xil
  * (`sheetColumns`): sotuvsiz kunda ham jadval nol ustunlar bilan chiziladi; bo'sh holat
@@ -81,9 +83,10 @@ export function SalesSheetView({ me }: { me: ChiefMe }) {
   const { salesFilial } = filter;
   const filtered = salesFilial !== null || filter.waiting;
   // 215: bugun ochiq bo'lsa sukut — kuryerning oxirgi «Oldim»idan beri; «Faqat bugun» — avvalgi kunlik jadval.
+  // Filial tanlanganda ham (234-A §3.3) — blok shu filialning oxirgi «Oldim»idan beri.
   const [view, setView] = useQueryState("v", parseAsStringLiteral(SHEET_VIEWS).withDefault(DEFAULT_SHEET_VIEW));
   const todayDay = controls.period === "day" && controls.isToday;
-  const sinceSettlement = wantsSinceSettlement({ view, isToday: todayDay, filtered });
+  const sinceSettlement = wantsSinceSettlement({ view, isToday: todayDay });
   const sheet = useSalesSheet(controls.range, salesFilial, sinceSettlement, !filter.waiting);
   const shown = useMemo(() => (sheet.data && filtered ? toFilialSheet(sheet.data) : null), [sheet.data, filtered]);
   const shownSheet = shown?.sheet ?? sheet.data;
@@ -99,10 +102,7 @@ export function SalesSheetView({ me }: { me: ChiefMe }) {
     <div className="flex flex-col gap-4">
       <SheetPeriodBar
         controls={controls}
-        dayExtra={
-          // Filial tanlanganda yo'q: «Oldim»dan beri bloki filialga bo'linmaydi (215 §2).
-          todayDay && !filtered ? <SheetViewToggle value={view} onChange={(next) => void setView(next === DEFAULT_SHEET_VIEW ? null : next)} /> : null
-        }
+        dayExtra={todayDay ? <SheetViewToggle value={view} onChange={(next) => void setView(next === DEFAULT_SHEET_VIEW ? null : next)} /> : null}
       >
         <SheetTelegramButton
           sheet={shownSheet}
@@ -143,6 +143,7 @@ export function SalesSheetView({ me }: { me: ChiefMe }) {
                   range={controls.range}
                   regions={regions}
                   onOpenDay={controls.setDay}
+                  canAccept
                   catalog={catalog}
                   filial={{ salesFilial, hiddenCouriers: shown.hiddenCouriers }}
                 />
@@ -188,7 +189,8 @@ type OpenDialog = { kind: "document"; mode: ReturnMode; courier: CourierRef } | 
  * Tayyor holat: asosiy raqamlar, ogohlantirishlar, kirim so'rovlari, jadval va
  * qatorlar izohi; oynalar shu yerda (kuryer qatoridan ochiladi). `today: null`
  * — o'tgan kun yoki oraliq: berish va sklad amallari yo'q, pul amallari faqat
- * bitta kun ochiq bo'lsa (`canAccept` — «Oldim», filial filtrisiz). `catalog` — nazoratdagi mahsulotlar
+ * bitta kun ochiq bo'lsa (`canAccept` — «Oldim»; filial tanlanganda — pul shu filialniki
+ * bo'lsagina, 234-A). `catalog` — nazoratdagi mahsulotlar
  * (`null` — katalog yopiq: ustunlar faqat javobdan, bugun — reja va sklad bilan).
  */
 export function SalesSheetBody({
@@ -207,19 +209,25 @@ export function SalesSheetBody({
   onOpenDay: (day: string) => void;
   canAccept?: boolean;
   today?: TodayData | null;
-  /** Filial tanlangan — `sheet` shu filialniki (`toFilialSheet`): faqat ko'rish uchun, amallar yo'q. */
+  /**
+   * Filial tanlangan — `sheet` shu filialniki (`toFilialSheet`): mol berish yo'q; pul amallari
+   * faqat pul shu filialniki bo'lsa (`ownFilialCash`, 234-A), aks holda faqat ko'rish.
+   */
   filial?: FilialScope | null;
   catalog?: readonly TrackedProduct[] | null;
 }) {
   const [open, setOpen] = useState<OpenDialog | null>(null);
   const close = () => setOpen(null);
-  const readOnly = filial !== null;
+  // 234-A §3.1: filialda pul shu filialniki bo'lsa — yozuvlar shu filialga; bo'lmasa pul umumiy, faqat ko'rish.
+  const ownCash = filial ? ownFilialCash(sheet) : null;
+  const shared = filial !== null && ownCash === null;
   const sklad = today?.sklad ?? null;
   // Mol shu ombordan beriladi: rejadagi ombor, bo'lmasa skladning asosiy ombori.
   const locationId = today?.plan?.store.locationId ?? sklad?.store?.id ?? null;
   const actions: SheetActions = {
     canAccept,
     onReceipt: (courier) => setOpen({ kind: "receipt", courier }),
+    cashLogistics: ownCash,
     today: today
       ? {
           plan: today.plan,
@@ -237,6 +245,8 @@ export function SalesSheetBody({
   // 215: «Oldim»dan beri — plitalar `totals.since_settlement` dan; blok kelmasa «—». «Topshirdi» — bugungi.
   const since = sheet.sinceMode ? { block: sheet.totals.sinceSettlement ?? null } : null;
   const sinceHint = "«Oldim»dan beri";
+  // Filialda pul bo'linmagan (234-A, `cash_logistics: null`): blokdagi pul ham umumiy — filialniki deb yozilmaydi.
+  const sinceMoneyHint = shared ? "umumiy" : sinceHint;
   return (
     <>
       <KeyFigures
@@ -247,8 +257,8 @@ export function SalesSheetBody({
             : { label: "Umumiy sotuv", value: moneyText(money.sales), hint: "sovg'a qo'shilmaydi" },
           // Javob 193: tizimdagi onlaynga eshikdagi QR (Payme/Click) ham kiradi.
           since
-            ? { label: "Click / onlayn", value: moneyText(since.block?.onlineAmount ?? null), hint: sinceHint }
-            : { label: "Click / onlayn", value: moneyText(money.online), hint: readOnly ? "tizimda (QR, ilova)" : "qo'lda + tizimda (QR, ilova)" },
+            ? { label: "Click / onlayn", value: moneyText(since.block?.onlineAmount ?? null), hint: sinceMoneyHint }
+            : { label: "Click / onlayn", value: moneyText(money.online), hint: shared ? "tizimda (QR, ilova)" : "qo'lda + tizimda (QR, ilova)" },
           // Javob 176: kuryer eshikda belgilagan karta — pul bosh kuryer kartasida, kuryer topshiradigan pulga kirmaydi.
           ...(withCard
             ? [
@@ -258,43 +268,52 @@ export function SalesSheetBody({
               ]
             : []),
           since
-            ? { label: "Skidka", value: moneyText(since.block?.discountAmount ?? null), hint: sinceHint }
-            : { label: "Skidka", value: moneyText(money.discount), hint: readOnly ? "umumiy" : "qo'lda + ball" },
-          // Filial filtrida skidka, xizmat haqi, topshiriq va qarz hozircha umumiy (232-F §2; har filialga alohida — hujjat 234).
+            ? { label: "Skidka", value: moneyText(since.block?.discountAmount ?? null), hint: sinceMoneyHint }
+            : { label: "Skidka", value: moneyText(money.discount), hint: shared ? "umumiy" : "qo'lda + ball" },
+          // Filial filtrida `cash_logistics` yo'q bo'lsa skidka, xizmat haqi, topshiriq va qarz umumiy (232-F §2); bor bo'lsa — filialniki (234-A).
           // Hujjat 155: xizmat topshiradigan puldan ayiriladi — qanchasi ayirilganini server aytadi.
           since
-            ? { label: "Kuryer xizmati", value: moneyText(since.block?.feeAmount ?? null), hint: sinceHint }
-            : { label: "Kuryer xizmati", value: moneyText(money.fee), hint: readOnly ? "umumiy" : feeHint(fee) },
+            ? { label: "Kuryer xizmati", value: moneyText(since.block?.feeAmount ?? null), hint: sinceMoneyHint }
+            : { label: "Kuryer xizmati", value: moneyText(money.fee), hint: shared ? "umumiy" : feeHint(fee) },
           since
-            ? { label: "Topshirishi kerak", value: moneyText(since.block?.handoverDue ?? null), hint: sinceDebtText(since.block?.debt ?? null) }
-            : { label: "Topshirishi kerak", value: moneyText(money.due), hint: readOnly ? "umumiy" : "kuryerlar topshiradigan pul" },
+            ? { label: "Topshirishi kerak", value: moneyText(since.block?.handoverDue ?? null), hint: shared ? "umumiy" : sinceDebtText(since.block?.debt ?? null) }
+            : { label: "Topshirishi kerak", value: moneyText(money.due), hint: shared ? "umumiy" : "kuryerlar topshiradigan pul" },
           {
             label: "Topshirdi",
             value: moneyText(money.received),
-            hint: readOnly ? "umumiy" : money.debt !== null && money.debt > 0 ? `qoldi ${groupThousands(money.debt)}` : "kuryerlardan olingan",
-            tone: !readOnly && money.debt !== null && money.debt > 0 ? "warn" : "default",
+            hint: shared ? "umumiy" : money.debt !== null && money.debt > 0 ? `qoldi ${groupThousands(money.debt)}` : "kuryerlardan olingan",
+            tone: !shared && money.debt !== null && money.debt > 0 ? "warn" : "default",
           },
         ]}
       />
       <CashSinceNote sheet={sheet} range={range} />
-      {sheet.sinceMode ? <SinceSettlementNote /> : null}
+      {sheet.sinceMode ? <SinceSettlementNote scope={filial === null ? "all" : shared ? "shared" : "own"} /> : null}
       <PendingNote sheet={sheet} />
       {today?.plan ? <ShortageNote plan={today.plan} /> : null}
       {sklad ? <LoadRequestsSection /> : null}
       {filial ? (
-        <NotSplitNote
-          split="sotuv, sovg'a, zakazlardagi onlayn pul va karta, manzillar."
-          common="skidka, kuryer xizmati, pul topshirig'i va qarz — ular hozircha hamma filial uchun birga. Mol berish, pul yozish va «Oldim» — «Hammasi» ko'rinishida."
-        >
-          {filial.hiddenCouriers > 0 ? (
-            <span className="block">{`Bu filial bo'yicha harakati yo'q kuryerlar ko'rsatilmadi: ${filial.hiddenCouriers} ta`}</span>
-          ) : null}
-        </NotSplitNote>
+        ownCash ? (
+          <NotSplitNote
+            split="sotuv, sovg'a, onlayn pul, karta, skidka, kuryer xizmati, pul topshirig'i, qarz va «Oldim», manzillar. Xizmat, skidka, Click va «Oldim» shu filialga yoziladi."
+            common="sklad qoldig'i (berilgan, qolgan). Mol berish — «Hammasi» ko'rinishida."
+          >
+            <FilialNoteExtra hiddenCouriers={filial.hiddenCouriers} />
+          </NotSplitNote>
+        ) : (
+          <NotSplitNote
+            split="sotuv, sovg'a, zakazlardagi onlayn pul va karta, manzillar."
+            common="skidka, kuryer xizmati, pul topshirig'i va qarz — ular hozircha hamma filial uchun birga. Mol berish, pul yozish va «Oldim» — «Hammasi» ko'rinishida."
+          >
+            <FilialNoteExtra hiddenCouriers={filial.hiddenCouriers} />
+          </NotSplitNote>
+        )
       ) : null}
       {/* Daftar (sklad) filialga bo'linmaydi — filial filtrida solishtirish yolg'on farq ko'rsatardi. */}
-      {readOnly ? null : <ChecksNote sheet={sheet} />}
+      {filial ? null : <ChecksNote sheet={sheet} />}
       <FilialContext value={filial}>
-        <SalesSheetGrid sheet={gridSheet} range={range} regions={regions} onOpenDay={onOpenDay} actions={readOnly ? null : actions} />
+        <SharedMoneyContext value={shared}>
+          <SalesSheetGrid sheet={gridSheet} range={range} regions={regions} onOpenDay={onOpenDay} actions={shared ? null : actions} />
+        </SharedMoneyContext>
       </FilialContext>
       {sheet.reassignedAway ? <ReassignedAwaySection away={sheet.reassignedAway} multiDay={!isSingleDay(range)} /> : null}
       <SheetLegend
@@ -303,9 +322,11 @@ export function SalesSheetBody({
         addressSplit={addressLayoutOf(sheet.totals).split}
         fee={fee.kind}
         card={withCard}
-        common={readOnly}
+        common={shared}
       />
-      {open?.kind === "receipt" ? <ReceiptDialog sheet={sheet} courier={open.courier} date={range.dateFrom} canAccept={canAccept} onClose={close} /> : null}
+      {open?.kind === "receipt" ? (
+        <ReceiptDialog sheet={sheet} courier={open.courier} date={range.dateFrom} canAccept={canAccept} fixed={ownCash} onClose={close} />
+      ) : null}
       {open?.kind === "document" && sklad ? (
         <CourierDocumentDialog
           key={`${open.mode}-${open.courier.id}`}
@@ -343,11 +364,34 @@ function courierStock(sklad: ReadySklad, courier: CourierRef): CourierStock {
   return sklad.couriers.find((row) => row.courier.id === courier.id) ?? { courier: { ...courier, onShift: false }, onHand: 0, items: [] };
 }
 
-/** «Oldim» oynasi — kuryerning joriy raqamlari jadvaldan: yozuv bekor qilinsa yangi raqamlar bilan qayta chiziladi. */
-function ReceiptDialog({ sheet, courier, date, canAccept, onClose }: { sheet: SalesSheet; courier: CourierRef; date: string; canAccept: boolean; onClose: () => void }) {
+/**
+ * «Oldim» oynasi — kuryerning joriy raqamlari jadvaldan: yozuv bekor qilinsa yangi raqamlar bilan qayta chiziladi.
+ * `fixed` — filial tanlangan jadval (234-A): pul shu filialdan olinadi.
+ */
+function ReceiptDialog({
+  sheet,
+  courier,
+  date,
+  canAccept,
+  fixed,
+  onClose,
+}: {
+  sheet: SalesSheet;
+  courier: CourierRef;
+  date: string;
+  canAccept: boolean;
+  fixed: LogisticsRef | null;
+  onClose: () => void;
+}) {
   const cash = sheet.couriers.find((row) => row.courier.id === courier.id)?.cash ?? null;
   if (!cash) return null;
-  return <CashReceiptDialog courier={courier} date={date} cash={cash} canAccept={canAccept} onClose={onClose} />;
+  return <CashReceiptDialog courier={courier} date={date} cash={cash} canAccept={canAccept} fixed={fixed} onClose={onClose} />;
+}
+
+/** Filial izohining qo'shimcha qatori: aloqasi yo'q, chizilmagan kuryerlar soni (eski server). */
+function FilialNoteExtra({ hiddenCouriers }: { hiddenCouriers: number }) {
+  if (hiddenCouriers === 0) return null;
+  return <span className="block">{`Bu filial bo'yicha harakati yo'q kuryerlar ko'rsatilmadi: ${hiddenCouriers} ta`}</span>;
 }
 
 /**
@@ -411,15 +455,22 @@ function pendingExplanation(pending: SheetPending): string {
  * «Oldim»dan beri ko'rinishi izohi (215 §1, §5): qaysi ustun yig'iladi, qaysi biri
  * bugungi. Qo'lda yoziladigan maydonlar baribir bugungi yozuvni tahrirlaydi.
  */
-function SinceSettlementNote() {
+/**
+ * «Oldim»dan beri izohi (215). Filial tanlanganda (234-A §3.3): pul filialniki — blok shu
+ * filialning oxirgi «Oldim»idan; pul bo'linmagan — blokdagi pul «umumiy», filialniki emas.
+ */
+const SINCE_NOTES = {
+  all: "Sotilgan, Sovg'a va pul — har kuryerning oxirgi «Oldim»idan hozirgacha, kunlar kesib o'tiladi. Berilgan, Qolgan va Berish kerak — bugungi. Click, skidka va xizmat maydonlari bugungi yozuvni o'zgartiradi. Bitta kunning o'zi — «Faqat bugun».",
+  own: "Sotilgan, Sovg'a va pul — har kuryerning shu filialdagi oxirgi «Oldim»idan hozirgacha, kunlar kesib o'tiladi. Click, skidka va xizmat maydonlari bugungi yozuvni o'zgartiradi. Bitta kunning o'zi — «Faqat bugun».",
+  shared:
+    "Sotilgan va Sovg'a — har kuryerning oxirgi «Oldim»idan hozirgacha, kunlar kesib o'tiladi. Pul bu filialga bo'linmagan: «umumiy» deb yozilgani hamma filial uchun birga. Bitta kunning o'zi — «Faqat bugun».",
+} as const;
+
+function SinceSettlementNote({ scope }: { scope: keyof typeof SINCE_NOTES }) {
   return (
     <p role="status" className="bg-brand-soft text-brand flex items-start gap-2 rounded-xl px-3.5 py-2.5 text-meta">
       <Info aria-hidden className="mt-0.5 size-3.5 shrink-0" />
-      <span>
-        {
-          "Sotilgan, Sovg'a va pul — har kuryerning oxirgi «Oldim»idan hozirgacha, kunlar kesib o'tiladi. Berilgan, Qolgan va Berish kerak — bugungi. Click, skidka va xizmat maydonlari bugungi yozuvni o'zgartiradi. Bitta kunning o'zi — «Faqat bugun»."
-        }
-      </span>
+      <span>{SINCE_NOTES[scope]}</span>
     </p>
   );
 }

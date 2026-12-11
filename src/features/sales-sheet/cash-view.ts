@@ -1,6 +1,7 @@
 import { groupThousands, toIsoDay } from "@/lib/format";
+import type { LogisticsRef } from "@/lib/logistics";
 
-import type { CashReceipt, CourierCash } from "./cash";
+import type { CashByLogistics, CashReceipt, CourierCash } from "./cash";
 import type { SheetFigures } from "./types";
 
 /**
@@ -44,8 +45,39 @@ export function canCancelReceipt(receipt: CashReceipt, today: string): boolean {
 }
 
 /** «Oldim» maydoniga qo'yiladigan summa — qolgan qarz; qarz yo'q yoki ortiqcha olingan — bo'sh (`0`). */
-export function remainingDebt(cash: CourierCash): number {
+export function remainingDebt(cash: Pick<CourierCash, "closingDebt">): number {
   return cash.closingDebt !== null && cash.closingDebt > 0 ? cash.closingDebt : 0;
+}
+
+/**
+ * «Oldim» qaysi filialga yoziladi (234-A §2.2) va maydonga qancha qo'yiladi:
+ *  • `fixed` — filial tanlangan jadval (`cash_logistics`): doim shu filial, tanlovsiz; qarz — `cash` (shu filialniki);
+ *  • filiallar ikkita va ko'p — avval tanlanadi; summa — tanlangan filialning qarzi (`by_logistics`, server soni);
+ *    tanlanmagan yoki filial qarzi javobda yo'q (faqat `400` ro'yxatidan) — `null`: summa qo'yilmaydi, izoh yo'q;
+ *  • bitta yoki noma'lum — `logistics_id` siz (server o'zi tanlaydi), summa — kuryer qarzi.
+ * Ortiqcha olingan pul boshqa filial qarzini yopmaydi (234 §1) — shuning uchun summa filialniki.
+ */
+export type ReceiptTarget = { multi: boolean; chosen: LogisticsRef | null; remaining: number | null };
+
+export function receiptTarget(input: {
+  cash: CourierCash;
+  choices: readonly LogisticsRef[];
+  chosenId: number | null;
+  fixed: LogisticsRef | null;
+}): ReceiptTarget {
+  if (input.fixed) return { multi: false, chosen: input.fixed, remaining: remainingDebt(input.cash) };
+  if (input.choices.length < 2) return { multi: false, chosen: null, remaining: remainingDebt(input.cash) };
+  const chosen = input.choices.find((choice) => choice.id === input.chosenId) ?? null;
+  const part = chosen ? input.cash.byLogistics.find((item) => item.logistics.id === chosen.id) : undefined;
+  return { multi: true, chosen, remaining: part ? remainingDebt(part) : null };
+}
+
+/**
+ * Kuryer pulining filiallar bo'yicha bo'linishi (234-A §3.2) — jadval katagi ostida, server
+ * sonlari. Faqat ikkita va ko'p filialda: bitta filialda bo'linish jamining o'zi, takror.
+ */
+export function cashSplit(cash: Pick<CourierCash, "byLogistics"> | null): readonly CashByLogistics[] {
+  return cash && cash.byLogistics.length >= 2 ? cash.byLogistics : [];
 }
 
 /** Skidka maydoni ostidagi izoh: tizim chegirmasi bo'lsa — u ham ko'rinsin (jami skidkaga server qo'shadi). */

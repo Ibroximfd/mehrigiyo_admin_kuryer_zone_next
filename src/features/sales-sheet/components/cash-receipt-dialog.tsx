@@ -10,14 +10,17 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { createAttemptKey } from "@/lib/attempt-key";
 import { formatClock, formatMoneyInput, formatSom, groupThousands, parseMoneyInput, todayIso } from "@/lib/format";
+import type { LogisticsRef } from "@/lib/logistics";
 import { cn } from "@/lib/utils";
 
+import { receiptSignature } from "../api";
 import type { CashReceiptInput, CashReceiptResult } from "../api";
-import { cashErrorText } from "../cash";
+import { cashErrorText, receiptLogistics } from "../cash";
 import type { CashReceipt, CourierCash } from "../cash";
-import { canCancelReceipt, receiptHint, remainingDebt } from "../cash-view";
+import { canCancelReceipt, receiptHint, receiptTarget, remainingDebt } from "../cash-view";
 import { fullDate, moneyText } from "../display";
 import type { CourierRef } from "../types";
+import { useCourierDayLogistics } from "../use-courier-day-logistics";
 import { useAddCashReceipt, useCancelCashReceipt } from "../use-sales-sheet";
 
 /**
@@ -27,6 +30,10 @@ import { useAddCashReceipt, useCancelCashReceipt } from "../use-sales-sheet";
  * server beradi. Shu kungi yozuvlar ro'yxati ham shu yerda: noto'g'ri yozilgani
  * «Bekor qilish» bilan o'chiriladi (server ruxsat bergan bo'lsa).
  *
+ * Pul har filialda alohida (234-A §2.2): `fixed` — filial tanlangan jadval
+ * (`cash_logistics`), pul shu filialdan olinadi; «Hammasi»da kuryer qarzi ikki va ko'p
+ * filialda bo'lsa avval filial tanlanadi (`receiptTarget`).
+ *
  * `cash` — jadvaldagi joriy raqamlar: yozuv bekor qilinsa oyna ochiq qoladi va
  * yangi raqamlar bilan qayta chiziladi.
  */
@@ -35,12 +42,14 @@ export function CashReceiptDialog({
   date,
   cash,
   canAccept,
+  fixed = null,
   onClose,
 }: {
   courier: CourierRef;
   date: string;
   cash: CourierCash;
   canAccept: boolean;
+  fixed?: LogisticsRef | null;
   onClose: () => void;
 }) {
   const receive = useAddCashReceipt();
@@ -53,15 +62,23 @@ export function CashReceiptDialog({
           {" — pul olish"}
         </DialogTitle>
         <DialogDescription>
+          {fixed ? (
+            <>
+              <span className="text-ink font-semibold" data-no-translit>
+                {fixed.name}
+              </span>
+              {" · "}
+            </>
+          ) : null}
           {`${fullDate(date)} · olinishi kerak ${moneyText(cash.dueTotal)}`}
           {cash.received ? ` · olindi ${moneyText(cash.received)} · qoldi ${moneyText(cash.closingDebt)}` : null}
         </DialogDescription>
 
-        <ReceiptList receipts={cash.receipts} canAccept={canAccept} />
+        <ReceiptList receipts={cash.receipts} canAccept={canAccept} showLogistics={fixed === null} />
 
         {canAccept ? (
-          // Qarz o'zgarsa (yozuv bekor qilindi) — summa yangi qoldiq bilan qayta to'ldiriladi.
-          <ReceiptForm key={remaining} courier={courier} date={date} remaining={remaining} mutation={receive} onDone={onClose} />
+          // Qarz o'zgarsa (yozuv bekor qilindi) — forma yangi qoldiq bilan qayta to'ldiriladi.
+          <ReceiptForm key={remaining} courier={courier} date={date} cash={cash} fixed={fixed} mutation={receive} onDone={onClose} />
         ) : (
           <div className="mt-5 flex justify-end">
             <Button type="button" variant="ghost" onClick={onClose}>
@@ -74,27 +91,39 @@ export function CashReceiptDialog({
   );
 }
 
+const amountDraft = (remaining: number | null) => (remaining !== null && remaining > 0 ? formatMoneyInput(remaining) : "");
+
 function ReceiptForm({
   courier,
   date,
-  remaining,
+  cash,
+  fixed,
   mutation,
   onDone,
 }: {
   courier: CourierRef;
   date: string;
-  remaining: number;
+  cash: CourierCash;
+  fixed: LogisticsRef | null;
   mutation: UseMutationResult<CashReceiptResult, Error, CashReceiptInput>;
   onDone: () => void;
 }) {
   const id = useId();
+  // 234-A §2.3: `400` dagi filiallar ro'yxati eslab qolinadi — tanlagich chiqadi va qayta yuboriladi.
+  const day = useCourierDayLogistics(courier.id, date, "receipt");
   // 206 «Qo'shimcha»: bir urinish — bitta `Idempotency-Key`; qayta bosilsa server yozuvni takrorlamaydi.
   const [attempt] = useState(createAttemptKey);
-  const [draft, setDraft] = useState(remaining > 0 ? formatMoneyInput(remaining) : "");
+  const [chosenId, setChosenId] = useState<number | null>(null);
+  const choices = receiptLogistics(cash, day.known);
+  const target = receiptTarget({ cash, choices, chosenId, fixed });
+  const [draft, setDraft] = useState(amountDraft(target.remaining));
+  /** Summani bosh kuryer o'zi yozdi — filial almashsa ham o'zgartirilmaydi. */
+  const [typed, setTyped] = useState(false);
   const [note, setNote] = useState("");
   const amount = parseMoneyInput(draft);
   const valid = Number.isFinite(amount) && amount > 0;
-  const hint = valid ? receiptHint(remaining, amount) : null;
+  const waitingChoice = target.multi && target.chosen === null;
+  const hint = valid && target.remaining !== null ? receiptHint(target.remaining, amount) : null;
   const serverError = mutation.isError
     ? cashErrorText(mutation.error, { fallback: "Pulni yozib bo'lmadi", forbidden: "Bu kuryer sizga biriktirilmagan" })
     : undefined;
@@ -105,10 +134,12 @@ function ReceiptForm({
       noValidate
       onSubmit={(event) => {
         event.preventDefault();
-        if (!valid || mutation.isPending) return;
-        const idempotencyKey = attempt.keyFor(`${amount}|${note.trim()}`);
+        if (!valid || waitingChoice || mutation.isPending) return;
+        const input = { courierId: courier.id, date, amount, note, logisticsId: target.chosen?.id ?? null };
+        // Filial boshqa — iz boshqa, demak yangi kalit (234-A §4.1).
+        const idempotencyKey = attempt.keyFor(receiptSignature(input));
         mutation.mutate(
-          { courierId: courier.id, date, amount, note, idempotencyKey },
+          { ...input, idempotencyKey },
           {
             onSuccess: (result) => {
               // `deduplicated` — takror so'rov, yozuv bitta: bu ham muvaffaqiyat, xato emas.
@@ -118,11 +149,27 @@ function ReceiptForm({
               );
               onDone();
             },
-            onError: (error) => attempt.settle(error),
+            onError: (error) => {
+              attempt.settle(error);
+              day.rememberFrom(error);
+            },
           },
         );
       }}
     >
+      {target.multi ? (
+        <ReceiptLogisticsSelect
+          choices={choices}
+          cash={cash}
+          value={target.chosen?.id ?? null}
+          disabled={mutation.isPending}
+          onChange={(next) => {
+            setChosenId(next);
+            mutation.reset();
+            if (!typed) setDraft(amountDraft(receiptTarget({ cash, choices, chosenId: next, fixed }).remaining));
+          }}
+        />
+      ) : null}
       <Field
         label="Olingan summa, so'm"
         htmlFor={`${id}-amount`}
@@ -130,7 +177,7 @@ function ReceiptForm({
       >
         <input
           id={`${id}-amount`}
-          autoFocus
+          autoFocus={!target.multi}
           inputMode="numeric"
           autoComplete="off"
           value={draft}
@@ -138,6 +185,7 @@ function ReceiptForm({
           onFocus={(event) => event.target.select()}
           onChange={(event) => {
             setDraft(formatMoneyInput(event.target.value));
+            setTyped(true);
             if (mutation.isError) mutation.reset();
           }}
           className={cn(inputClass, "tabular text-lg2 font-semibold")}
@@ -164,7 +212,7 @@ function ReceiptForm({
         <Button type="button" variant="ghost" onClick={onDone} disabled={mutation.isPending}>
           Yopish
         </Button>
-        <Button type="submit" disabled={!valid || mutation.isPending}>
+        <Button type="submit" disabled={!valid || waitingChoice || mutation.isPending}>
           {mutation.isPending ? <LoaderCircle className="animate-spin" /> : <HandCoins />}
           Oldim
         </Button>
@@ -173,8 +221,57 @@ function ReceiptForm({
   );
 }
 
-/** Shu kungi «Oldim» yozuvlari; bekor qilish — ikki qadam (tasodifiy bosish pulni o'chirmasin). */
-function ReceiptList({ receipts, canAccept }: { receipts: readonly CashReceipt[]; canAccept: boolean }) {
+/**
+ * Pul qaysi filialdan olinadi (234-A §2.2) — yonida shu filialdagi qarz (server soni).
+ * Ortiqcha olingan pul boshqa filial qarzini yopmaydi, shuning uchun tanlov majburiy.
+ */
+function ReceiptLogisticsSelect({
+  choices,
+  cash,
+  value,
+  disabled,
+  onChange,
+}: {
+  choices: readonly LogisticsRef[];
+  cash: CourierCash;
+  value: number | null;
+  disabled: boolean;
+  onChange: (id: number | null) => void;
+}) {
+  const id = useId();
+  return (
+    <Field
+      label="Logistika"
+      htmlFor={id}
+      hint={value === null ? "Avval logistikani tanlang" : "Pul faqat shu logistika qarzidan ayriladi"}
+    >
+      <select
+        id={id}
+        autoFocus
+        value={value === null ? "" : String(value)}
+        disabled={disabled}
+        onChange={(event) => onChange(event.target.value ? Number(event.target.value) : null)}
+        className={cn(inputClass, value === null && "text-ink-muted")}
+      >
+        <option value="">Logistikani tanlang</option>
+        {choices.map((choice) => {
+          const debt = cash.byLogistics.find((part) => part.logistics.id === choice.id)?.closingDebt ?? null;
+          return (
+            <option key={choice.id} value={String(choice.id)} data-no-translit>
+              {debt !== null && debt > 0 ? `${choice.name} · ${groupThousands(debt)}` : choice.name}
+            </option>
+          );
+        })}
+      </select>
+    </Field>
+  );
+}
+
+/**
+ * Shu kungi «Oldim» yozuvlari; bekor qilish — ikki qadam (tasodifiy bosish pulni o'chirmasin).
+ * `showLogistics` — «Hammasi»da yozuv qaysi filialniki (234-A §2.2, server bersa).
+ */
+function ReceiptList({ receipts, canAccept, showLogistics }: { receipts: readonly CashReceipt[]; canAccept: boolean; showLogistics: boolean }) {
   const cancel = useCancelCashReceipt();
   const [confirming, setConfirming] = useState<number | null>(null);
   if (receipts.length === 0) return null;
@@ -187,6 +284,11 @@ function ReceiptList({ receipts, canAccept }: { receipts: readonly CashReceipt[]
           <li key={receipt.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2">
             <span className="text-ink tabular text-dense font-semibold">{moneyText(receipt.amount)}</span>
             <span className="text-ink-faint tabular text-meta">{receipt.at ? formatClock(receipt.at) : "—"}</span>
+            {showLogistics && receipt.logistics ? (
+              <span className="text-ink-muted text-meta font-medium" data-no-translit>
+                {receipt.logistics.name}
+              </span>
+            ) : null}
             {receipt.byName ? (
               <span className="text-ink-muted text-meta" data-no-translit>
                 {receipt.byName}

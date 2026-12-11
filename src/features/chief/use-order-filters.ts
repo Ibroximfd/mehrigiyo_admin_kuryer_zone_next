@@ -5,7 +5,7 @@ import { parseAsArrayOf, parseAsInteger, parseAsString, parseAsStringLiteral, us
 import { useSalesFilialParam } from "@/features/sales-centers/use-sales-centers";
 
 import type { ChiefOrderFilters } from "./api";
-import { SAME_CLIENT_FILTERS } from "./order-params";
+import { SAME_CLIENT_FILTERS, searchTerm } from "./order-params";
 import { DEFAULT_ORDER_SORT, DISTRICT_FILTERS, ORDER_SORTS, SERVER_ORDERING } from "./order-sort";
 import type { OrderSort, ProductMatch } from "./order-sort";
 import type { ChiefOrderScope } from "./types";
@@ -57,7 +57,8 @@ export function useOrderFilters() {
     sort: state.sort ?? DEFAULT_ORDER_SORT,
   };
   const filters: ChiefOrderFilters = {
-    q: state.q,
+    // 236 §3.3: 1–2 belgi serverga ketmaydi — so'rov kaliti ham o'zgarmaydi, ro'yxat qayta yuklanmaydi.
+    q: searchTerm(state.q),
     from: state.from,
     to: state.to,
     zoneId: state.zone,
@@ -92,7 +93,7 @@ export function useOrderFilters() {
     selection,
     activeCount,
     panelCount,
-    hasQuery: Boolean(state.q?.trim()),
+    hasQuery: filters.q !== null,
     set: (patch: Partial<typeof state>) => void setState(patch),
     /** Tartib filtr emas — tozalashda qoladi. */
     clear: () =>

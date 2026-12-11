@@ -1,6 +1,8 @@
 "use client";
 
-import { cashErrorText } from "../cash";
+import type { LogisticsRef } from "@/lib/logistics";
+
+import { cashErrorText, editorLogistics } from "../cash";
 import type { CourierCash } from "../cash";
 import { discountHint } from "../cash-view";
 import { moneyText } from "../display";
@@ -13,9 +15,20 @@ import { LogisticsEntryEditor } from "./logistics-entry-editor";
  * Skidka (hujjat 85 §2) — bosh kuryer o'zi yozadi, bir kuryer + bir kun (+
  * logistika, 206 §5) = bitta yozuv; `0` — o'chirish. «Olinishi kerak» va qarz
  * serverda qayta hisoblanadi. Server qo'lda yozilganini ajratib bermasa — faqat
- * jami ko'rinadi (noto'g'ri son tahrirga qo'yilmaydi).
+ * jami ko'rinadi (noto'g'ri son tahrirga qo'yilmaydi). `fixed` — filial tanlangan
+ * jadval (234-A §3.1): skidka shu filialniki va shu filialga yoziladi.
  */
-export function CourierDiscountEditor({ courier, date, cash }: { courier: CourierRef; date: string; cash: CourierCash }) {
+export function CourierDiscountEditor({
+  courier,
+  date,
+  cash,
+  fixed = null,
+}: {
+  courier: CourierRef;
+  date: string;
+  cash: CourierCash;
+  fixed?: LogisticsRef | null;
+}) {
   const day = useCourierDayLogistics(courier.id, date);
   const save = useSaveCourierDiscount(day.rememberFrom);
   if (cash.discountManual === null) {
@@ -23,14 +36,13 @@ export function CourierDiscountEditor({ courier, date, cash }: { courier: Courie
   }
   return (
     <LogisticsEntryEditor
-      courier={courier}
-      date={date}
-      cash={cash}
+      choices={editorLogistics(cash, day.known)}
+      fixed={fixed}
       entry={cash.discountEntry}
       total={cash.discountManual}
-      known={day.known}
       mutation={save}
       label={`${courier.fullName}: skidka, so'm`}
+      toInput={(amount, logistics) => ({ courierId: courier.id, date, amount: amount ?? 0, note: "", logisticsId: logistics?.id ?? null })}
       successText={(amount, logistics) => {
         const text = amount === null ? `${courier.fullName}: skidka o'chirildi` : `${courier.fullName}: skidka saqlandi`;
         return logistics ? `${text} — ${logistics.name}` : text;

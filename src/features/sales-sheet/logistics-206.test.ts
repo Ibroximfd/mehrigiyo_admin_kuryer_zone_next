@@ -182,7 +182,7 @@ describe("javob 208 F1: `logistics_choices` — tanlagich oldindan", () => {
 describe("hujjat 206 «Qo'shimcha»: «Oldim» takrorlanmaydi", () => {
   it("`Idempotency-Key` sarlavhada; `deduplicated: true` — muvaffaqiyat", async () => {
     const post = vi.spyOn(api, "post").mockResolvedValueOnce({ deduplicated: true }).mockResolvedValueOnce({ received: 1 });
-    const input = { courierId: 5, date: "2026-12-07", amount: 500_000, note: "", idempotencyKey: "TEST-KEY" };
+    const input = { courierId: 5, date: "2026-12-07", amount: 500_000, note: "", idempotencyKey: "TEST-KEY", logisticsId: null };
 
     expect(await addCashReceipt(input)).toEqual({ deduplicated: true });
     expect(await addCashReceipt(input)).toEqual({ deduplicated: false });
