@@ -6,8 +6,11 @@ import { describe, expect, it } from "vitest";
 import { trackedProductsOf } from "@/features/catalog/types";
 
 import { salesSheetExportParams, salesSheetParams } from "./api";
+import { sheetMoney } from "./cash-view";
 import { SalesSheetBody } from "./components/sales-sheet-view";
 import { isEmptyFilialSheet, toFilialSheet } from "./filial-view";
+import { groupSheetByRegion } from "./regions";
+import { salesSheetTelegram } from "./telegram";
 import { mapSalesSheet } from "./types";
 
 const DAY = { dateFrom: "2026-12-11", dateTo: "2026-12-11" };
@@ -89,6 +92,43 @@ describe("filial tanlangan sotuv jadvali (egasi, 2026-12-11)", () => {
     expect(shown.sheet.totals).toBe(sheet.totals);
   });
 
+  it("232-F: kuryerlar ro'yxati serverniki — sayt hech kimni yashirmaydi; sotuvsiz filialda ham", () => {
+    const server = toFilialSheet(mapSalesSheet({ ...RAW, filial_products: [3] }));
+    expect(server.sheet.couriers.map((row) => row.courier.id)).toEqual([31, 32, 33, 34]);
+    expect(server.hiddenCouriers).toBe(0);
+    const none = toFilialSheet(mapSalesSheet({ ...RAW, couriers: [], totals: {}, filial_products: [] }));
+    expect(none.sheet.products).toEqual([]);
+    expect(isEmptyFilialSheet(none.sheet)).toBe(true);
+  });
+
+  it("232-F: viloyat guruhida `couriers[]` da yo'q kuryer id si — guruh qolganlari bilan chiziladi", () => {
+    const raw = {
+      ...RAW,
+      couriers: [RAW.couriers[0]],
+      filial_products: [3],
+      regions: [{ region: "fargona", region_name: "Farg'ona", courier_ids: [31, 99], sold: { "3": qty(5) }, sales_amount: 500_000 }],
+    };
+    const shown = toFilialSheet(mapSalesSheet(raw)).sheet;
+    const groups = groupSheetByRegion(shown, null, (code) => code);
+    expect(groups?.map((group) => [group.name, group.couriers.map((row) => row.courier.id)])).toEqual([["Farg'ona", [31]]]);
+  });
+
+  it("232-F §2: onlayn — faqat zakazdagisi (`online_system`), qo'lda yozilgan Click kirmaydi", () => {
+    const cash = { sales_amount: 500_000, online_amount: 350_000, online_system: 120_000, online_manual: 230_000 };
+    const day = { date: "2026-12-11", online_amount: 350_000, cash };
+    const shown = toFilialSheet(
+      mapSalesSheet({ ...RAW, filial_products: [3], couriers: [{ ...RAW.couriers[0], online_amount: 350_000, cash, days: [day] }], totals: { ...RAW.totals, online_amount: 350_000, cash } }),
+    ).sheet;
+    for (const block of [shown.totals, shown.couriers[0]!, shown.couriers[0]!.days[0]!]) {
+      expect(block.onlineAmount).toBe(120_000);
+      expect(sheetMoney(block).online).toBe(120_000);
+    }
+    const text = salesSheetTelegram({ title: "", range: DAY, products: shown.products, couriers: shown.couriers, totals: shown.totals, regions: null, filial: "Alato" });
+    expect(text).toContain("Onlayn: 120 000");
+    // Server ajratmasa (blok yoki kalit yo'q) — son o'sha-o'sha.
+    expect(toFilialSheet(mapSalesSheet({ ...RAW, totals: { ...RAW.totals, online_amount: 70_000 } })).sheet.totals.onlineAmount).toBe(70_000);
+  });
+
   it("hech narsa yo'q — bo'sh holat; kuryersiz sotuv bo'lsa — jadval", () => {
     const empty = { ...RAW, couriers: [RAW.couriers[1]], totals: {} };
     expect(isEmptyFilialSheet(toFilialSheet(mapSalesSheet(empty)).sheet)).toBe(true);
@@ -100,6 +140,8 @@ describe("filial tanlangan sotuv jadvali (egasi, 2026-12-11)", () => {
     expect(out).toContain("Alato choy");
     for (const hidden of ["Rayhon", "Elixir", "Boshqa filial kuryeri", "<input", ": pul oldim"]) expect(out).not.toContain(hidden);
     expect(out).toContain("Bu filial bo&#x27;yicha harakati yo&#x27;q kuryerlar ko&#x27;rsatilmadi: 1 ta");
+    // Egasi (2026-12-11): pul ustunlarining hammasi filialda ham turadi.
+    for (const column of ["Skidka", "Kuryer xizmati", "Topshirishi kerak", "Topshirdi"]) expect(out).toContain(column);
     expect(out).toContain(">umumiy</span>");
     expect(out).not.toContain("qoldi 800 000");
     expect(out).toContain("hamma filial uchun birga, filialga bo&#x27;linmaydi");

@@ -248,7 +248,7 @@ export function SalesSheetBody({
           // Javob 193: tizimdagi onlaynga eshikdagi QR (Payme/Click) ham kiradi.
           since
             ? { label: "Click / onlayn", value: moneyText(since.block?.onlineAmount ?? null), hint: sinceHint }
-            : { label: "Click / onlayn", value: moneyText(money.online), hint: "qo'lda + tizimda (QR, ilova)" },
+            : { label: "Click / onlayn", value: moneyText(money.online), hint: readOnly ? "tizimda (QR, ilova)" : "qo'lda + tizimda (QR, ilova)" },
           // Javob 176: kuryer eshikda belgilagan karta — pul bosh kuryer kartasida, kuryer topshiradigan pulga kirmaydi.
           ...(withCard
             ? [
@@ -259,8 +259,8 @@ export function SalesSheetBody({
             : []),
           since
             ? { label: "Skidka", value: moneyText(since.block?.discountAmount ?? null), hint: sinceHint }
-            : { label: "Skidka", value: moneyText(money.discount), hint: "qo'lda + ball" },
-          // Filial filtrida xizmat haqi, topshiriq va qarz umumiy (136-javob §4) — izohda aytiladi.
+            : { label: "Skidka", value: moneyText(money.discount), hint: readOnly ? "umumiy" : "qo'lda + ball" },
+          // Filial filtrida skidka, xizmat haqi, topshiriq va qarz hozircha umumiy (232-F §2; har filialga alohida — hujjat 234).
           // Hujjat 155: xizmat topshiradigan puldan ayiriladi — qanchasi ayirilganini server aytadi.
           since
             ? { label: "Kuryer xizmati", value: moneyText(since.block?.feeAmount ?? null), hint: sinceHint }
@@ -283,8 +283,8 @@ export function SalesSheetBody({
       {sklad ? <LoadRequestsSection /> : null}
       {filial ? (
         <NotSplitNote
-          split="sotuv, sovg'a, naqd va onlayn pul, skidka, manzillar."
-          common="kuryer xizmati, pul topshirig'i va qarz — ular hamma filial uchun birga. Mol berish, pul yozish va «Oldim» — «Hammasi» ko'rinishida."
+          split="sotuv, sovg'a, zakazlardagi onlayn pul va karta, manzillar."
+          common="skidka, kuryer xizmati, pul topshirig'i va qarz — ular hozircha hamma filial uchun birga. Mol berish, pul yozish va «Oldim» — «Hammasi» ko'rinishida."
         >
           {filial.hiddenCouriers > 0 ? (
             <span className="block">{`Bu filial bo'yicha harakati yo'q kuryerlar ko'rsatilmadi: ${filial.hiddenCouriers} ta`}</span>

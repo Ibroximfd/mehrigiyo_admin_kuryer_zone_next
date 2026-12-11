@@ -199,6 +199,8 @@ export function SalesSheetGrid({
   const single = isSingleDay(range);
   const addressLayout = addressLayoutOf(sheet.totals);
   const withCard = hasCardColumn(sheet.totals);
+  // Filialda faqat ko'rish — «qo'lda» deyilmaydi (maydon yo'q).
+  const manual = single && actions !== null;
   const columns = 2 + sheet.products.length + moneyColumnCount(withCard) + addressColumnCount(addressLayout);
   const plan = actions?.today?.plan ?? null;
   const idle = actions?.today ? idleCouriers(plan, sheet, actions.today.couriers) : [];
@@ -231,7 +233,7 @@ export function SalesSheetGrid({
               </HeadCell>
               {/* Bitta kunda — qo'lda yoziladi (maydon), oraliqda — faqat yig'indi. */}
               <HeadCell align="right" className="min-w-32">
-                {single ? "Click / onlayn (qo'lda)" : "Click / onlayn"}
+                {manual ? "Click / onlayn (qo'lda)" : "Click / onlayn"}
               </HeadCell>
               {withCard ? (
                 <HeadCell align="right" className="min-w-28">
@@ -239,10 +241,10 @@ export function SalesSheetGrid({
                 </HeadCell>
               ) : null}
               <HeadCell align="right" className="min-w-32">
-                {single ? "Skidka (qo'lda)" : "Skidka"}
+                {manual ? "Skidka (qo'lda)" : "Skidka"}
               </HeadCell>
               <HeadCell align="right" className="min-w-36">
-                {single ? "Kuryer xizmati (qo'lda)" : "Kuryer xizmati"}
+                {manual ? "Kuryer xizmati (qo'lda)" : "Kuryer xizmati"}
               </HeadCell>
               <HeadCell align="right" className="min-w-32">
                 Topshirishi kerak
@@ -690,7 +692,7 @@ function MoneyCells({
           <Amount value={block?.discountAmount ?? null} hint={SINCE_HINT} />
         ) : (
           <>
-            <Amount value={money.discount} hint="ball + qo'lda" />
+            <Amount value={money.discount} hint={common ? "umumiy" : "ball + qo'lda"} />
             <LogisticsSplit entry={cash?.discountEntry ?? null} />
           </>
         )}

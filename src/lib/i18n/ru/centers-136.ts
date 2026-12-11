@@ -11,9 +11,9 @@ export const CENTERS_136: Dictionary = {
   "Filiallar ro'yxatini yuklab bo'lmadi": "Не удалось загрузить список филиалов",
   "Filial bo'yicha:": "По филиалу:",
   "Umumiy (filialga bo'linmaydi):": "Общее (не делится по филиалам):",
-  "sotuv, sovg'a, naqd va onlayn pul, skidka, manzillar.": "продажи, подарки, наличные и онлайн-деньги, скидки, адреса.",
-  "kuryer xizmati, pul topshirig'i va qarz — ular hamma filial uchun birga. Mol berish, pul yozish va «Oldim» — «Hammasi» ko'rinishida.":
-    "оплата курьера, сдача денег и долг — они общие для всех филиалов. Выдача товара, запись денег и «Получил» — в режиме «Все».",
+  "sotuv, sovg'a, zakazlardagi onlayn pul va karta, manzillar.": "продажи, подарки, онлайн-оплата и карта по заказам, адреса.",
+  "skidka, kuryer xizmati, pul topshirig'i va qarz — ular hozircha hamma filial uchun birga. Mol berish, pul yozish va «Oldim» — «Hammasi» ko'rinishida.":
+    "скидка, оплата курьера, сдача денег и долг — пока общие для всех филиалов. Выдача товара, запись денег и «Получил» — в режиме «Все».",
   "Bu filial bo'yicha harakati yo'q kuryerlar ko'rsatilmadi: {x} ta": "Скрыты курьеры без движения по этому филиалу: {x}",
   "— hamma filial uchun birga, filialga bo'linmaydi": "— общее для всех филиалов, по филиалам не делится",
   "Bu davrda shu filialda sotuv yo'q": "За этот период в филиале нет продаж",
