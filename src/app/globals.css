@@ -523,6 +523,9 @@
   --order-shipping-mark: #4061db;
   --order-delivered-mark: #00b06a;
   --order-cancelled-mark: #c52b30;
+  /* Yorug' rejimdagi to'q blok (`HeroPanel`) ichida ham shu qiymat o'qilsin. */
+  --order-review: var(--order-pending);
+  --order-review-mark: var(--order-pending-mark);
 
   /* Filiallararo transfer holatlari — qorong'ida och ohanglar (AA kontrast). */
   --transfer-requested: #e9b364;
@@ -1199,6 +1202,65 @@ body {
       color-mix(in oklab, var(--brand) 16%, var(--surface-1)),
       color-mix(in oklab, var(--accent) 26%, var(--surface-1))
     );
+  }
+}
+
+/* ── Hisob ekranlari (Moliya, Filiallar) ──────────────────────────────────
+   Harakat ma'noni ko'rsatadi: ulush chizig'i chapdan to'ladi, kun ustuni
+   pastdan o'sadi, hisob qatori hadma-had o'qiladi (bor + keldi − ketdi = qoldi),
+   pul yo'li bo'ylab chiziq oqadi. Asl holat — tayyor son: animatsiya
+   ishlamasa ham hech narsa yashirin qolmaydi. Kechikish — `--fx-i`.
+   ────────────────────────────────────────────────────────────────────── */
+@keyframes bar-reveal {
+  from {
+    clip-path: inset(0 100% 0 0 round 999px);
+  }
+  to {
+    clip-path: inset(0 0 0 0 round 999px);
+  }
+}
+
+@keyframes col-grow {
+  from {
+    transform: scaleY(0);
+  }
+}
+
+@keyframes flow-dash {
+  to {
+    background-position: 16px 0;
+  }
+}
+
+@layer utilities {
+  .bar-reveal {
+    animation: bar-reveal 800ms var(--ease-out) backwards;
+    animation-delay: calc(var(--fx-i, 0) * 70ms + 120ms);
+  }
+  /* Ulush bo'lagi: son o'zgarsa eni sirg'alib o'tadi. */
+  .bar-part {
+    transition:
+      flex-grow 600ms var(--ease-out),
+      opacity var(--dur-standard) var(--ease-out);
+  }
+  .col-grow {
+    transform-origin: 50% 100%;
+    animation: col-grow 600ms var(--ease-out) backwards;
+    animation-delay: calc(var(--fx-i, 0) * 16ms);
+    transition: height 450ms var(--ease-out);
+  }
+  .sum-step {
+    animation: fx-rise 420ms var(--ease-out) backwards;
+    animation-delay: calc(var(--fx-i, 0) * 110ms + 80ms);
+  }
+  .flow-line {
+    height: 2px;
+    background-image: linear-gradient(90deg, var(--rail-gold) 50%, transparent 50%);
+    background-size: 16px 2px;
+    animation: flow-dash 1.1s linear infinite;
+  }
+  [data-perf="low"] :is(.bar-reveal, .col-grow, .sum-step, .flow-line) {
+    animation: none;
   }
 }
 

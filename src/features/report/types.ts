@@ -191,15 +191,18 @@ export function mapChiefFinance(raw: unknown): ChiefFinance {
   };
 }
 
+/** Kuryer davrda ishlamagan va qo'lida pul ham yo'q — ro'yxatda yig'ilgan holda turadi. */
+export function isIdleCourier(row: FinanceCourierRow): boolean {
+  return row.delivered + row.addresses + row.cashWithCourier + row.cashHanded <= 0 && row.products.every((entry) => entry.quantity === 0);
+}
+
 /**
  * Davrda hech narsa bo'lmagan va pul ham yo'q. `by_courier` jamoadagi har
  * kuryerni nol sonlar bilan ham qaytaradi — bunday qatorlar faoliyat emas.
  * Mahsulot soni bor qator — faoliyat (mahsulot ma'lumoti yashirilmaydi).
  */
 export function isEmptyReport(finance: ChiefFinance): boolean {
-  const active = finance.byCourier.some(
-    (row) => row.delivered + row.addresses + row.cashWithCourier + row.cashHanded > 0 || row.products.some((entry) => entry.quantity !== 0),
-  );
+  const active = finance.byCourier.some((row) => !isIdleCourier(row));
   const { totals } = finance;
   return !active && totals.delivered === 0 && totals.toHandOver === 0 && totals.cashAccepted === 0;
 }

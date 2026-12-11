@@ -19,7 +19,7 @@ import { shownFilialName } from "../names";
 import type { FilialNames } from "../names";
 import { hasOwnChain } from "../types";
 import type { FilialCard, FilialImport } from "../types";
-import { AddressLine, MoneyStrip, OrderOverview } from "./filial-figures";
+import { AddressLine, MoneyLead, OrderFigures } from "./filial-figures";
 import { RenameButton } from "./rename-dialog";
 
 const TRAIT_ICON: Record<string, LucideIcon> = {
@@ -128,7 +128,7 @@ export function LastImport({ value }: { value: FilialImport | null }) {
   return (
     <Link
       href={ROUTES.importDetail(value.id)}
-      className="text-ink-faint hover:text-link focus-visible:text-link flex min-w-0 items-center gap-1.5 rounded-sm text-meta transition-colors focus-visible:outline-none"
+      className="text-ink-faint hover:text-link focus-visible:text-link flex min-w-0 flex-wrap items-center gap-x-1.5 rounded-sm text-meta transition-colors focus-visible:outline-none"
     >
       <FileSpreadsheet aria-hidden className="size-3.5 shrink-0" />
       <span>Oxirgi yuklash:</span>
@@ -143,9 +143,10 @@ export function LastImport({ value }: { value: FilialImport | null }) {
 }
 
 /**
- * Filial kartasi (178 G.1 A3): nom va xususiyatlar, davr natijasi va hozirgi
- * holat (sonlar bosiladi), pul qisqasi, manzillar. «Batafsil ko'rish» — filial
- * sahifasi (to'liq pul cheki, kunlar, kuryerlar). Pastda — fayldan yuklash.
+ * Filial kartasi (178 G.1 A3): nom, sotuv puli, zakazlar, manzillar. Kartaning
+ * istalgan joyi bosilsa — filial sahifasi; sonlar bosilsa — o'sha zakazlar;
+ * pastdagi tugmalar — fayldan yuklash. Ostki qatlam — butun kartani qoplagan
+ * tugma, ustidagi kontent faqat o'z tugmalari bilan bosiladi.
  */
 export function FilialCardView({
   card,
@@ -165,25 +166,36 @@ export function FilialCardView({
 }) {
   return (
     <Reveal index={index} className="h-full">
-      <article className="lift border-line bg-surface shadow-e1 hover:shadow-e3 flex h-full flex-col gap-4 rounded-2xl border p-4 sm:p-5">
-        {/* `basis-60`: telefonda «Batafsil ko'rish» nomni siqmaydi — pastki qatorga tushadi. */}
-        <header className="flex flex-wrap items-start gap-3">
-          <FilialTitle card={card} names={names} onRename={onRename} className="flex-1 basis-60" />
-          <Button variant="outline" size="sm" onClick={onOpen} className="group shrink-0">
-            Batafsil ko&apos;rish
-            <ArrowRight className="transition-transform group-hover:translate-x-0.5" />
-          </Button>
-        </header>
-        <OrderOverview orders={card.orders} onDrill={onDrill} />
-        <MoneyStrip money={card.money} ownChain={hasOwnChain(card)} />
-        <AddressLine addresses={card.addresses} />
-        <OwnChainNote filial={card.filial} />
-        <footer className="border-line mt-auto flex flex-wrap items-center gap-2 border-t pt-3">
-          <LastImport value={card.lastImport} />
-          <div className="ml-auto flex flex-wrap gap-2">
-            <FilialImportActions filial={{ id: card.filial.id, name: shownFilialName(names, card.filial).name }} size="sm" />
+      <article className="lift group border-line bg-surface shadow-e1 hover:border-line-strong hover:shadow-e3 relative h-full rounded-2xl border">
+        <button
+          type="button"
+          onClick={onOpen}
+          tabIndex={-1}
+          aria-hidden
+          className="absolute inset-0 cursor-pointer rounded-2xl"
+        />
+        <div className="pointer-events-none relative flex h-full flex-col gap-5 p-4 sm:p-5 [&_a]:pointer-events-auto [&_button]:pointer-events-auto">
+          {/* `basis-60`: telefonda «Batafsil ko'rish» nomni siqmaydi — pastki qatorga tushadi. */}
+          <header className="flex flex-wrap items-start gap-3">
+            <FilialTitle card={card} names={names} onRename={onRename} className="flex-1 basis-60" />
+            <Button variant="outline" size="sm" onClick={onOpen} className="shrink-0">
+              Batafsil ko&apos;rish
+              <ArrowRight className="transition-transform group-hover:translate-x-0.5" />
+            </Button>
+          </header>
+          <MoneyLead money={card.money} ownChain={hasOwnChain(card)} order={index} />
+          <OrderFigures orders={card.orders} onDrill={onDrill} order={index + 1} className="border-line border-t pt-4" />
+          <div className="flex flex-col gap-1.5">
+            <AddressLine addresses={card.addresses} />
+            <OwnChainNote filial={card.filial} />
           </div>
-        </footer>
+          <footer className="border-line mt-auto flex flex-wrap items-center gap-2 border-t pt-3">
+            <LastImport value={card.lastImport} />
+            <div className="ml-auto flex flex-wrap gap-2">
+              <FilialImportActions filial={{ id: card.filial.id, name: shownFilialName(names, card.filial).name }} size="sm" />
+            </div>
+          </footer>
+        </div>
       </article>
     </Reveal>
   );

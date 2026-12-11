@@ -33,6 +33,7 @@ import { STAFF_CHAT_205 } from "./staff-chat-205";
 import { MULTI_LOGISTICS_206 } from "./multi-logistics-206";
 import { SALES_SHEET_215 } from "./sales-sheet-215";
 import { COURIER_CHAT_228 } from "./courier-chat-228";
+import { MONEY_REDESIGN } from "./money-redesign";
 
 /**
  * Rus lug'ati — bo'limlar bo'yicha bo'lingan. Bir xil kalit ikki joyda
@@ -72,4 +73,5 @@ export const RU_DICTIONARY: Dictionary = {
   ...MULTI_LOGISTICS_206,
   ...SALES_SHEET_215,
   ...COURIER_CHAT_228,
+  ...MONEY_REDESIGN,
 };

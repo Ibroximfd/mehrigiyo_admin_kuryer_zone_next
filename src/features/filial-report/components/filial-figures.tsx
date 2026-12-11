@@ -1,8 +1,13 @@
 "use client";
 
-import { ChevronRight, CircleCheck, CircleX, Inbox, MapPin } from "lucide-react";
-import type { LucideIcon } from "lucide-react";
+import { ChevronRight, MapPin } from "lucide-react";
 
+import { Money } from "@/components/kit/money";
+import { SplitBar } from "@/components/kit/split-bar";
+import type { SplitPart, SplitTone } from "@/components/kit/split-bar";
+import { SumLine } from "@/components/kit/sum-line";
+import type { SumTerm } from "@/components/kit/sum-line";
+import { groupThousands } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 import { countText, moneyText } from "../display";
@@ -17,181 +22,111 @@ import type { FilialAddresses, FilialMoney, FilialOrders } from "../types";
  * tushunarsiz bo'ladi. Hamma son — serverniki, sayt qo'shmaydi.
  */
 
-/** `kpi-tile` rang chizig'i va burchak tusi — `--t` token rangi. */
-type Tone = "brand" | "ok" | "danger" | "warn" | "info";
+type CountKey = { kind: DrillKind; key: keyof FilialOrders; dot: string };
 
-const TONE_VAR: Record<Tone, React.CSSProperties> = {
-  brand: { "--t": "var(--brand)" } as React.CSSProperties,
-  ok: { "--t": "var(--ok)" } as React.CSSProperties,
-  danger: { "--t": "var(--danger)" } as React.CSSProperties,
-  warn: { "--t": "var(--warn)" } as React.CSSProperties,
-  info: { "--t": "var(--info)" } as React.CSSProperties,
-};
-
-const TONE_TEXT: Record<Tone, string> = {
-  brand: "text-brand",
-  ok: "text-ok",
-  danger: "text-danger",
-  warn: "text-warn",
-  info: "text-info",
-};
-
-const TONE_DOT: Record<Tone, string> = {
-  brand: "bg-brand",
-  ok: "bg-ok",
-  danger: "bg-danger",
-  warn: "bg-warn",
-  info: "bg-info",
-};
-
-type PeriodTile = { kind: DrillKind; key: keyof FilialOrders; Icon: LucideIcon; tone: Tone };
-
-const PERIOD_TILES: PeriodTile[] = [
-  { kind: "received", key: "received", Icon: Inbox, tone: "brand" },
-  { kind: "delivered", key: "delivered", Icon: CircleCheck, tone: "ok" },
-  { kind: "refused", key: "refused", Icon: CircleX, tone: "danger" },
+const PERIOD_COUNTS: CountKey[] = [
+  { kind: "received", key: "received", dot: "bg-brand" },
+  { kind: "delivered", key: "delivered", dot: "bg-(--order-delivered-mark)" },
+  { kind: "refused", key: "refused", dot: "bg-(--order-cancelled-mark)" },
 ];
 
-type NowChip = { kind: DrillKind; key: keyof FilialOrders; tone: Tone };
-
-const NOW_CHIPS: NowChip[] = [
-  { kind: "incoming", key: "incoming", tone: "warn" },
-  { kind: "on_road", key: "onRoad", tone: "info" },
-  { kind: "in_review", key: "inReview", tone: "brand" },
+/** Rang — zakaz holatiniki (butun saytda bir xil): berilmagan · yo'lda · jarayonda. */
+const NOW_PARTS: { kind: DrillKind; key: keyof FilialOrders; tone: SplitTone }[] = [
+  { kind: "incoming", key: "incoming", tone: "teal" },
+  { kind: "on_road", key: "onRoad", tone: "blue" },
+  { kind: "in_review", key: "inReview", tone: "amber" },
 ];
 
-function GroupLabel({ children }: { children: React.ReactNode }) {
-  return <p className="text-ink-faint text-micro uppercase">{children}</p>;
-}
+const openLabel = (kind: DrillKind, value: number | null) => `${DRILL_LABELS[kind]}: ${countText(value)} — zakazlarni ochish`;
 
 /**
- * Zakazlar: davr natijasi (katta plitkalar) va hozirgi holat (ixcham
- * chiplar). Har son bosiladi — shu sonning zakazlari ochiladi; `onDrill`
+ * Zakazlar: davr natijasi (uch yirik son) va hozir yopilmaganlari (bitta
+ * chiziq bo'laklarga bo'lingan). Son bosilsa — o'sha zakazlar; `onDrill`
  * berilmasa («Jami») — oddiy son.
  */
-export function OrderOverview({
+export function OrderFigures({
   orders,
   onDrill,
+  order = 0,
   className,
 }: {
   orders: FilialOrders;
   onDrill?: (kind: DrillKind) => void;
+  /** Kirish animatsiyasidagi tartib. */
+  order?: number;
   className?: string;
 }) {
+  const parts: SplitPart[] = NOW_PARTS.map((part) => {
+    const value = orders[part.key];
+    const clickable = onDrill !== undefined && value !== null && value > 0;
+    return {
+      key: part.kind,
+      label: DRILL_LABELS[part.kind],
+      value,
+      shown: countText(value),
+      tone: part.tone,
+      onClick: clickable ? () => onDrill(part.kind) : undefined,
+      action: openLabel(part.kind, value),
+    };
+  });
   return (
-    <div className={cn("flex flex-col gap-3", className)}>
-      <div className="flex flex-col gap-2">
-        <GroupLabel>Davr bo&apos;yicha</GroupLabel>
-        <div className="grid grid-cols-3 gap-2">
-          {PERIOD_TILES.map((tile) => (
-            <PeriodTileView key={tile.kind} tile={tile} value={orders[tile.key]} onDrill={onDrill} />
+    <div className={cn("flex min-w-0 flex-col gap-4", className)}>
+      <div className="flex flex-col gap-1">
+        <p className="text-ink-faint text-meta">Davr bo&apos;yicha</p>
+        <div className="-mx-2 grid grid-cols-3">
+          {PERIOD_COUNTS.map((item) => (
+            <CountFigure key={item.kind} item={item} value={orders[item.key]} onDrill={onDrill} />
           ))}
         </div>
       </div>
       <div className="flex flex-col gap-2">
-        <GroupLabel>Hozir</GroupLabel>
-        <div className="flex flex-wrap items-center gap-2">
-          {NOW_CHIPS.map((chip) => (
-            <NowChipView key={chip.kind} chip={chip} value={orders[chip.key]} onDrill={onDrill} />
-          ))}
-          {orders.urgent !== null || orders.undelivered !== null ? (
-            <div className="ml-auto flex flex-wrap items-baseline gap-x-4 gap-y-1">
-              {/* Shoshilinch (197 H8) — hozir faol shoshilinchlar, server soni. Kalit kelmasa — chizilmaydi. */}
-              {orders.urgent !== null ? (
-                <p className="text-ink-muted flex items-baseline gap-1.5 text-meta">
-                  <span>Shoshilinch (hozir)</span>
-                  <span className={cn("tabular text-dense font-semibold", orders.urgent > 0 ? "text-danger" : "text-ink")}>
-                    {countText(orders.urgent)}
-                  </span>
-                </p>
-              ) : null}
-              {/* Yo'lda qolganlar (190 §3) — server soni; ro'yxati «Zakazlar Excel» da. Kalit kelmasa — chizilmaydi. */}
-              {orders.undelivered !== null ? (
-                <p className="text-ink-muted flex items-baseline gap-1.5 text-meta">
-                  <span>Yo&apos;lda qolganlar</span>
-                  <span className="text-ink tabular text-dense font-semibold">{countText(orders.undelivered)}</span>
-                </p>
-              ) : null}
-            </div>
+        <p className="text-ink-faint flex flex-wrap items-baseline gap-x-3 gap-y-0.5 text-meta">
+          <span>Hozir</span>
+          {/* Yo'lda qolganlar (190 §3) — server soni; kalit kelmasa — chizilmaydi. */}
+          {orders.undelivered !== null ? (
+            <span className="text-ink-muted inline-flex items-baseline gap-1.5">
+              <span>Yo&apos;lda qolganlar</span>
+              <span className="text-ink tabular font-semibold">{countText(orders.undelivered)}</span>
+            </span>
           ) : null}
-        </div>
+          {/* Shoshilinch (197 H8) — hozir faol shoshilinchlar, server soni. Kalit kelmasa — chizilmaydi. */}
+          {orders.urgent !== null ? (
+            <span className="text-ink-muted ml-auto inline-flex items-baseline gap-1.5">
+              <span>Shoshilinch (hozir)</span>
+              <span className={cn("tabular font-semibold", orders.urgent > 0 ? "text-danger" : "text-ink")}>{countText(orders.urgent)}</span>
+            </span>
+          ) : null}
+        </p>
+        <SplitBar label="Hozir yopilmagan zakazlar" parts={parts} order={order} />
       </div>
     </div>
   );
 }
 
-function PeriodTileView({
-  tile,
-  value,
-  onDrill,
-}: {
-  tile: PeriodTile;
-  value: number | null;
-  onDrill?: (kind: DrillKind) => void;
-}) {
-  const clickable = Boolean(onDrill) && value !== null;
+function CountFigure({ item, value, onDrill }: { item: CountKey; value: number | null; onDrill?: (kind: DrillKind) => void }) {
+  const clickable = onDrill !== undefined && value !== null && value > 0;
   const body = (
     <>
-      {/* Telefonda uchta plitka tor — belgi yashirinadi, nom kesilmaydi. */}
-      <span className={cn("flex items-center gap-1.5 text-fine font-medium sm:text-meta", TONE_TEXT[tile.tone])}>
-        <tile.Icon aria-hidden className="size-3.5 shrink-0 max-sm:hidden" />
-        <span className="min-w-0 break-words">{DRILL_LABELS[tile.kind]}</span>
+      <span className="text-ink-muted flex items-center gap-1.5 text-meta">
+        <span aria-hidden className={cn("size-2 shrink-0 rounded-full", item.dot)} />
+        <span className="min-w-0 break-words">{DRILL_LABELS[item.kind]}</span>
       </span>
-      <span className="mt-1 flex items-end justify-between gap-1">
-        <span className="text-ink tabular text-h1 leading-none">{countText(value)}</span>
+      <span className="text-ink flex items-center gap-0.5 text-h1">
+        {countText(value)}
         {clickable ? (
-          <ChevronRight
-            aria-hidden
-            className="text-ink-faint group-hover:text-ink size-4 shrink-0 transition-transform group-hover:translate-x-0.5"
-          />
+          <ChevronRight aria-hidden className="text-ink-faint size-4 transition-transform duration-(--dur-standard) group-hover/count:translate-x-0.5" />
         ) : null}
       </span>
     </>
   );
-  const shell = "kpi-tile border-line bg-surface flex min-w-0 flex-col rounded-xl border px-2.5 py-2.5 sm:px-3";
-  if (!clickable || !onDrill) {
-    return (
-      <div className={shell} style={TONE_VAR[tile.tone]}>
-        {body}
-      </div>
-    );
-  }
+  const shell = "flex min-w-0 flex-col gap-0.5 rounded-xl px-2 py-1.5";
+  if (!clickable) return <div className={shell}>{body}</div>;
   return (
     <button
       type="button"
-      onClick={() => onDrill(tile.kind)}
-      aria-label={`${DRILL_LABELS[tile.kind]}: ${countText(value)} — zakazlarni ochish`}
-      style={TONE_VAR[tile.tone]}
-      className={cn(
-        shell,
-        "group hover:border-line-strong hover:shadow-e2 focus-visible:outline-brand text-left transition-[border-color,box-shadow] focus-visible:outline-2 focus-visible:outline-offset-2",
-      )}
-    >
-      {body}
-    </button>
-  );
-}
-
-function NowChipView({ chip, value, onDrill }: { chip: NowChip; value: number | null; onDrill?: (kind: DrillKind) => void }) {
-  const clickable = Boolean(onDrill) && value !== null;
-  const body = (
-    <>
-      <span aria-hidden className={cn("size-1.5 shrink-0 rounded-full", TONE_DOT[chip.tone])} />
-      <span className="text-ink-muted">{DRILL_LABELS[chip.kind]}</span>
-      <span className="text-ink tabular font-semibold">{countText(value)}</span>
-    </>
-  );
-  const shell = "border-line bg-subtle inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-meta";
-  if (!clickable || !onDrill) return <span className={shell}>{body}</span>;
-  return (
-    <button
-      type="button"
-      onClick={() => onDrill(chip.kind)}
-      aria-label={`${DRILL_LABELS[chip.kind]}: ${countText(value)} — zakazlarni ochish`}
-      className={cn(
-        shell,
-        "hover:border-line-strong hover:bg-surface focus-visible:outline-brand transition-colors focus-visible:outline-2 focus-visible:outline-offset-2",
-      )}
+      onClick={() => onDrill(item.kind)}
+      aria-label={openLabel(item.kind, value)}
+      className={cn(shell, "group/count hover:bg-subtle text-left transition-colors")}
     >
       {body}
     </button>
@@ -199,9 +134,9 @@ function NowChipView({ chip, value, onDrill }: { chip: NowChip; value: number | 
 }
 
 /** Manzillar: jami va tarkibi (server sonlari, sayt qo'shmaydi). */
-export function AddressLine({ addresses }: { addresses: FilialAddresses }) {
+export function AddressLine({ addresses, className }: { addresses: FilialAddresses; className?: string }) {
   return (
-    <p className="text-ink-muted flex flex-wrap items-center gap-x-2 gap-y-0.5 text-dense">
+    <p className={cn("text-ink-muted flex flex-wrap items-center gap-x-2 gap-y-0.5 text-dense", className)}>
       <MapPin aria-hidden className="text-ink-faint size-4 shrink-0" />
       <span>Manzillar</span>
       <span className="text-ink tabular font-semibold">{countText(addresses.addressesTotal)}</span>
@@ -220,154 +155,126 @@ export function AddressLine({ addresses }: { addresses: FilialAddresses }) {
 // Pul
 // ─────────────────────────────────────────────────────────────────────────────
 
-export type ReceiptRow = {
-  key: string;
-  /** Oldingi qatorga nisbatan amal — chek kabi o'qiladi. */
-  sign?: "+" | "−" | "=";
-  label: string;
-  hint?: string;
-  value: number | null;
-  /** Natija qatori — kattaroq, ustida chiziq. */
-  total?: boolean;
-  tone?: "ok" | "warn";
-};
-
-/**
- * Pul cheki: «Sotuv − Onlayn = Topshirish kerak …». Har qator — server soni;
- * belgilar faqat qatorlar orasidagi bog'lanishni ko'rsatadi, sayt hisoblamaydi.
- */
-export function Receipt({ rows, footnotes }: { rows: ReceiptRow[]; footnotes?: React.ReactNode }) {
-  return (
-    <div className="flex flex-col gap-2">
-      <dl className="flex flex-col text-dense">
-        {rows.map((row) => (
-          <div
-            key={row.key}
-            className={cn(
-              "flex items-baseline gap-2 py-1.5",
-              row.total && "border-line-strong mt-1 border-t border-dashed pt-2.5",
-            )}
-          >
-            <span aria-hidden className="text-ink-faint tabular w-3 shrink-0 text-center">
-              {row.sign ?? ""}
-            </span>
-            <dt className={cn("min-w-0 flex-1", row.total ? "text-ink font-semibold" : "text-ink-muted")}>
-              {row.label}
-              {row.hint ? <span className="text-ink-faint ml-1.5 text-fine font-normal">{row.hint}</span> : null}
-            </dt>
-            <dd
-              className={cn(
-                "tabular shrink-0 text-right",
-                row.total ? "text-ink text-lg2 font-semibold" : "text-ink",
-                row.tone === "warn" && "text-warn",
-                row.tone === "ok" && "text-ok",
-                row.value === null && "text-ink-faint",
-              )}
-            >
-              {moneyText(row.value)}
-            </dd>
-          </div>
-        ))}
-      </dl>
-      {footnotes ? <div className="text-ink-faint flex flex-col gap-1 pl-5 text-fine">{footnotes}</div> : null}
-    </div>
-  );
-}
-
-function debtTone(value: number | null): ReceiptRow["tone"] {
+function debtTone(value: number | null): "ok" | "warn" | undefined {
   if (value === null) return undefined;
   return value > 0 ? "warn" : "ok";
 }
 
 /**
- * Filial puli bitta zanjir (187 §3): sotuv − onlayn = davrda topshirish kerak;
- * `own` filialda davom etadi: + o'tgan qarz = jami − topshirildi = qarz.
- * `hub` filialda zanjir qatorlari `null` — umuman chizilmaydi.
+ * Filial puli bir qarashda: yirik son — sotuv, ostida u nimalardan iborat —
+ * topshirish kerak bo'lgan naqd va onlayn (187 §3: sotuv − onlayn). `own`
+ * filialda yonida hozirgi qarz.
  */
-export function MoneyReceipt({ money, ownChain }: { money: FilialMoney; ownChain: boolean }) {
-  const rows: ReceiptRow[] = [
-    { key: "sales", label: "Sotuv", hint: "skidkadan keyin", value: money.salesAmount },
-    { key: "online", sign: "−", label: "Onlayn", value: money.onlineAmount },
-    {
-      key: "due",
-      sign: "=",
-      label: ownChain ? "Davrda topshirish kerak" : "Topshirish kerak",
-      value: money.dueAmount,
-      total: !ownChain,
-    },
-  ];
-  if (ownChain) {
-    rows.push(
-      { key: "opening", sign: "+", label: "O'tgan qarz", value: money.openingDebt },
-      { key: "due_total", sign: "=", label: "Jami topshirish kerak", value: money.dueTotal },
-      { key: "handed", sign: "−", label: "Topshirildi", value: money.handedOver, tone: "ok" },
-      {
-        key: "closing",
-        sign: "=",
-        label: "Qarz",
-        value: money.closingDebt,
-        total: true,
-        tone: debtTone(money.closingDebt),
-        hint: money.closingDebt !== null && money.closingDebt < 0 ? "ortiqcha topshirilgan — keyingi kunga o'tadi" : undefined,
-      },
-    );
-  }
+export function MoneyLead({
+  money,
+  ownChain,
+  size = "big",
+  order = 0,
+  className,
+}: {
+  money: FilialMoney;
+  ownChain: boolean;
+  size?: "lead" | "big";
+  order?: number;
+  className?: string;
+}) {
   return (
-    <Receipt
-      rows={rows}
-      footnotes={
-        <>
-          <p>
-            {"Kartaga: "}
-            <span className="tabular">{moneyText(money.cardAmount)}</span>
-            {" — sotuv ichida, ayirilmaydi"}
-          </p>
-          <p>
-            {"Skidka: "}
-            <span className="tabular">{moneyText(money.discountAmount)}</span>
-            {" — sotuvdan ayirilgan"}
-          </p>
-          {money.pendingSalesAmount !== null && money.pendingSalesAmount !== 0 ? (
-            <p>
-              {"Sotuvdan tasdiqlanmagan (kuryer bosgan, hali yopilmagan): "}
-              <span className="tabular">{moneyText(money.pendingSalesAmount)}</span>
-            </p>
-          ) : null}
-        </>
-      }
-    />
+    <div className={cn("flex min-w-0 flex-col gap-3", className)}>
+      <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-2">
+        <div className="min-w-0">
+          <p className="text-ink-muted text-dense">Sotuv</p>
+          <Money value={money.salesAmount} size={size} rolling className="text-ink" />
+        </div>
+        {ownChain ? (
+          <div className={cn("rounded-xl px-3 py-2", debtTone(money.closingDebt) === "warn" ? "bg-warn-soft text-warn" : "bg-ok-soft text-ok")}>
+            <p className="text-meta">Qarz</p>
+            <Money value={money.closingDebt} size="lg" />
+          </div>
+        ) : null}
+      </div>
+      <SplitBar
+        label="Sotuv: topshirish kerak va onlayn"
+        order={order}
+        parts={[
+          { key: "due", label: "Topshirish kerak", value: money.dueAmount, shown: <Money value={money.dueAmount} />, tone: "brand" },
+          { key: "online", label: "Onlayn", value: money.onlineAmount, shown: <Money value={money.onlineAmount} />, tone: "teal" },
+        ]}
+      />
+    </div>
   );
 }
 
-/**
- * Kartadagi ixcham pul qatori: sotuv, topshirish kerak va (`own`) qarz.
- * To'liq chek — filial sahifasida.
- */
-export function MoneyStrip({ money, ownChain }: { money: FilialMoney; ownChain: boolean }) {
-  const cells: { key: string; label: string; value: number | null; strong?: boolean; tone?: ReceiptRow["tone"] }[] = [
-    { key: "sales", label: "Sotuv", value: money.salesAmount },
-    { key: "due", label: "Topshirish kerak", value: money.dueAmount, strong: !ownChain },
+/** Davr puli: sotuv − onlayn = topshirish kerak (187 §3). */
+export function salesTerms(money: FilialMoney, ownChain: boolean): SumTerm[] {
+  return [
+    { key: "sales", label: "Sotuv", hint: "skidkadan keyin", value: money.salesAmount },
+    { key: "online", sign: "−", label: "Onlayn", value: money.onlineAmount },
+    { key: "due", sign: "=", label: ownChain ? "Davrda topshirish kerak" : "Topshirish kerak", value: money.dueAmount, result: true },
   ];
-  if (ownChain) cells.push({ key: "closing", label: "Qarz", value: money.closingDebt, strong: true, tone: debtTone(money.closingDebt) });
+}
+
+/** Qarz zanjirining hamma joydagi bir xil shakli (`own` filial va logistika, 187 §3, 206 §2). */
+export type DebtChain = {
+  openingDebt: number | null;
+  dueAmount: number | null;
+  dueTotal: number | null;
+  handedOver: number | null;
+  closingDebt: number | null;
+};
+
+/**
+ * Qarz: o'tgan qarz + davrda topshirish kerak − topshirildi = qarz. «Jami
+ * kerak» — serverning `due_total` i, izoh bo'lib turadi.
+ */
+export function debtTerms(chain: DebtChain, dueHint: string | null = null): SumTerm[] {
+  const { closingDebt, dueTotal } = chain;
+  return [
+    { key: "opening", label: "O'tgan qarz", value: chain.openingDebt },
+    { key: "due", sign: "+", label: "Davrda topshirish kerak", hint: dueHint, value: chain.dueAmount },
+    {
+      key: "handed",
+      sign: "−",
+      label: "Topshirildi",
+      hint: dueTotal === null ? null : `jami kerak ${groupThousands(dueTotal)}`,
+      value: chain.handedOver,
+      tone: "ok",
+    },
+    {
+      key: "closing",
+      sign: "=",
+      label: "Qarz",
+      hint: closingDebt !== null && closingDebt < 0 ? "ortiqcha topshirilgan — keyingi kunga o'tadi" : null,
+      value: closingDebt,
+      result: true,
+      tone: debtTone(closingDebt),
+    },
+  ];
+}
+
+/** Filial sahifasidagi to'liq hisob: davr puli, (`own`) qarz va izohlar. */
+export function MoneySums({ money, ownChain }: { money: FilialMoney; ownChain: boolean }) {
   return (
-    // Telefonda uch ustun tor — «Qarz» ikkinchi qatorga to'liq kenglikda tushadi.
-    <dl className={cn("bg-subtle grid grid-cols-2 gap-px overflow-hidden rounded-xl", ownChain && "sm:grid-cols-3")}>
-      {cells.map((cell) => (
-        <div key={cell.key} className={cn("min-w-0 px-3 py-2.5", cell.key === "closing" && "col-span-2 sm:col-span-1")}>
-          <dt className="text-ink-muted truncate text-meta">{cell.label}</dt>
-          <dd
-            className={cn(
-              "tabular mt-0.5 truncate text-dense",
-              cell.strong ? "text-ink text-lg2 font-semibold" : "text-ink",
-              cell.tone === "warn" && "text-warn",
-              cell.tone === "ok" && cell.strong && "text-ok",
-              cell.value === null && "text-ink-faint",
-            )}
-          >
-            {moneyText(cell.value)}
-          </dd>
-        </div>
-      ))}
-    </dl>
+    <div className="flex flex-col gap-4">
+      <SumLine terms={salesTerms(money, ownChain)} />
+      {ownChain ? <SumLine terms={debtTerms(money)} /> : null}
+      <div className="text-ink-faint flex flex-col gap-1 text-meta">
+        <p>
+          {"Kartaga: "}
+          <span className="tabular">{moneyText(money.cardAmount)}</span>
+          {" — sotuv ichida, ayirilmaydi"}
+        </p>
+        <p>
+          {"Skidka: "}
+          <span className="tabular">{moneyText(money.discountAmount)}</span>
+          {" — sotuvdan ayirilgan"}
+        </p>
+        {money.pendingSalesAmount !== null && money.pendingSalesAmount !== 0 ? (
+          <p>
+            {"Sotuvdan tasdiqlanmagan (kuryer bosgan, hali yopilmagan): "}
+            <span className="tabular">{moneyText(money.pendingSalesAmount)}</span>
+          </p>
+        ) : null}
+      </div>
+    </div>
   );
 }
