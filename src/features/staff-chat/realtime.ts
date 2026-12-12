@@ -93,6 +93,9 @@ export function isOwnRead(event: SocketEvent, username: string | null): boolean 
  * Reaksiyalar ham bizdagidan: hodisa hammaga bitta yuk bilan ketadi, undagi
  * `mine` qabul qiluvchi uchun hisoblanmagan — reaksiya faqat `staff_reaction`
  * bilan yangilanadi (logist sayti bilan bir xil). O'chirilgan xabarda — yo'q.
+ * Huquqlar (`can_edit`/`can_delete`/`editable_until`) ham bizdagidan, bo'lsa:
+ * tahrir ularni o'zgartirmaydi, deploy paytida esa soket eski nusxadan
+ * `can_edit: false` olib kelishi mumkin — REST to'g'ri (235-F §16.3).
  */
 function withKnownRead(data: { pages: { messages: StaffMessage[] }[] }, message: StaffMessage): StaffMessage {
   for (const page of data.pages) {
@@ -100,6 +103,8 @@ function withKnownRead(data: { pages: { messages: StaffMessage[] }[] }, message:
     if (known) {
       return {
         ...message,
+        ...(known.canEdit !== null ? { canEdit: known.canEdit, editableUntil: known.editableUntil } : {}),
+        ...(known.canDelete !== null ? { canDelete: known.canDelete } : {}),
         isRead: known.isRead || message.isRead,
         reactions: message.isDeleted ? [] : known.reactions,
         // 205 A3: fayl hodisadan (server to'lqinni shu bilan beradi); bo'sh kelsa bizdagisi qoladi.

@@ -443,29 +443,52 @@ export function isLocalStaffMessage(message: StaffMessage): boolean {
   return message.id <= 0 || Boolean(message.pending || message.failed);
 }
 
+/** Eski server uchun tahrir oynasi (`can_edit` ham, `edit_anytime` ham yo'q) — o'z matni, 15 daqiqa. */
+export const STAFF_EDIT_WINDOW_MS = 15 * 60 * 1000;
+
+/** Xabar amallari qoidasi uchun server holati. */
+export type StaffMessageRules = {
+  /** Server `features` da `edit_anytime` bor (javob 235-F §4.4). */
+  editAnytime?: boolean;
+  now?: number;
+};
+
 /**
- * Tahrir — o'z xabari, MUDDATSIZ (egasi, 2026-12-11 §16b; backend 235 §4).
- * Server `can_edit` bersa — o'sha hal qiladi (izoh ham): `false` — tugma yo'q;
- * `editable_until` kelsa (eski serverdagi juftlik muddati) — sahifa ochiq
- * turganda o'tib ketgan muddat ham hisobga olinadi. Server `can_edit` bermasa —
- * sayt o'zi muddat qo'ymaydi: o'z matni har doim tahrirlanadi, server rad
- * etsa sababi toast bilan.
+ * Tahrir — faqat o'z xabari.
+ *
+ * `edit_anytime` (235-F §4): o'z xabari, o'chirilmagan va tizim xabari emas —
+ * har doim, lichkada ham, kuryerlar guruhida ham. Xabardagi `can_edit` ga
+ * qaralmaydi: deploy paytida soket eski nusxadan `can_edit: false` olib
+ * kelishi mumkin, REST esa to'g'ri (§16.3) — tugma yo'qolmasin.
+ *
+ * Kalit yo'q (bugungi prod) — avvalgidek: server `can_edit` bersa o'sha (juftlikda
+ * 48 soat, izoh ham; `editable_until` — sahifa ochiq turganda muddat o'tishi
+ * mumkin), bermasa o'z matni 15 daqiqa.
  */
-export function canEditStaffMessage(message: StaffMessage, now = Date.now()): boolean {
+export function canEditStaffMessage(message: StaffMessage, rules: StaffMessageRules = {}): boolean {
   if (!message.isMine || message.isDeleted || isLocalStaffMessage(message)) return false;
   if (message.kind === "system") return false;
+  if (rules.editAnytime) return true;
+
+  const now = rules.now ?? Date.now();
   if (message.canEdit !== null) {
     if (!message.canEdit) return false;
     const until = parseDate(message.editableUntil)?.getTime();
     return until === undefined || now < until;
   }
-  // Media — matn tahriri ularga tegishli emas (eski server).
-  return message.kind === "text";
+  if (message.kind !== "text") return false;
+  const created = parseDate(message.createdAt)?.getTime();
+  return created !== undefined && now - created < STAFF_EDIT_WINDOW_MS;
 }
 
-/** O'chirish: server `can_delete` bersa — o'sha; aks holda faqat o'z xabari. */
-export function canDeleteStaffMessage(message: StaffMessage): boolean {
+/**
+ * O'chirish: `edit_anytime` (235-F §4.1) — o'z xabari har doim (soketdagi eski
+ * bayroqqa qaralmaydi, §16.3). Aks holda server `can_delete` bersa — o'sha;
+ * bermasa — faqat o'z xabari.
+ */
+export function canDeleteStaffMessage(message: StaffMessage, rules: Pick<StaffMessageRules, "editAnytime"> = {}): boolean {
   if (message.isDeleted || message.kind === "system" || isLocalStaffMessage(message)) return false;
+  if (rules.editAnytime && message.isMine) return true;
   if (message.canDelete !== null) return message.canDelete;
   return message.isMine;
 }

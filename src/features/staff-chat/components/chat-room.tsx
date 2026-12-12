@@ -15,12 +15,14 @@ import { shortOrderNumber } from "@/features/chief/order-view";
 import { isEndpointMissing } from "@/lib/api-availability";
 import { cn } from "@/lib/utils";
 
+import { hasChatFeature } from "../chat-features";
 import { presenceLabel } from "../chief-chat";
 import type { ChatPeer, PeerPresence } from "../chief-chat";
 import { groupByDay } from "../display";
 import { staffChatErrorMessage, writeBlockText } from "../error-hints";
 import { isTeamChannel } from "../types";
 import type { StaffChannel, StaffMessage, StaffOrderRef } from "../types";
+import { useChatFeatures } from "../use-chat-features";
 import { useChatRoom } from "../use-chat-room";
 import { useToggleReaction } from "../use-reactions";
 import { useChatLookup } from "./chat-lookup";
@@ -151,6 +153,7 @@ export function ChatRoom({
   };
 
   const react = useToggleReaction();
+  const editAnytime = hasChatFeature(useChatFeatures(), "edit_anytime");
 
   const actions: BubbleActions = {
     onReply: (message) => {
@@ -169,6 +172,7 @@ export function ChatRoom({
     onDiscard: room.discard,
     onJumpToReply: jumpTo,
     onOpenOrder,
+    editAnytime,
   };
 
   const acceptsDrop = !writeBlock && !editing;

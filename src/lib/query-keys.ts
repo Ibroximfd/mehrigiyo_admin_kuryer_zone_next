@@ -94,6 +94,8 @@ export const queryKeys = {
   // ── Logistlar bilan chat (hujjat 185) — soket qayta ulanganda ildiz bo'yicha yangilanadi ──
   staffChat: ["staff-chat"] as const,
   staffChatPeers: ["staff-chat", "peers"] as const,
+  /** Chat imkoniyatlari (`features`, 235-F §4.4). */
+  staffChatFeatures: ["staff-chat", "features"] as const,
   staffChatUnread: ["staff-chat", "unread"] as const,
   /** Kuryerlar guruhi (hujjat 228). */
   staffChatTeam: ["staff-chat", "team"] as const,

@@ -2,6 +2,8 @@ import { api } from "@/lib/api-client";
 import { ENDPOINTS } from "@/lib/api-constants";
 import { asInt, asRecord, isRecord } from "@/lib/parse";
 
+import { parseChatFeatures } from "./chat-features";
+import type { ChatFeature } from "./chat-features";
 import { mapChatLookup, mapChatPeers } from "./chief-chat";
 import type { ChatLookupQuery, ChatLookupResult, ChatPeer } from "./chief-chat";
 import { deliverFirstMessage, directTargetBody } from "./direct-draft";
@@ -135,6 +137,20 @@ export async function sendDirectInput(channelId: number, input: FirstMessageInpu
     : await sendStaffMessage({ channelId, text: input.text, clientId: input.clientId, orderId: input.orderId });
   const message = { ...sent, isMine: true };
   return message.channelId > 0 ? message : { ...message, channelId };
+}
+
+/**
+ * Chat imkoniyatlari (`features`, 235-F §4.4) — lichkalar ro'yxatining yuqori
+ * darajasida (185 §3.2: bosh kuryerga `kind=direct` ochiq). Bitta kanal
+ * so'raladi: `features` kanallar soniga bog'liq emas.
+ */
+export async function fetchChatFeatures(signal?: AbortSignal): Promise<ChatFeature[]> {
+  const raw = await api.get<unknown>(ENDPOINTS.staffChannels, {
+    searchParams: { kind: "direct", limit: 1 },
+    signal,
+    fallbackError: "Chatni yuklab bo'lmadi",
+  });
+  return [...parseChatFeatures(asRecord(raw).features)];
 }
 
 export async function fetchStaffChannel(channelId: number, signal?: AbortSignal): Promise<StaffChannel> {

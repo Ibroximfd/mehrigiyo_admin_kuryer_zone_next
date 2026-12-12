@@ -140,24 +140,24 @@ describe("185 §3.6 — tahrir va o'chirish huquqi", () => {
   );
 
   it("server `can_edit` + `editable_until` — muddat ichida", () => {
-    expect(canEditStaffMessage(mine, NOW)).toBe(true);
-    expect(canEditStaffMessage(mine, new Date("2026-12-08T00:00:00+05:00").getTime())).toBe(false);
-    expect(canEditStaffMessage({ ...mine, canEdit: false }, NOW)).toBe(false);
+    expect(canEditStaffMessage(mine, { now: NOW })).toBe(true);
+    expect(canEditStaffMessage(mine, { now: new Date("2026-12-08T00:00:00+05:00").getTime() })).toBe(false);
+    expect(canEditStaffMessage({ ...mine, canEdit: false }, { now: NOW })).toBe(false);
   });
 
-  it("begona xabar va mahalliy nusxa — yo'q; §16b: server `can_edit` bermasa — o'z matni muddatsiz", () => {
-    expect(canEditStaffMessage({ ...mine, isMine: false }, NOW)).toBe(false);
-    expect(canEditStaffMessage({ ...mine, id: -1, pending: true }, NOW)).toBe(false);
+  it("begona xabar va mahalliy nusxa — yo'q; eski server (`can_edit` yo'q) — o'z matni 15 daqiqa", () => {
+    expect(canEditStaffMessage({ ...mine, isMine: false }, { now: NOW })).toBe(false);
+    expect(canEditStaffMessage({ ...mine, id: -1, pending: true }, { now: NOW })).toBe(false);
     const legacy = { ...mine, canEdit: null, editableUntil: null, createdAt: "2026-12-05T11:50:00+05:00" };
-    expect(canEditStaffMessage(legacy, NOW)).toBe(true);
-    expect(canEditStaffMessage({ ...legacy, createdAt: "2026-11-01T11:00:00+05:00" }, NOW)).toBe(true);
+    expect(canEditStaffMessage(legacy, { now: NOW })).toBe(true);
+    expect(canEditStaffMessage({ ...legacy, createdAt: "2026-11-01T11:00:00+05:00" }, { now: NOW })).toBe(false);
     // Media izohi eski serverda tahrirlanmaydi.
-    expect(canEditStaffMessage({ ...legacy, kind: "image" }, NOW)).toBe(false);
+    expect(canEditStaffMessage({ ...legacy, kind: "image" }, { now: NOW })).toBe(false);
   });
 
-  it("§16b: 235 §4 — `can_edit: true`, `editable_until: null` — har doim", () => {
+  it("`can_edit: true`, `editable_until: null` — har doim", () => {
     const forever = { ...mine, canEdit: true, editableUntil: null, createdAt: "2026-01-01T00:00:00+05:00" };
-    expect(canEditStaffMessage(forever, NOW)).toBe(true);
+    expect(canEditStaffMessage(forever, { now: NOW })).toBe(true);
   });
 
   it("o'chirish: server `can_delete`, bo'lmasa o'z xabari", () => {

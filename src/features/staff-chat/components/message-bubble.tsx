@@ -36,6 +36,8 @@ export type BubbleActions = {
   onDiscard: (message: StaffMessage) => void;
   onJumpToReply: (messageId: number) => void;
   onOpenOrder: (orderId: string) => void;
+  /** Server `features` da `edit_anytime` (235-F §4.4) — o'z xabari muddatsiz tahrirlanadi va o'chiriladi. */
+  editAnytime?: boolean;
 };
 
 /**
@@ -524,7 +526,11 @@ function copyText(text: string) {
  */
 function bubbleMenuModel(message: StaffMessage, actions: BubbleActions): ChatMenuModel {
   return {
-    menu: messageMenu(message, { reactions: Boolean(actions.onReact), forward: Boolean(actions.onForward) }),
+    menu: messageMenu(message, {
+      reactions: Boolean(actions.onReact),
+      forward: Boolean(actions.onForward),
+      editAnytime: actions.editAnytime,
+    }),
     mine: message.isMine,
     current: myReaction(message.reactions),
     onReact: (kind) => actions.onReact?.(message, kind),

@@ -38,30 +38,57 @@ function knownBool(value: unknown): boolean | null {
   return typeof value === "boolean" ? value : null;
 }
 
-/** `{id?, text, kind?, by?, at | created_at, deleted?}` → model; yo'q — `null`. */
+/**
+ * Kanalda xabar qolmadi (235-F §4.3): server `message_id: null` va bo'sh matn
+ * beradi. Eski shaklda `message_id` kaliti yo'q — media xabar ham matnsiz
+ * keladi, shuning uchun faqat kalit aniq `null` bo'lsa.
+ */
+function isEmptyChannelPreview(raw: Record<string, unknown>): boolean {
+  return "message_id" in raw && raw.message_id === null && asString(raw.text) === "";
+}
+
+/**
+ * Server shakli → model; yo'q — `null`. 235-F §4.3: `{text, kind, by, at,
+ * message_id}`; eski shakl — `id`, `created_at`, `deleted`. Xabar qolmagan
+ * kanal qatori «Xabar o'chirildi» bo'lib turadi.
+ */
 export function mapServerPreview(raw: unknown): ServerPreview | null {
   if (!isRecord(raw)) return null;
   return {
-    id: asOptionalInt(raw.id),
+    id: asOptionalInt(raw.message_id ?? raw.id),
     text: asString(raw.text),
     kind: asString(raw.kind) || "text",
     by: asOptionalString(raw.by),
     at: asOptionalString(raw.at ?? raw.created_at),
-    deleted: isDeletedPreview(raw),
+    deleted: isDeletedPreview(raw) || isEmptyChannelPreview(raw),
     isMine: knownBool(raw.is_mine),
     isRead: knownBool(raw.is_read),
   };
 }
 
 /**
- * Hodisadagi tayyor `last_message` (235 §4): kalit bor — server aytganicha
- * (`null` ham — kanalda xabar qolmadi); kalit yo'q (eski server) — `undefined`,
- * sayt o'zi hisoblaydi.
+ * Hodisadagi tayyor `last_message` (235-F §4.3): kalit bor — server aytganicha;
+ * kalit yo'q (eski server) — `undefined`, sayt o'zi hisoblaydi.
  */
 export function eventPreview(event: Record<string, unknown>): ServerPreview | null | undefined {
   if (!("last_message" in event)) return undefined;
   return mapServerPreview(event.last_message);
 }
+
+/**
+ * Hodisa `last_message: null` bersa (eski shakl) — xabar qolmagan qator.
+ * 235-F §4.3 da server bo'sh kanalni ham obyekt bilan beradi.
+ */
+const EMPTY_SERVER_PREVIEW: ServerPreview = {
+  id: null,
+  text: "",
+  kind: "text",
+  by: null,
+  at: null,
+  deleted: true,
+  isMine: null,
+  isRead: null,
+};
 
 /** Qatorni tanish kaliti: id, yuborilgan vaqt va (guruhda) muallif. */
 type PreviewKey = { id?: number | null; at: string | null; by?: string | null };
@@ -92,16 +119,18 @@ export function peerPreviewAfter(
   fromServer?: ServerPreview | null,
 ): PeerLastMessage | null {
   if (fromServer !== undefined) {
-    if (!fromServer) return null;
-    const same = last !== null && last.id !== null && last.id === fromServer.id;
+    if (!fromServer && !last) return null;
+    const next = fromServer ?? EMPTY_SERVER_PREVIEW;
+    const same = last !== null && last.id !== null && last.id === next.id;
     return {
-      id: fromServer.id,
-      text: fromServer.deleted ? "" : fromServer.text,
-      kind: fromServer.kind,
-      createdAt: fromServer.at,
-      isMine: fromServer.isMine ?? (same ? last.isMine : false),
-      isRead: fromServer.isRead ?? (same ? last.isRead : false),
-      deleted: fromServer.deleted,
+      id: next.id,
+      text: next.deleted ? "" : next.text,
+      kind: next.kind,
+      // Kanal tartibi vaqti tahrir/o'chirishda o'zgarmaydi (235-F §4.3); hodisada bo'lmasa — bizdagisi.
+      createdAt: next.at ?? last?.createdAt ?? null,
+      isMine: next.isMine ?? (same ? last.isMine : false),
+      isRead: next.isRead ?? (same ? last.isRead : false),
+      deleted: next.deleted,
     };
   }
   if (!last || !isPreviewOf({ id: last.id, at: last.createdAt }, message)) return last;
@@ -120,13 +149,14 @@ export function teamPreviewAfter(
   fromServer?: ServerPreview | null,
 ): StaffChannelPreview | null {
   if (fromServer !== undefined) {
-    if (!fromServer) return null;
+    if (!fromServer && !last) return null;
+    const next = fromServer ?? EMPTY_SERVER_PREVIEW;
     return {
-      id: fromServer.id,
-      text: fromServer.deleted ? "" : fromServer.text,
-      at: fromServer.at,
-      by: fromServer.by,
-      deleted: fromServer.deleted,
+      id: next.id,
+      text: next.deleted ? "" : next.text,
+      at: next.at ?? last?.at ?? null,
+      by: next.by,
+      deleted: next.deleted,
     };
   }
   if (!last || !isPreviewOf(last, message)) return last;

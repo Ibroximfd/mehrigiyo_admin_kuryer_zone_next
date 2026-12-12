@@ -4,8 +4,11 @@ import type { ChatMessageMenu } from "@/lib/chat-message-menu";
 import { canDeleteStaffMessage, canEditStaffMessage, isLocalStaffMessage } from "./types";
 import type { StaffMessage } from "./types";
 
-/** Xonada qaysi amallar bor: reaksiya va yo'naltirish (faqat logist lichkalari orasida, 185 §3.7a). */
-export type MessageMenuContext = { reactions: boolean; forward: boolean; now?: number };
+/**
+ * Xonada qaysi amallar bor: reaksiya va yo'naltirish (faqat logist lichkalari
+ * orasida, 185 §3.7a); `editAnytime` — server `features` da `edit_anytime` (235-F §4.4).
+ */
+export type MessageMenuContext = { reactions: boolean; forward: boolean; editAnytime?: boolean; now?: number };
 
 /**
  * Xabar menyusi — «…» va o'ng tugma uchun bitta (egasi, 2026-12-11 §16a;
@@ -21,7 +24,7 @@ export function messageMenu(message: StaffMessage, context: MessageMenuContext):
     reply: true,
     copy: message.text.trim().length > 0,
     forward: context.forward,
-    edit: canEditStaffMessage(message, context.now),
-    delete: canDeleteStaffMessage(message),
+    edit: canEditStaffMessage(message, { editAnytime: context.editAnytime, now: context.now }),
+    delete: canDeleteStaffMessage(message, { editAnytime: context.editAnytime }),
   };
 }

@@ -225,6 +225,19 @@ function channelJson(channel: DemoChannel) {
   };
 }
 
+/**
+ * Lichkalar ro'yxati — demoda faqat `features` uchun (235-F §4.4). Demo prod
+ * kabi: `edit_anytime` yo'q, tahrir 48 soat (`EDIT_WINDOW_MS`).
+ */
+function directChannels(request: Request): Response {
+  const limit = Number(request.searchParams?.limit) || state.channels.length;
+  return ok({
+    success: true,
+    channels: state.channels.slice(0, limit).map(channelJson),
+    features: ["chief_chat", "peers", "lookup", "client_id", "message_perms"],
+  });
+}
+
 function peers(): Response {
   const rows = LOGISTS.map((logist) => {
     const channel = state.channels.find((item) => item.logistId === logist.id);
@@ -427,6 +440,7 @@ export const CHAT_ROUTES: ChatRoute[] = [
   ["get", /^\/staff-chat\/peers\/$/, peers],
   ["get", /^\/staff-chat\/lookup\/$/, lookup],
   ["get", /^\/staff-chat\/unread-count\/$/, unreadCount],
+  ["get", /^\/staff-chat\/channels\/$/, directChannels],
   ["post", /^\/staff-chat\/channels\/direct\/$/, openDirect],
   ["get", /^\/staff-chat\/channels\/(\d+)\/$/, (_, match) => {
     const channel = channelOr404(Number(match[1]));
