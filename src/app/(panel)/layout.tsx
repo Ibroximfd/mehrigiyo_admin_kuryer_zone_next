@@ -6,6 +6,7 @@ import { FilterMemory } from "@/components/panel/filter-memory";
 import { MainScrollMemory } from "@/components/panel/main-scroll-memory";
 import { PanelShell } from "@/components/panel/panel-shell";
 import { RequireAuth } from "@/components/require-auth";
+import { ChiefOrderLive } from "@/features/chief/components/chief-order-live";
 import { ChiefSiteGate } from "@/features/chief/components/chief-site-gate";
 import { CourierTransferLive } from "@/features/courier-transfer/components/courier-transfer-live";
 import { ChatLive } from "@/features/staff-chat/components/chat-live";
@@ -37,6 +38,8 @@ export default function PanelLayout({
           <ChatLive />
           {/* Kuryer almashish hodisalari (hujjat 203 §7.3) — menyudagi son, ro'yxat va zakaz belgisi. */}
           <CourierTransferLive />
+          {/* Logist kuryer bergan zakaz (javob 235-F §7) — ro'yxatlar yangilanadi, qisqa xabar. */}
+          <ChiefOrderLive />
         </Suspense>
       </PanelShell>
     </RequireAuth>

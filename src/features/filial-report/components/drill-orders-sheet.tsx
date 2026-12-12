@@ -15,7 +15,7 @@ import { orderStatusInfo } from "@/features/orders/types";
 import type { LogistOrder } from "@/features/orders/types";
 import { useSalesCenters } from "@/features/sales-centers/use-sales-centers";
 import { errorMessage } from "@/lib/api-client";
-import { formatSom, groupThousands } from "@/lib/format";
+import { formatPhone, formatSom, groupThousands } from "@/lib/format";
 import { dayTitle } from "@/lib/iso-day";
 import { queryKeys } from "@/lib/query-keys";
 
@@ -144,7 +144,7 @@ function DrillRow({ order, onOpen }: { order: LogistOrder; onOpen: () => void })
           <span className="text-ink tabular ml-auto text-dense font-semibold">{formatSom(order.payableAmount)}</span>
         </span>
         <span className="text-ink-muted truncate text-dense" data-no-translit>
-          {order.client.fullName || order.client.phone || "—"}
+          {order.client.fullName || formatPhone(order.client.phone) || "—"}
         </span>
         <span className="text-ink-faint flex min-w-0 items-center gap-1 text-meta">
           <Truck aria-hidden className="size-3.5 shrink-0" />

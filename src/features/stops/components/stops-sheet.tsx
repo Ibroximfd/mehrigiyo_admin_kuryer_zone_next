@@ -12,7 +12,7 @@ import { StatusPill } from "@/components/kit/status-pill";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
 import { orderStatusInfo } from "@/features/orders/types";
-import { formatSom, groupThousands, todayIso } from "@/lib/format";
+import { formatPhone, formatSom, groupThousands, todayIso } from "@/lib/format";
 import { dayTitle } from "@/lib/iso-day";
 import { queryKeys } from "@/lib/query-keys";
 import { cn } from "@/lib/utils";
@@ -190,7 +190,7 @@ function SuggestionCard({
   onOpenOrder: (orderId: string) => void;
 }) {
   const state = suggestionState(suggestion);
-  const client = [suggestion.clientName, suggestion.clientPhone].filter(Boolean).join(" · ");
+  const client = [suggestion.clientName, suggestion.clientPhone ? formatPhone(suggestion.clientPhone) : null].filter(Boolean).join(" · ");
   return (
     <li className="border-line bg-surface flex flex-col gap-2.5 rounded-2xl border p-3.5">
       <div className="flex flex-wrap items-center gap-1.5">
