@@ -1,11 +1,11 @@
 "use client";
 
 import { ImagePlus } from "lucide-react";
-import { useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 
 import { cn } from "@/lib/utils";
 
-import { draggingFiles } from "../media-batch";
+import { draggingFiles, pastedFiles } from "../media-batch";
 
 /**
  * Chat ustiga fayl sudrab tashlash (Telegram'dagidek): sudralayotgan narsa
@@ -15,6 +15,10 @@ import { draggingFiles } from "../media-batch";
  * `disabled` — tahrir rejimi yoki a'zo bo'lmagan muhokama: fayl yuborib
  * bo'lmaydi. Shunda ham fayl ushlanadi (kursor «taqiq»): aks holda brauzer
  * faylni o'zi ochib, sahifa va yozilgan matn yo'qoladi.
+ *
+ * Ctrl+V ham chat ochiq turgan sahifaning istalgan joyida ishlaydi
+ * (Telegram'dagidek): fokus xabar maydonida bo'lmasa ham — skrinshot yoki
+ * Telegram'dan «Copy Image» qilingan rasm yuborish oynasiga tushadi.
  */
 export function ChatDropZone({
   disabled = false,
@@ -30,6 +34,29 @@ export function ChatDropZone({
   const [active, setActive] = useState(false);
   /** Ichki elementlar orasida yurganda `dragleave` ko'p keladi — chuqurlik sanaladi. */
   const depth = useRef(0);
+  const zoneRef = useRef<HTMLDivElement>(null);
+
+  // Yozish maydonlari (xabar, izoh, qidiruv) o'z qo'yishini o'zi hal qiladi;
+  // chatga tegishli bo'lmagan oyna yoki menyu ochiq bo'lsa — tegilmaydi.
+  const onDocumentPaste = useEffectEvent((event: ClipboardEvent) => {
+    const zone = zoneRef.current;
+    if (disabled || event.defaultPrevented || !zone || zone.getClientRects().length === 0) return;
+    const target = event.target instanceof Element ? event.target : null;
+    if (target?.closest("input,textarea,select")) return;
+    if (target instanceof HTMLElement && target.isContentEditable) return;
+    const overlay = target?.closest("[role='dialog'],[role='alertdialog'],[role='menu'],[role='listbox']");
+    if (overlay && !overlay.contains(zone)) return;
+    const files = pastedFiles(event.clipboardData);
+    if (files.length === 0) return;
+    event.preventDefault();
+    onFiles(files);
+  });
+
+  useEffect(() => {
+    const listener = (event: ClipboardEvent) => onDocumentPaste(event);
+    document.addEventListener("paste", listener);
+    return () => document.removeEventListener("paste", listener);
+  }, []);
 
   const reset = () => {
     depth.current = 0;
@@ -38,6 +65,7 @@ export function ChatDropZone({
 
   return (
     <div
+      ref={zoneRef}
       className={cn("relative", className)}
       onDragEnter={(event) => {
         if (disabled || !draggingFiles(event.dataTransfer.types)) return;

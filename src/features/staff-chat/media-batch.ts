@@ -99,6 +99,21 @@ export function planBatchSend(items: readonly OutgoingFile[], caption: string): 
   }));
 }
 
+type PasteData = Pick<DataTransfer, "files" | "getData"> & { readonly items?: DataTransferItemList };
+
+/**
+ * Buferdagi fayllar. Skrinshot (Win+Shift+S, PrtScn) ba'zi brauzerlarda
+ * `files` da emas, faqat `items` da keladi — ikkalasi ham o'qiladi.
+ */
+function clipboardFiles(data: PasteData): File[] {
+  const files = Array.from(data.files ?? []);
+  if (files.length > 0) return files;
+  return Array.from(data.items ?? [])
+    .filter((item) => item.kind === "file")
+    .map((item) => item.getAsFile())
+    .filter((file): file is File => file !== null);
+}
+
 /**
  * Qo'yilgan (Ctrl+V) narsadan fayllar.
  *
@@ -106,9 +121,10 @@ export function planBatchSend(items: readonly OutgoingFile[], caption: string): 
  * rasm ham keladi) — bo'sh ro'yxat: oddiy matn qo'yish o'zgarmaydi. Faqat
  * fayl nomlari matn bo'lib kelgan holat (Finder'dan nusxa) fayl deb olinadi.
  */
-export function pastedFiles(data: Pick<DataTransfer, "files" | "getData"> | null): File[] {
-  const files = Array.from(data?.files ?? []);
-  if (files.length === 0 || !data) return [];
+export function pastedFiles(data: PasteData | null): File[] {
+  if (!data) return [];
+  const files = clipboardFiles(data);
+  if (files.length === 0) return [];
   const text = data.getData("text/plain").trim();
   if (!text) return files;
   const names = new Set(files.map((file) => file.name));

@@ -9,7 +9,7 @@ import { cn } from "@/lib/utils";
 
 import { formatDuration } from "../display";
 import { formatSize as formatFileSize } from "../error-hints";
-import { draggingFiles, isVisualKind, MEDIA_BATCH_LIMIT, mediaBatchTitle } from "../media-batch";
+import { draggingFiles, isVisualKind, MEDIA_BATCH_LIMIT, mediaBatchTitle, pastedFiles } from "../media-batch";
 import type { MediaBatchItem } from "../media-batch";
 
 /**
@@ -58,6 +58,13 @@ export function MediaSendDialog({
         onOpenAutoFocus={(event) => {
           event.preventDefault();
           captionRef.current?.focus();
+        }}
+        // Ochiq oynaga Ctrl+V — yana rasm yoki skrinshot qo'shiladi; oddiy matn izohga tushadi.
+        onPaste={(event) => {
+          const pasted = pastedFiles(event.clipboardData);
+          if (pasted.length === 0) return;
+          event.preventDefault();
+          onAdd(pasted);
         }}
         // Ochiq oynaga ham sudrab tashlasa bo'ladi — orqadagi xona pardasi chiqmaydi.
         onDragOver={(event) => {

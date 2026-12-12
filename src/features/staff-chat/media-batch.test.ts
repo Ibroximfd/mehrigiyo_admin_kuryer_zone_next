@@ -94,6 +94,15 @@ describe("pastedFiles — Ctrl+V", () => {
   it("bufer yo'q — bo'sh", () => {
     expect(pastedFiles(null)).toEqual([]);
   });
+
+  it("skrinshot faqat `items` da kelsa ham olinadi (Win+Shift+S, PrtScn)", () => {
+    const shot = fileOf("image.png", "image/png");
+    const items = [
+      { kind: "string", getAsFile: () => null },
+      { kind: "file", getAsFile: () => shot },
+    ] as unknown as DataTransferItemList;
+    expect(pastedFiles({ ...clipboard([]), items })).toEqual([shot]);
+  });
 });
 
 describe("draggingFiles", () => {
