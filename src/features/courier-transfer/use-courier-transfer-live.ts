@@ -1,41 +1,15 @@
 "use client";
 
 import { useQueryClient } from "@tanstack/react-query";
-import type { QueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
 import { toast } from "sonner";
 
 import { listenOperatorSocket } from "@/lib/operator-socket-bus";
 import { queryKeys } from "@/lib/query-keys";
+import { createQueryRefresher } from "@/lib/query-refresher";
 
 import { acceptTransferEvent, directTransferNotice, readTransferEvent } from "./live";
 import type { SeenTransferEvents } from "./live";
-
-/** Hodisalar to'lqini (beat bir daqiqada bir nechtasini yopadi) — oxirgisidan keyin bitta qayta so'rov. */
-const REFRESH_MS = 400;
-
-/** Debounce bilan qayta so'rov — kalit bo'yicha alohida taymer. */
-function createRefresher(queryClient: QueryClient) {
-  const timers = new Map<string, ReturnType<typeof setTimeout>>();
-  return {
-    schedule(queryKey: readonly unknown[]) {
-      const id = JSON.stringify(queryKey);
-      const current = timers.get(id);
-      if (current) clearTimeout(current);
-      timers.set(
-        id,
-        setTimeout(() => {
-          timers.delete(id);
-          void queryClient.invalidateQueries({ queryKey });
-        }, REFRESH_MS),
-      );
-    },
-    dispose() {
-      for (const timer of timers.values()) clearTimeout(timer);
-      timers.clear();
-    },
-  };
-}
 
 /**
  * Kuryer almashish jonli yangilanishi (hujjat 203 §7.3) — `/ws/operator/`
@@ -56,7 +30,7 @@ export function useCourierTransferLive(enabled: boolean) {
 
   useEffect(() => {
     if (!enabled) return;
-    const refresher = createRefresher(queryClient);
+    const refresher = createQueryRefresher(queryClient);
     let seen: SeenTransferEvents = [];
 
     const stopListening = listenOperatorSocket({

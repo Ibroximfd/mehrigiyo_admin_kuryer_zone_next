@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { formatDeliveryAddress } from "@/features/orders/address";
 import type { LogistOrder } from "@/features/orders/types";
 import { useNowTick } from "@/hooks/use-now-tick";
-import { formatSom } from "@/lib/format";
+import { formatPhone, formatSom } from "@/lib/format";
 
 import { isOpenOrder, shortOrderNumber } from "../order-view";
 import { URGENT_STAGE_LABELS, urgentAgo, urgentStage, urgentWording } from "../urgent";
@@ -125,7 +125,7 @@ function UrgentRow({
           </span>
         ) : null}
         <span className="text-ink mt-1 block truncate text-dense" data-no-translit>
-          {order.client.fullName || order.client.phone}
+          {order.client.fullName || formatPhone(order.client.phone)}
         </span>
         <span className="text-ink-faint mt-0.5 flex min-w-0 items-center gap-1 text-meta">
           <MapPin className="size-3 shrink-0" aria-hidden />

@@ -48,7 +48,7 @@ import type { LogistOrder } from "@/features/orders/types";
 import { StopsSheet } from "@/features/stops/components/stops-sheet";
 import { useRowActivation } from "@/hooks/use-row-activation";
 import { ApiError, errorMessage } from "@/lib/api-client";
-import { formatSom } from "@/lib/format";
+import { formatPhone, formatSom } from "@/lib/format";
 import { queryKeys } from "@/lib/query-keys";
 import { cn } from "@/lib/utils";
 
@@ -444,13 +444,13 @@ function ChiefOrderRow({
               <StatusPill label={`Shu mijozning yana ${sameClient.count} zakazi`} color="var(--warn)" size="sm" Icon={Users} />
             ) : null}
             <span className="text-ink hidden truncate text-dense sm:inline" data-no-translit>
-              {order.client.fullName || order.client.phone}
+              {order.client.fullName || formatPhone(order.client.phone)}
             </span>
           </span>
           <span className="text-ink tabular shrink-0 text-body font-semibold sm:hidden">{formatSom(order.payableAmount)}</span>
         </span>
         <span className="text-ink mt-1 block truncate text-dense sm:hidden" data-no-translit>
-          {order.client.fullName || order.client.phone}
+          {order.client.fullName || formatPhone(order.client.phone)}
         </span>
         {products.shown.length > 0 ? (
           <span className="mt-1.5 flex min-w-0 items-center gap-2">
