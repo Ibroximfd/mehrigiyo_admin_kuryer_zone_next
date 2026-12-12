@@ -1,16 +1,18 @@
 "use client";
 
-import { FileUp } from "lucide-react";
 import { useMemo, useRef, useState } from "react";
-import type { DragEvent } from "react";
 
 import type { ChatPeer } from "../chief-chat";
 import { draftChannel } from "../direct-draft";
 import type { DirectTarget } from "../direct-draft";
+import { planBatchSend } from "../media-batch";
+import type { OutgoingFile } from "../media-batch";
 import type { StaffMessage, StaffOrderRef } from "../types";
 import { moveComposerText, useDirectDraft } from "../use-direct-draft";
 import type { DraftOpened } from "../use-direct-draft";
 import { ChatComposer } from "./chat-composer";
+import type { ComposerHandle } from "./chat-composer";
+import { ChatDropZone } from "./chat-drop-zone";
 import { ChatRoomHeader, OrderContextBar } from "./chat-room";
 import { MessageBubble } from "./message-bubble";
 import type { BubbleActions } from "./message-bubble";
@@ -59,7 +61,8 @@ export function DraftChatRoom({
   const [attachOn, setAttachOn] = useState(true);
   /** Bir zumda bir necha fayl — karta faqat BIRINCHI xabarga. */
   const contextUsed = useRef(false);
-  const [dropping, setDropping] = useState(false);
+  /** Xona ustiga tashlangan fayllar — yuborish oynasiga (Telegram'dagidek). */
+  const composerRef = useRef<ComposerHandle>(null);
 
   const send = (input: { text: string; file?: File | null; duration?: number | null }) => {
     const withCard = contextOrder !== null && !contextUsed.current;
@@ -72,8 +75,9 @@ export function DraftChatRoom({
     onStarted();
   };
 
-  const sendFiles = (files: File[]) => {
-    for (const file of files) send({ text: "", file });
+  /** Fayllar to'plami: tanlangan tartibda, izoh oxirgisida; navbat ketma-ket (`useDirectDraft`). */
+  const sendFiles = (items: readonly OutgoingFile[], caption: string) => {
+    for (const entry of planBatchSend(items, caption)) send(entry);
   };
 
   const actions: BubbleActions = {
@@ -87,38 +91,12 @@ export function DraftChatRoom({
   };
 
   const title = peer?.fullName || channel.peer?.fullName || "Logist";
-  const isFileDrag = (event: DragEvent) => event.dataTransfer.types.includes("Files");
 
   return (
-    <div
-      className="relative flex h-full min-w-0 flex-col"
-      onDragOver={(event) => {
-        if (!isFileDrag(event)) return;
-        event.preventDefault();
-        event.dataTransfer.dropEffect = "copy";
-        if (!dropping) setDropping(true);
-      }}
-      onDragLeave={(event) => {
-        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDropping(false);
-      }}
-      onDrop={(event) => {
-        if (!isFileDrag(event)) return;
-        event.preventDefault();
-        setDropping(false);
-        sendFiles(Array.from(event.dataTransfer.files));
-      }}
+    <ChatDropZone
+      onFiles={(files) => composerRef.current?.attach(files)}
+      className="flex h-full min-w-0 flex-col"
     >
-      {dropping ? (
-        <div
-          aria-hidden
-          className="bg-surface/85 pointer-events-none absolute inset-2 z-20 flex flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-brand backdrop-blur-sm"
-        >
-          <FileUp className="text-brand size-8" />
-          <p className="text-ink text-body font-semibold">Faylni shu yerga tashlang</p>
-          <p className="text-ink-faint text-meta">Rasm, hujjat yoki ovoz — darhol yuboriladi</p>
-        </div>
-      ) : null}
-
       <ChatRoomHeader channel={channel} title={title} presence={peer?.presence ?? null} onBack={onBack} />
 
       <div className="scrollbar-thin min-h-0 flex-1 overflow-y-auto px-3 py-4 sm:px-4">
@@ -139,6 +117,7 @@ export function DraftChatRoom({
         <OrderContextBar order={contextOrder} attached={attachOn} onToggle={() => setAttachOn((value) => !value)} />
       ) : null}
       <ChatComposer
+        ref={composerRef}
         channelId={channel.id}
         replyTo={null}
         editing={null}
@@ -150,6 +129,6 @@ export function DraftChatRoom({
         onVoice={(file, seconds) => send({ text: "", file, duration: seconds })}
         onEditSave={noop}
       />
-    </div>
+    </ChatDropZone>
   );
 }

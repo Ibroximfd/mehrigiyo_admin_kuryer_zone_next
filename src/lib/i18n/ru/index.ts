@@ -37,6 +37,7 @@ import { MONEY_REDESIGN } from "./money-redesign";
 import { CASH_SPLIT_234 } from "./cash-split-234";
 import { JAVOB_235F } from "./javob-235f";
 import { CHAT_L5_2026_12_12 } from "./chat-l5-2026-12-12";
+import { CHAT_MEDIA } from "./chat-media";
 
 /**
  * Rus lug'ati — bo'limlar bo'yicha bo'lingan. Bir xil kalit ikki joyda
@@ -80,4 +81,5 @@ export const RU_DICTIONARY: Dictionary = {
   ...CASH_SPLIT_234,
   ...JAVOB_235F,
   ...CHAT_L5_2026_12_12,
+  ...CHAT_MEDIA,
 };

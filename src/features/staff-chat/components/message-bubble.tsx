@@ -92,6 +92,26 @@ export const MessageBubble = memo(function MessageBubble({
   const withSender = !mine && showSender;
   const order = message.order && !message.isDeleted ? message.order : null;
   const role = senderRoleLabel(message);
+  /*
+   * Rasm/video — Telegram'dagidek pufak chetigacha (CRM va logist bilan bir
+   * xil): pufak ichki chekkasi ingichka, ism, javob va izoh o'z chekkasi bilan.
+   * Izoh va reaksiya bo'lmasa vaqt media ustida kichik plashka bo'lib turadi.
+   */
+  const media = message.file && (message.kind === "image" || message.kind === "video") ? message.file : null;
+  const hasReactions = message.reactions.length > 0;
+  const metaOnMedia = media !== null && !message.text && !hasReactions;
+  const hasHead = withSender || Boolean(message.replyTo) || order !== null;
+  /** Izohsiz, sarlavhasiz rasm/video — pufak foni ham, chizig'i ham ko'rinmaydi (faqat rasm). */
+  const mediaOnly = metaOnMedia && !hasHead;
+  /** Hujjat (ovozdan tashqari) — ixcham qator, Telegram'dagidek. */
+  const fileBubble = Boolean(message.file) && media === null && message.kind !== "audio";
+  const reactions = (
+    <MessageReactions
+      reactions={message.reactions}
+      mine={mine}
+      onToggle={actions.onReact && !local ? (kind) => actions.onReact?.(message, kind) : undefined}
+    />
+  );
   const model = bubbleMenuModel(message, actions);
   const selected = menuOpen || contextOpen;
 
@@ -140,54 +160,78 @@ export const MessageBubble = memo(function MessageBubble({
           ) : (
             <div
               className={cn(
-                "flex max-w-full flex-col gap-1.5 rounded-2xl px-3.5 py-2.5 text-body",
-                mine ? "bg-brand text-brand-ink rounded-br-sm" : "bg-subtle text-ink ring-line rounded-bl-sm ring-1",
+                "flex max-w-full flex-col rounded-2xl text-body",
+                // Telegram'dagidek: rasm/video pufak chetigacha (ramkasiz), fayl qatori ixcham.
+                media ? "w-80 overflow-hidden" : fileBubble ? "gap-1.5 px-3 py-2" : "gap-1.5 px-3.5 py-2.5",
+                mine ? "bg-brand text-brand-ink rounded-br-sm" : cn("bg-subtle text-ink rounded-bl-sm", !mediaOnly && "ring-line ring-1"),
                 selected && "ring-brand ring-1",
                 message.failed && "ring-danger ring-2",
                 message.pending && "opacity-90",
                 highlighted && "ring-brand ring-2",
               )}
             >
-              {withSender ? (
-                <p className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-                  <span data-avatar-hue={hue} data-no-translit className="avatar-fallback bg-transparent! text-dense font-bold">
-                    {sender?.fullName || sender?.username || "Xodim"}
-                  </span>
-                  {role ? (
-                    <span
-                      data-avatar-hue={hue}
-                      className="avatar-fallback inline-flex h-4.5 items-center rounded-sm px-1.5 text-meta font-semibold"
-                    >
-                      {role}
-                    </span>
+              {hasHead ? (
+                <div className={cn("flex flex-col gap-1.5", media && "px-3 pt-2 pb-1.5")}>
+                  {withSender ? (
+                    <p className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                      <span data-avatar-hue={hue} data-no-translit className="avatar-fallback bg-transparent! text-dense font-bold">
+                        {sender?.fullName || sender?.username || "Xodim"}
+                      </span>
+                      {role ? (
+                        <span
+                          data-avatar-hue={hue}
+                          className="avatar-fallback inline-flex h-4.5 items-center rounded-sm px-1.5 text-meta font-semibold"
+                        >
+                          {role}
+                        </span>
+                      ) : null}
+                    </p>
                   ) : null}
-                </p>
+
+                  {message.replyTo ? (
+                    <ReplyQuote reply={message.replyTo} mine={mine} onJump={actions.onJumpToReply} />
+                  ) : null}
+
+                  {order ? <OrderCard order={order} mine={mine} onOpen={local ? undefined : actions.onOpenOrder} /> : null}
+                </div>
               ) : null}
 
-              {message.replyTo ? (
-                <ReplyQuote reply={message.replyTo} mine={mine} onJump={actions.onJumpToReply} />
+              {media ? (
+                <div className="relative">
+                  <Attachment file={media} kind={message.kind} mine={mine} pending={Boolean(message.pending)} fullRow framed />
+                  {metaOnMedia ? (
+                    <MessageMeta
+                      message={message}
+                      mine={mine}
+                      overlay
+                      // Video pastida o'ynatgich boshqaruvi — vaqt tepada turadi.
+                      className={cn("absolute", message.kind === "video" ? "top-1.5 left-1.5" : "right-1.5 bottom-1.5")}
+                    />
+                  ) : null}
+                </div>
               ) : null}
 
-              {order ? <OrderCard order={order} mine={mine} onOpen={local ? undefined : actions.onOpenOrder} /> : null}
+              {/* Izohsiz rasm/video — vaqt media ustida plashkada; reaksiya bo'lsa shu qatorda. */}
+              {metaOnMedia ? null : (
+                <div className={cn("flex flex-wrap items-end gap-x-3 gap-y-1.5", media && "px-3 pt-1.5", media && !hasReactions && "pb-2")}>
+                  {message.file && !media ? (
+                    <Attachment file={message.file} kind={message.kind} mine={mine} pending={Boolean(message.pending)} fullRow={Boolean(message.text)} />
+                  ) : null}
+                  {message.text ? (
+                    <p className="min-w-0 leading-relaxed whitespace-pre-wrap" data-no-translit>
+                      <LinkifiedText text={message.text} linkClassName={mine ? "text-link-on-brand" : "text-link"} />
+                    </p>
+                  ) : null}
+                  <MessageMeta message={message} mine={mine} className="ml-auto" />
+                </div>
+              )}
 
-              <div className="flex flex-wrap items-end gap-x-3 gap-y-1.5">
-                {message.file ? (
-                  <Attachment file={message.file} kind={message.kind} mine={mine} pending={Boolean(message.pending)} fullRow={Boolean(message.text)} />
-                ) : null}
-                {message.text ? (
-                  <p className="min-w-0 leading-relaxed whitespace-pre-wrap" data-no-translit>
-                    <LinkifiedText text={message.text} linkClassName={mine ? "text-link-on-brand" : "text-link"} />
-                  </p>
-                ) : null}
-                <MessageMeta message={message} mine={mine} className="ml-auto" />
-              </div>
-
-              {message.reactions.length > 0 ? (
-                <MessageReactions
-                  reactions={message.reactions}
-                  mine={mine}
-                  onToggle={actions.onReact && !local ? (kind) => actions.onReact?.(message, kind) : undefined}
-                />
+              {hasReactions ? (
+                media ? (
+                  <div className="px-3 pt-1.5 pb-2">{reactions}</div>
+                ) : (
+                  reactions
+                )
               ) : null}
             </div>
           )}
@@ -218,14 +262,27 @@ function SystemLine({ message }: { message: StaffMessage }) {
   );
 }
 
-/** Vaqt qatori: «o'zgartirilgan», vaqt, o'z xabarida soat / ✓ / ✓✓. */
-function MessageMeta({ message, mine, className }: { message: StaffMessage; mine: boolean; className?: string }) {
+/**
+ * Vaqt qatori: «o'zgartirilgan», vaqt, o'z xabarida soat / ✓ / ✓✓.
+ * `overlay` — rasm/video ustidagi plashka (qoramtir fon, oq yozuv — har rasmda o'qiladi).
+ */
+function MessageMeta({
+  message,
+  mine,
+  overlay = false,
+  className,
+}: {
+  message: StaffMessage;
+  mine: boolean;
+  overlay?: boolean;
+  className?: string;
+}) {
   const created = parseDate(message.createdAt);
   return (
     <span
       className={cn(
         "flex shrink-0 items-center gap-1 text-meta leading-5",
-        mine ? "text-brand-ink/80" : "text-ink-faint",
+        overlay ? "rounded-full bg-black/55 px-2 text-white" : mine ? "text-brand-ink/80" : "text-ink-faint",
         className,
       )}
     >
@@ -374,13 +431,19 @@ function Attachment({
   mine,
   pending,
   fullRow,
+  framed = false,
 }: {
   file: NonNullable<StaffMessage["file"]>;
   kind: string;
   mine: boolean;
   pending: boolean;
   fullRow: boolean;
+  /** Rasm/video pufak chetigacha (Telegram'dagidek) — balandroq, burchagi pufakka mos. */
+  framed?: boolean;
 }) {
+  // Pufak ichidagi rasm/video chetigacha boradi — burchakni pufakning o'zi kesadi (`overflow-hidden`).
+  const corner = framed ? "rounded-none" : "rounded-lg";
+  const mediaHeight = framed ? "max-h-96" : "max-h-72";
   if (kind === "image") {
     const picture = (
       // eslint-disable-next-line @next/next/no-img-element -- statik eksport: next/image optimizatsiyasi yo'q
@@ -391,10 +454,10 @@ function Attachment({
         height={file.height ?? undefined}
         loading="lazy"
         decoding="async"
-        className={cn("max-h-72 w-full object-cover", pending && "opacity-80")}
+        className={cn("block w-full object-cover", mediaHeight, pending && "opacity-80")}
       />
     );
-    if (pending) return <div className="relative basis-full overflow-hidden rounded-lg">{picture}</div>;
+    if (pending) return <div className={cn("relative basis-full overflow-hidden", corner)}>{picture}</div>;
     return (
       <a
         href={file.url}
@@ -402,7 +465,10 @@ function Attachment({
         rel="noreferrer"
         aria-label="Rasmni ochish"
         title="Rasmni ochish"
-        className="focus-visible:ring-brand relative block basis-full overflow-hidden rounded-lg focus-visible:ring-2 focus-visible:outline-none"
+        className={cn(
+          "focus-visible:ring-brand relative block w-full basis-full overflow-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:outline-none",
+          corner,
+        )}
       >
         {picture}
       </a>
@@ -418,7 +484,7 @@ function Attachment({
         muted={pending}
         playsInline
         preload="metadata"
-        className={cn("max-h-72 w-full basis-full rounded-lg bg-black", pending && "opacity-80")}
+        className={cn("block w-full basis-full bg-black", mediaHeight, corner, pending && "opacity-80")}
       />
     );
   }

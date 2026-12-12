@@ -1,8 +1,7 @@
 "use client";
 
-import { ArrowLeft, FileUp, Link2, LoaderCircle, Receipt, RefreshCw, Unlink, UsersRound } from "lucide-react";
+import { ArrowLeft, Link2, LoaderCircle, Receipt, RefreshCw, Unlink, UsersRound } from "lucide-react";
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
-import type { DragEvent } from "react";
 import { toast } from "sonner";
 
 import { ConfirmDialog } from "@/components/kit/confirm-dialog";
@@ -20,6 +19,8 @@ import { presenceLabel } from "../chief-chat";
 import type { ChatPeer, PeerPresence } from "../chief-chat";
 import { groupByDay } from "../display";
 import { staffChatErrorMessage, writeBlockText } from "../error-hints";
+import { planBatchSend } from "../media-batch";
+import type { OutgoingFile } from "../media-batch";
 import { isTeamChannel } from "../types";
 import type { StaffChannel, StaffMessage, StaffOrderRef } from "../types";
 import { useChatFeatures } from "../use-chat-features";
@@ -27,6 +28,8 @@ import { useChatRoom } from "../use-chat-room";
 import { useToggleReaction } from "../use-reactions";
 import { useChatLookup } from "./chat-lookup";
 import { ChatComposer } from "./chat-composer";
+import type { ComposerHandle } from "./chat-composer";
+import { ChatDropZone } from "./chat-drop-zone";
 import { ForwardDialog } from "./forward-dialog";
 import { MessageBubble } from "./message-bubble";
 import type { BubbleActions } from "./message-bubble";
@@ -75,8 +78,6 @@ export function ChatRoom({
   const [forwarding, setForwarding] = useState<StaffMessage | null>(null);
   const [highlighted, setHighlighted] = useState<number | null>(null);
   const [attachOn, setAttachOn] = useState(true);
-  /** Fayl xona ustiga sudralmoqda — Telegram'dagidek tashlab yuborish. */
-  const [dropping, setDropping] = useState(false);
 
   const scrollRef = useRef<HTMLDivElement>(null);
   const stick = useRef(true);
@@ -134,13 +135,16 @@ export function ChatRoom({
     setReplyTo(null);
   };
 
-  const sendFiles = (files: File[]) => {
-    if (files.length === 0) return;
+  /**
+   * Fayllar to'plami (Telegram'dagidek): tanlangan tartibda, izoh oxirgisida;
+   * javob va zakaz kartasi — faqat birinchi faylga. Yuklash ketma-ket (`enqueue`).
+   */
+  const sendFiles = (items: readonly OutgoingFile[], caption: string) => {
+    if (items.length === 0) return;
     stick.current = true;
     let order = takeOrder();
-    files.forEach((file, index) => {
-      // Javob va zakaz kartasi — faqat birinchi faylga.
-      room.enqueue({ text: "", file, replyTo: index === 0 ? replyTo : null, order });
+    planBatchSend(items, caption).forEach((entry, index) => {
+      room.enqueue({ text: entry.text, file: entry.file, duration: entry.duration, replyTo: index === 0 ? replyTo : null, order });
       order = null;
     });
     setReplyTo(null);
@@ -175,40 +179,16 @@ export function ChatRoom({
     editAnytime,
   };
 
+  /** Xona ustiga tashlangan fayllar — yozish maydonidagi yuborish oynasiga. */
   const acceptsDrop = !writeBlock && !editing;
-  const isFileDrag = (event: DragEvent) => event.dataTransfer.types.includes("Files");
+  const composerRef = useRef<ComposerHandle>(null);
 
   return (
-    <div
-      className="relative flex h-full min-w-0 flex-col"
-      onDragOver={(event) => {
-        if (!isFileDrag(event)) return;
-        // Fayl doim ushlanadi: qabul qilinmasa ham brauzer uni ochib, yozilgan matn yo'qolmasin.
-        event.preventDefault();
-        event.dataTransfer.dropEffect = acceptsDrop ? "copy" : "none";
-        if (acceptsDrop && !dropping) setDropping(true);
-      }}
-      onDragLeave={(event) => {
-        // Ichki element ustiga o'tish ham «leave» beradi — faqat xonadan chiqqanda.
-        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDropping(false);
-      }}
-      onDrop={(event) => {
-        if (!isFileDrag(event)) return;
-        event.preventDefault();
-        setDropping(false);
-        if (acceptsDrop) sendFiles(Array.from(event.dataTransfer.files));
-      }}
+    <ChatDropZone
+      disabled={!acceptsDrop}
+      onFiles={(files) => composerRef.current?.attach(files)}
+      className="flex h-full min-w-0 flex-col"
     >
-      {dropping ? (
-        <div
-          aria-hidden
-          className="bg-surface/85 pointer-events-none absolute inset-2 z-20 flex flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-brand backdrop-blur-sm"
-        >
-          <FileUp className="text-brand size-8" />
-          <p className="text-ink text-body font-semibold">Faylni shu yerga tashlang</p>
-          <p className="text-ink-faint text-meta">Rasm, hujjat yoki ovoz — darhol yuboriladi</p>
-        </div>
-      ) : null}
       <ChatRoomHeader channel={channel} title={title} presence={presence} onBack={onBack}>
         {headerActions}
         <button
@@ -296,6 +276,7 @@ export function ChatRoom({
             <OrderContextBar order={contextOrder} attached={attachOn} onToggle={() => setAttachOn((value) => !value)} />
           ) : null}
           <ChatComposer
+            ref={composerRef}
             channelId={channel.id}
             replyTo={replyTo}
             editing={editing}
@@ -326,7 +307,7 @@ export function ChatRoom({
       />
       <ForwardDialog message={forwarding} peers={peers} onClose={() => setForwarding(null)} />
       {lookup.dialog}
-    </div>
+    </ChatDropZone>
   );
 }
 

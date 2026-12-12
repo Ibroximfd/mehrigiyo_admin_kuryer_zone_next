@@ -1,7 +1,8 @@
 "use client";
 
 import { LoaderCircle, Mic, Paperclip, Pencil, SendHorizontal, Trash2, X } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useImperativeHandle, useRef, useState } from "react";
+import type { Ref } from "react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
@@ -12,10 +13,17 @@ import { formatDuration, kindLabel } from "../display";
 import { insertAtCaret } from "../emoji";
 import { TEXT_TOO_LONG_TEXT } from "../error-hints";
 import { sendChatCommand } from "../live";
+import { pastedFiles } from "../media-batch";
+import type { OutgoingFile } from "../media-batch";
 import { isStaffTextTooLong, STAFF_TEXT_LIMIT } from "../types";
 import type { StaffMessage } from "../types";
 import { peekComposerText, rememberComposerText } from "../use-direct-draft";
+import { useMediaBatch } from "../use-media-batch";
 import { EmojiPicker } from "./emoji-picker";
+import { MediaSendDialog } from "./media-send-dialog";
+
+/** Xona uchun tutqich: ustiga tashlangan fayllar yuborish oynasiga qo'shiladi. */
+export type ComposerHandle = { attach: (files: readonly File[]) => void };
 
 /** «Yozmoqda» belgisi shu oraliqdan tez-tez yuborilmaydi. */
 const TYPING_EVERY_MS = 3000;
@@ -25,9 +33,12 @@ const COUNTER_FROM = STAFF_TEXT_LIMIT - 300;
 
 /**
  * Yozish maydoni — logist saytidagi bilan bir xil: Enter — yuborish,
- * Shift+Enter — yangi qator, emoji, bir nechta fayl (har biri alohida xabar),
- * nusxalangan rasmni joylash, javob va tahrir qatori. Tahrirda fayl ostidagi
- * izoh bo'shatilishi mumkin. Matn chegarasi 4096 (185 §3.7).
+ * Shift+Enter — yangi qator, emoji, javob va tahrir qatori. Tahrirda fayl
+ * ostidagi izoh bo'shatilishi mumkin. Matn chegarasi 4096 (185 §3.7).
+ *
+ * Fayllar Telegram'dagidek (egasi, 2026-12-12): qisqich, sudrab tashlash yoki
+ * Ctrl+V — avval oyna (ko'rish, olib tashlash, izoh), keyin har biri alohida
+ * xabar bo'lib ketma-ket ketadi (`MediaSendDialog`).
  *
  * Ovozli xabar (egasi, 2026-12-06 — Telegram'dagidek): maydon bo'sh bo'lsa
  * yuborish tugmasi o'rnida mikrofon; yozilayotganda — bekor qilish, vaqt va
@@ -44,6 +55,7 @@ export function ChatComposer({
   onFiles,
   onVoice,
   onEditSave,
+  ref,
 }: {
   channelId: number;
   replyTo: StaffMessage | null;
@@ -52,10 +64,13 @@ export function ChatComposer({
   onCancelReply: () => void;
   onCancelEdit: () => void;
   onSubmit: (text: string) => void;
-  onFiles: (files: File[]) => void;
+  /** Fayllar (tanlangan tartibda) va izoh — izoh oxirgisiga tushadi (`planBatchSend`). */
+  onFiles: (items: readonly OutgoingFile[], caption: string) => void;
   /** Yozib olingan ovoz — davomiyligi soniyada. */
   onVoice: (file: File, seconds: number) => void;
   onEditSave: (text: string) => void;
+  /** Xona ustiga sudrab tashlangan fayllar shu tutqich orqali oynaga tushadi (`ChatDropZone`). */
+  ref?: Ref<ComposerHandle>;
 }) {
   // Qoralama xonadan o'tilgan bo'lsa — o'sha yerda yozilib turgan matn (205 A1.3).
   const [draft, setDraft] = useState(() => peekComposerText(channelId));
@@ -134,6 +149,39 @@ export function ChatComposer({
     }
   };
 
+  // ── Fayllar to'plami (Telegram'dagidek oyna) ──────────────────────────
+  const batch = useMediaBatch();
+  const [caption, setCaption] = useState("");
+
+  /** Tahrirda fayl biriktirilmaydi: PATCH faqat matnni o'zgartiradi. */
+  const attach = (files: readonly File[]) => {
+    if (editing || files.length === 0) return;
+    stopTyping();
+    batch.add(files);
+  };
+
+  const closeBatch = () => {
+    batch.clear();
+    setCaption("");
+    textareaRef.current?.focus();
+  };
+
+  const removeFromBatch = (id: string) => {
+    batch.remove(id);
+    if (batch.items.length <= 1) setCaption("");
+  };
+
+  const sendBatch = () => {
+    const items = batch.take();
+    if (items.length === 0) return;
+    onFiles(items, caption);
+    setCaption("");
+    textareaRef.current?.focus();
+  };
+
+  // Xona ustiga tashlangan fayllar — o'sha oynaga (`ChatDropZone` → `attach`).
+  useImperativeHandle(ref, () => ({ attach }));
+
   // Matn yo'q va tahrir emas — Telegram'dagidek yuborish o'rnida mikrofon.
   const showMic = !editing && !draft.trim() && recorder.isSupported;
 
@@ -198,17 +246,29 @@ export function ChatComposer({
           multiple
           className="hidden"
           onChange={(event) => {
-            onFiles(Array.from(event.target.files ?? []));
+            const files = Array.from(event.target.files ?? []);
             event.target.value = "";
+            attach(files);
           }}
+        />
+
+        <MediaSendDialog
+          items={batch.items}
+          caption={caption}
+          onCaptionChange={setCaption}
+          onAdd={batch.add}
+          onRemove={removeFromBatch}
+          onDuration={batch.setDuration}
+          onSend={sendBatch}
+          onClose={closeBatch}
         />
 
         {/* Tahrirda fayl almashtirilmaydi — PATCH faqat matnni o'zgartiradi. */}
         {!editing ? (
           <button
             type="button"
-            aria-label="Fayl biriktirish"
-            title="Fayl biriktirish"
+            aria-label="Rasm, video yoki fayl biriktirish"
+            title="Rasm, video yoki fayl biriktirish"
             onClick={() => fileInputRef.current?.click()}
             className="text-ink-muted hover:bg-subtle hover:text-ink shrink-0 rounded-lg p-2.5 transition-colors"
           >
@@ -229,11 +289,12 @@ export function ChatComposer({
             }}
             onBlur={stopTyping}
             onPaste={(event) => {
-              // Nusxalangan rasm (skrinshot) — fayl bo'lib ketadi.
-              const files = Array.from(event.clipboardData.files);
-              if (files.length === 0 || editing) return;
+              // Nusxalangan rasm yoki fayl (Ctrl+V) — yuborish oynasiga; oddiy matn o'zgarmaydi.
+              if (editing) return;
+              const files = pastedFiles(event.clipboardData);
+              if (files.length === 0) return;
               event.preventDefault();
-              onFiles(files);
+              attach(files);
             }}
             onKeyDown={(event) => {
               // IME (kirill terish) tanlovi tugayotgan Enter — yuborish emas.

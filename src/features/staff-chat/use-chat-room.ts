@@ -119,6 +119,14 @@ export function useChatRoom(channelId: number) {
     );
   }, []);
 
+  /**
+   * Fayllar navbati: bir nechta fayl (Telegram'dagidek to'plam) lentaga birdan
+   * tushadi, lekin serverga KETMA-KET yuklanadi — server tartibi ham shunday,
+   * katta video boshqalarini bo'g'maydi. `deliver` xatoni o'zi ushlaydi —
+   * zanjir uzilmaydi.
+   */
+  const fileQueue = useRef<Promise<void>>(Promise.resolve());
+
   /** Navbatdagi nusxani serverga yuboradi; o'sha `client_id` — takror yuborishda yangi xabar yo'q. */
   const deliver = useCallback(
     async (pending: StaffMessage) => {
@@ -192,6 +200,10 @@ export function useChatRoom(channelId: number) {
         order: input.order ?? null,
       });
       setOutbox((current) => [...current, pending]);
+      if (file) {
+        fileQueue.current = fileQueue.current.then(() => deliver(pending));
+        return true;
+      }
       void deliver(pending);
       return true;
     },
